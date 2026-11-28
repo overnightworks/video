@@ -316,6 +316,18 @@ def test_an_offer_the_service_refuses_is_relayed_with_its_status_and_body(
     command.ended()
 
 
+def test_a_viewer_the_service_does_not_know_is_refused_on_delete_with_its_status(
+    live: Callable[..., Live],
+) -> None:
+    command = live()
+
+    refused = httpx2.delete(command.address + "viewers/unknown")
+
+    assert refused.status_code == REFUSAL_STATUS[RefusalCode.NOT_FOUND]
+    command.post("/end")
+    command.ended()
+
+
 def test_a_request_from_the_pages_own_origin_is_answered(
     live: Callable[..., Live],
 ) -> None:
