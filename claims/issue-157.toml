@@ -1,5 +1,5 @@
 claim_id = "21c048cda895472fade13ca96229d356"
-agent = "Claude d8b1643a-c037-46e3-9a04-348b85359122"
+agent = "Claude 4b325dcf-e0a2-453d-9527-4faa8d8f2cb0"
 role = "builder"
 base = "a56638dd4cece7a5d1d07834bb39b6fb29bb5319"
 branch = "claude/issue-157-the-card-scripts-races-and-watch-live-s"
