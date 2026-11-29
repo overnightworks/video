@@ -740,6 +740,8 @@ class Session:
     async def _deliver(self, message: str | bytes) -> None:
         """Send `message`; a closed connection raises the `error` event received first.
 
+        When the page's reader is watching, it raises `ConnectionClosed` instead.
+
         The service sends its `error` event and then closes, so the close can be seen
         before the event is read; `recv` hands out what arrived before the close.
         """

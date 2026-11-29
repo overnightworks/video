@@ -289,41 +289,44 @@ def test_a_request_for_another_host_or_from_another_origin_is_refused(
     assert "ended: the end button" in command.run.printed()
 
 
-def test_an_offer_over_the_wires_bound_is_refused_with_413(
+@pytest.mark.parametrize(
+    ("send", "status", "code"),
+    [
+        pytest.param(
+            lambda address: httpx2.post(
+                address + "viewers", content=bytes(MAX_OFFER_BYTES + 1)
+            ),
+            httpx2.codes.CONTENT_TOO_LARGE,
+            None,
+            id="an offer over the wire's bound is refused with 413",
+        ),
+        pytest.param(
+            lambda address: httpx2.post(address + "viewers", content=b"not an offer"),
+            REFUSAL_STATUS[RefusalCode.INVALID_REQUEST],
+            RefusalCode.INVALID_REQUEST,
+            id="an offer the service refuses is relayed with its status and code",
+        ),
+        pytest.param(
+            lambda address: httpx2.delete(address + "viewers/unknown"),
+            REFUSAL_STATUS[RefusalCode.NOT_FOUND],
+            None,
+            id="a viewer the service does not know is refused on delete",
+        ),
+    ],
+)
+def test_a_request_the_page_refuses_or_relays_answers_with_its_status(
     live: Callable[..., Live],
+    send: Callable[[str], httpx2.Response],
+    status: int,
+    code: RefusalCode | None,
 ) -> None:
     command = live()
 
-    refused = httpx2.post(
-        command.address + "viewers", content=bytes(MAX_OFFER_BYTES + 1)
-    )
+    refused = send(command.address)
 
-    assert refused.status_code == httpx2.codes.CONTENT_TOO_LARGE
-    command.post("/end")
-    command.ended()
-
-
-def test_an_offer_the_service_refuses_is_relayed_with_its_status_and_body(
-    live: Callable[..., Live],
-) -> None:
-    command = live()
-
-    refused = httpx2.post(command.address + "viewers", content=b"not an offer")
-
-    assert refused.status_code == REFUSAL_STATUS[RefusalCode.INVALID_REQUEST]
-    assert refused.json()["error"]["code"] == RefusalCode.INVALID_REQUEST
-    command.post("/end")
-    command.ended()
-
-
-def test_a_viewer_the_service_does_not_know_is_refused_on_delete_with_its_status(
-    live: Callable[..., Live],
-) -> None:
-    command = live()
-
-    refused = httpx2.delete(command.address + "viewers/unknown")
-
-    assert refused.status_code == REFUSAL_STATUS[RefusalCode.NOT_FOUND]
+    assert refused.status_code == status
+    if code is not None:
+        assert refused.json()["error"]["code"] == code
     command.post("/end")
     command.ended()
 
