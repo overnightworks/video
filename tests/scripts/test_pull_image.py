@@ -43,6 +43,11 @@ saw = {{
     "config": str(config),
     "mode": stat.S_IMODE(config.stat().st_mode),
     "stdin": sys.stdin.read() if step == "login" else None,
+    "config_file": (
+        json.loads((config / "config.json").read_text())
+        if step == "login" and (config / "config.json").exists()
+        else None
+    ),
 }}
 with open(os.environ["STAND_IN_LOG"], "a") as log:
     log.write(json.dumps(saw) + "\\n")
@@ -63,6 +68,7 @@ class Seen(NamedTuple):
     config: str
     mode: int
     stdin: str | None
+    config_file: dict[str, object] | None
 
 
 class Pull:
@@ -168,6 +174,10 @@ def test_a_pull_logs_in_and_pulls_inside_one_directory_that_is_gone_afterwards(
     assert login.config == pulled.config
     assert login.config not in {str(pull.home / ".docker"), str(pull.operator_config)}
     assert login.mode == stat.S_IRWXU
+    assert login.config_file is not None
+    assert login.config_file["auths"]
+    assert "credsStore" not in login.config_file
+    assert "credHelpers" not in login.config_file
     assert TOKEN not in output + error
     pull.assert_untouched()
 

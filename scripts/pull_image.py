@@ -2,18 +2,21 @@
 
 The login goes into a fresh temporary `DOCKER_CONFIG` that only this command's
 children see; the operator's own docker configuration is never read or written. The
-directory is removed on every exit, a stop included. The GitHub token passes from
+directory is removed on every exit, a stop included, and no credential helper of the
+machine stores the login. The GitHub token passes from
 `gh auth token` to `docker login` on standard input and is never printed.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import signal
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from card_drive import STOP_SIGNALS, exit_on_stop
@@ -64,6 +67,11 @@ def pull(image: str, directory: str) -> None:
         environment,
         capture=True,
     )
+    # A config that already holds an auths entry keeps docker from looking for a
+    # default credential helper, which would store the token outside the directory.
+    (Path(directory) / "config.json").write_text(
+        json.dumps({"auths": {REGISTRY: {}}}), encoding="utf-8"
+    )
     run_step(
         "docker login",
         ["docker", "login", REGISTRY, "-u", login, "--password-stdin"],
@@ -81,7 +89,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     for stopping in STOP_SIGNALS:
         signal.signal(stopping, exit_on_stop)
     with tempfile.TemporaryDirectory(prefix="pull-image-") as directory:
-        pull(arguments.image, directory)
+        try:
+            pull(arguments.image, directory)
+        finally:
+            # A stop during the removal would leave the directory and its login.
+            signal.pthread_sigmask(signal.SIG_BLOCK, STOP_SIGNALS)
     return 0
 
 
