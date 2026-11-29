@@ -585,8 +585,10 @@ def test_a_log_line_the_service_never_writes_is_a_drive_error(
 ) -> None:
     monkeypatch.setattr(card_drive, "LINE_WITHIN_SECONDS", 0.5)
 
+    waiting = service[0].line("missing_event")
+
     with pytest.raises(card_drive.DriveError, match="no missing_event line"):
-        asyncio.run(service[0].line("missing_event"))
+        asyncio.run(waiting)
 
 
 def test_a_viewer_offer_for_a_session_the_service_does_not_know_names_the_404(
@@ -594,8 +596,10 @@ def test_a_viewer_offer_for_a_session_the_service_does_not_know_names_the_404(
 ) -> None:
     running, identity = service
 
+    offer = card_drive.post_viewer_offer(running, identity, "unknown", "v=0")
+
     with pytest.raises(card_drive.DriveError, match="404"):
-        asyncio.run(card_drive.post_viewer_offer(running, identity, "unknown", "v=0"))
+        asyncio.run(offer)
 
 
 def test_a_session_that_does_not_start_with_session_created_is_a_drive_error() -> None:
@@ -610,5 +614,7 @@ def test_a_session_that_does_not_start_with_session_created_is_a_drive_error() -
             async with card_drive.opened_session(stand_in, identity, "alpha"):
                 pytest.fail("the session opened")
 
+    opening = scenario()
+
     with pytest.raises(card_drive.DriveError, match=r"session\.created"):
-        asyncio.run(scenario())
+        asyncio.run(opening)
