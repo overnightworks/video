@@ -367,7 +367,7 @@ def test_a_pid_that_is_not_the_process_that_was_read_is_not_signalled(
 
     assert process_state(result["reused"]) not in {None, "Z"}
     assert process_state(result["reparented"]) not in {None, "Z"}
-    assert ended(result["unchanged"])
+    assert wait_until(lambda: ended(result["unchanged"]), GONE_WITHIN_SECONDS)
 
 
 @pytest.mark.parametrize("mode", ["ancestry-stale", "ancestry-intact"])

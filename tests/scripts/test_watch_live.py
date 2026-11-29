@@ -713,4 +713,6 @@ def test_a_press_while_the_session_ends_answers_503(tmp_path: Path) -> None:
         assert ends
         return answered.status_code
 
-    assert asyncio.run(scenario()) == httpx2.codes.SERVICE_UNAVAILABLE
+    status = asyncio.run(asyncio.wait_for(scenario(), ENDED_WITHIN_SECONDS))
+
+    assert status == httpx2.codes.SERVICE_UNAVAILABLE
