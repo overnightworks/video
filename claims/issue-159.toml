@@ -1,5 +1,5 @@
 claim_id = "63f3678d49c04b9d8068ac201bc03034"
-agent = "Claude 4b325dcf-e0a2-453d-9527-4faa8d8f2cb0"
+agent = "Claude 3949601d-68a4-4204-96aa-60d31f9881a7"
 role = "builder"
 base = "a56638dd4cece7a5d1d07834bb39b6fb29bb5319"
 branch = "claude/issue-159-the-image-s-card-proof-logs-in-to-ghcr-o"
