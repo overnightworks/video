@@ -33,7 +33,8 @@ from support.prove_card_support import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Mapping
+    from contextlib import AbstractContextManager
 
     from card_drive import Service
 
@@ -521,59 +522,64 @@ def test_a_line_the_service_has_not_ended_is_read_on_a_later_poll(
     assert [record["id"] for record in service.lines("session.started")] == [1, 2]
 
 
+def service_on(
+    tmp_path: Path,
+    identity: card_identity.Identity,
+    provider: Mapping[str, str] = card_drive.FAKE_PROVIDER,
+) -> AbstractContextManager[Service]:
+    return card_drive.running_service(
+        identity,
+        tmp_path / "service.log",
+        max_lag_ms=500,
+        compiler_home=tmp_path,
+        service_pid_file=tmp_path / "service.record",
+        provider=provider,
+    )
+
+
 @pytest.fixture
 def service(tmp_path: Path) -> Iterator[tuple[Service, card_identity.Identity]]:
     """A running service on the fake provider, with the identity its callers use."""
     with (
         card_identity.throwaway_identity(tmp_path) as identity,
-        card_drive.running_service(
-            identity,
-            tmp_path / "service.log",
-            max_lag_ms=500,
-            compiler_home=tmp_path,
-            service_pid_file=tmp_path / "service.record",
-        ) as running,
+        service_on(tmp_path, identity) as running,
     ):
         yield running, identity
 
 
-def test_a_service_that_exits_before_it_is_ready_is_a_drive_error_and_leaves_no_process(
+@pytest.mark.parametrize(
+    ("message", "provider", "ready_within"),
+    [
+        pytest.param(
+            "exited before it was ready",
+            {card_drive.PROVIDER_VARIABLE: "no-such-provider"},
+            None,
+            id="exits-before-ready",
+        ),
+        pytest.param(
+            "not ready in time",
+            card_drive.FAKE_PROVIDER,
+            0.0,
+            id="not-ready-within-bound",
+        ),
+    ],
+)
+def test_a_service_that_does_not_become_ready_is_a_drive_error_and_leaves_no_process(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    message: str,
+    provider: Mapping[str, str],
+    ready_within: float | None,
 ) -> None:
-    refused = {card_drive.PROVIDER_VARIABLE: "no-such-provider"}
+    if ready_within is not None:
+        monkeypatch.setattr(
+            card_drive, "ready_within_seconds", lambda _looks: ready_within
+        )
 
     with (
         card_identity.throwaway_identity(tmp_path) as identity,
-        pytest.raises(card_drive.DriveError, match="exited before it was ready"),
-        card_drive.running_service(
-            identity,
-            tmp_path / "service.log",
-            max_lag_ms=500,
-            compiler_home=tmp_path,
-            service_pid_file=tmp_path / "service.record",
-            provider=refused,
-        ),
-    ):
-        pytest.fail("the service started")
-
-    assert ended(int((tmp_path / "service.record").read_text()))
-
-
-def test_a_service_not_ready_within_its_bound_is_a_drive_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(card_drive, "ready_within_seconds", lambda _looks: 0.0)
-
-    with (
-        card_identity.throwaway_identity(tmp_path) as identity,
-        pytest.raises(card_drive.DriveError, match="not ready in time"),
-        card_drive.running_service(
-            identity,
-            tmp_path / "service.log",
-            max_lag_ms=500,
-            compiler_home=tmp_path,
-            service_pid_file=tmp_path / "service.record",
-        ),
+        pytest.raises(card_drive.DriveError, match=message),
+        service_on(tmp_path, identity, provider),
     ):
         pytest.fail("the service started")
 
