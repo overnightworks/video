@@ -75,7 +75,7 @@ exclude = [".DS_Store"]
 "soulx-flashhead/flash_head" = "flash_head"
 
 [tool.pytest.ini_options]
-addopts = "--strict-config --strict-markers --import-mode=importlib"
+addopts = "--strict-config --strict-markers --import-mode=importlib --durations=0 --durations-min=1"
 pythonpath = ["tests/support"]
 testpaths = ["tests"]
 
