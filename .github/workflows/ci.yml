@@ -117,7 +117,7 @@ jobs:
         env:
           COVERAGE_FILE: coverage-data/flashhead-lite-provider
         # pytest-workers: the suite runs in about 15 s, and xdist is not installed there
-        run: uv run --locked --no-build --project providers/flashhead-lite pytest providers/flashhead-lite/tests --cov --cov-config=providers/flashhead-lite/pyproject.toml --cov-report=xml:coverage-flashhead-lite.xml
+        run: uv run --locked --no-build --project providers/flashhead-lite coverage run -m pytest providers/flashhead-lite/tests
 
       - name: Start the real worker from the service without a card
         env:
@@ -125,13 +125,6 @@ jobs:
           COVERAGE_FILE: coverage-data/flashhead-lite-service
         # pytest-workers: one test, and xdist is not worth its start
         run: uv run --locked --no-build coverage run -m pytest -m flashhead_lite tests
-
-      - name: Upload the coverage report
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage-flashhead-lite
-          path: coverage-flashhead-lite.xml
-          if-no-files-found: error
 
       - name: Upload the raw coverage data
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -355,7 +348,6 @@ jobs:
           name: coverage
           path: |
             coverage-root.xml
-            coverage-flashhead-lite.xml
             coverage-browser.lcov
             coverage-browser-pack.lcov
             coverage-browser-report.lcov

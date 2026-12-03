@@ -62,7 +62,7 @@ no-binary-package = [
 ]
 
 [dependency-groups]
-dev = ["pytest==9.2.0", "pytest-cov==7.1.0", "pytest-randomly==5.0.0", "ruff==0.17.5"]
+dev = ["coverage==7.17.3", "pytest==9.2.0", "pytest-randomly==5.0.0", "ruff==0.17.5"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/video_provider_flashhead_lite"]
@@ -82,18 +82,3 @@ testpaths = ["tests"]
 [tool.ruff]
 extend = "../../pyproject.toml"
 target-version = "py314"
-
-# CI runs this provider's tests from the repository root with `--cov-config` naming this file, so the root's coverage
-# settings do not apply and the root's floor does not judge this report; the run settings measure only this package
-# (paths are relative to the repository root), because the root report already measures the contract package.
-[tool.coverage.run]
-branch = true
-patch = ["subprocess", "_exit"]
-include = ["providers/flashhead-lite/src/*"]
-omit = ["providers/flashhead-lite/src/video_provider_flashhead_lite/card.py"]
-
-[tool.coverage.report]
-# Every file of the package is measured and covered, so the floor is full coverage.
-precision = 2
-fail_under = 100
-exclude_also = ["if __name__ == .__main__.:"]
