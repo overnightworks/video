@@ -35,7 +35,7 @@ updates:
       # From 5.16 on, upstream's wav2vec2 encoder ignores output_hidden_states and its audio preprocessing raises
       - dependency-name: "transformers"
         versions: [">=5.16"]
-      # transformers below 5.16, which the ignore above holds, requires huggingface-hub below 2
+      # The transformers versions this file allows require huggingface-hub below 2
       - dependency-name: "huggingface-hub"
         versions: [">=2"]
     groups:
