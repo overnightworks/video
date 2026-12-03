@@ -1,8 +1,0 @@
-claim_id = "fc8a94c30fbf462abbe66e63735af113"
-agent = "Claude 7274f9a6-e408-4e86-9353-f2b5b6ce1310"
-role = "builder"
-base = "7b6b897d6babc4e7f0ee89a05e07bd598f0ea829"
-branch = "claude/issue-158-the-provider-job-reads-the-root-s-covera"
-scope = [".github/workflows/ci.yml", "providers/flashhead-lite/pyproject.toml", "providers/flashhead-lite/uv.lock", "sonar-project.properties"]
-opened_commit = "1493be5aab1bd58bce407623b3bb3e401791c4bc"
-whole_reason = "One CI boundary: the provider job's coverage settings, its report and the files that name it."
