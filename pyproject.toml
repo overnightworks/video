@@ -68,7 +68,7 @@ overnightworks-video-provider-contract = { workspace = true }
 overnightworks-video-provider-fake = { workspace = true }
 
 [tool.pytest.ini_options]
-addopts = "--strict-config --strict-markers --import-mode=importlib -m 'not browser and not flashhead_lite and not image and not image_card'"
+addopts = "--strict-config --strict-markers --import-mode=importlib -m 'not browser and not flashhead_lite and not image and not image_card' --durations=0 --durations-min=1"
 markers = [
     "browser: drives Chromium against the built browser package",
     "flashhead_lite: starts the real FlashHead lite worker from the provider's own environment",
