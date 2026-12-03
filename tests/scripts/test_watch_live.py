@@ -42,7 +42,6 @@ if TYPE_CHECKING:
     from card_identity import Identity
 
 ADDRESS = re.compile(r"watch at (http://\S+)")
-IDLE_SECONDS = 2
 # Shorter than the run's own audio, so the log tells which file was spoken.
 SECOND_SECONDS = 1
 SENTENCE_WITHIN_SECONDS = 30
@@ -343,17 +342,6 @@ def test_a_request_from_the_pages_own_origin_is_answered(
     command.ended()
 
 
-def test_a_page_nobody_watches_ends_after_its_idle_time(
-    live: Callable[..., Live],
-) -> None:
-    command = live("--idle-seconds", str(IDLE_SECONDS))
-
-    status, _ = command.ended()
-
-    assert status == 0
-    assert f"ended: no viewer for {IDLE_SECONDS} seconds" in command.run.printed()
-
-
 def test_the_page_lists_the_audio_files_and_speaks_the_one_it_is_told_to(
     live: Callable[..., Live], run: Run
 ) -> None:
@@ -533,13 +521,20 @@ def test_a_card_run_needs_the_providers_root(
 def test_the_idle_time_runs_only_while_no_viewer_is_attached(
     *, viewers: int, elapsed: float, expired: bool
 ) -> None:
-    idle = watch_live.Idle(seconds=60, since=0)
+    idle = watch_live.Idle(seconds=60)
+    idle.expired(0, 1)
 
     assert idle.expired(elapsed, viewers) is expired
 
 
+def test_the_idle_time_does_not_run_before_the_first_viewer_attaches() -> None:
+    idle = watch_live.Idle(seconds=60)
+
+    assert not idle.expired(600, 0)
+
+
 def test_the_idle_time_starts_over_when_the_last_viewer_leaves() -> None:
-    idle = watch_live.Idle(seconds=60, since=0)
+    idle = watch_live.Idle(seconds=60)
     idle.expired(100, 1)
 
     assert not idle.expired(159, 0)

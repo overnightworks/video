@@ -220,16 +220,20 @@ class LivePage:
 
 @dataclass
 class Idle:
-    """Whether no viewer has been attached for `seconds`, counted from `since`."""
+    """Whether no viewer has been attached for `seconds`, counted from the last one.
+
+    It does not run before the first viewer attaches: the operator who has not yet
+    opened the page is not cut off, and the page's cap still ends it.
+    """
 
     seconds: float
-    since: float
+    since: float | None = None
 
     def expired(self, now: float, viewers: int) -> bool:
         """Count the viewers seen at `now`; whether the idle time has run out."""
         if viewers > 0:
             self.since = now
-        return now - self.since >= self.seconds
+        return self.since is not None and now - self.since >= self.seconds
 
 
 def viewers_attached(service: Service, page: LivePage) -> int:
@@ -245,7 +249,7 @@ def viewers_attached(service: Service, page: LivePage) -> int:
 async def _end_when_unwatched(
     service: Service, page: LivePage, seconds: float, over: Over
 ) -> None:
-    idle = Idle(seconds, time.monotonic())
+    idle = Idle(seconds)
     while True:
         await asyncio.sleep(IDLE_POLL_SECONDS)
         if idle.expired(time.monotonic(), viewers_attached(service, page)):
