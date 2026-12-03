@@ -1,0 +1,8 @@
+claim_id = "c24df3b6193645ea888af238b1a7aa2c"
+agent = "Claude 7274f9a6-e408-4e86-9353-f2b5b6ce1310"
+role = "builder"
+base = "a030bbf7687a3ea0fed05ef77dc8aec1f7ee9cc2"
+branch = "claude/issue-162-video-pins-quality-v0-30-0"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml", "providers/flashhead-lite/pyproject.toml", "providers/provider-contract/pyproject.toml", "pyproject.toml", "quality/baseline.toml"]
+opened_commit = "bf48a065d532b8f56f053245852549b14567217b"
+whole_reason = "The pin and the findings it turns red move together, or quality check stays red."
