@@ -28,7 +28,11 @@ from starlette.websockets import WebSocketDisconnect
 from video_provider_contract import ProviderFailedError
 
 from video_client.session_wire import (
+    BYTES_PER_SAMPLE,
     MAX_EVENT_BYTES,
+    PARAM_AUDIO,
+    PARAM_SENTENCE,
+    PARAM_TYPE,
     ClientEvent,
     ClientEventError,
     OutputAudioBufferCleared,
@@ -63,11 +67,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _NORMAL_CLOSE: Final = 1000
-_BYTES_PER_SAMPLE: Final = 2
 _MS_PER_SECOND: Final = 1000
-_PARAM_TYPE: Final = "type"
-_PARAM_SENTENCE: Final = "sentence"
-_PARAM_AUDIO: Final = "audio"
 
 
 class EndedBy(StrEnum):
@@ -152,7 +152,7 @@ class _Sentence:
     def take_audio(self, frame_rate: int) -> tuple[float, bytes]:
         """The next frame period of audio at most, and when its message arrived."""
         chunk = self.chunks[0]
-        pcm = chunk.take(max(1, self.rate // frame_rate) * _BYTES_PER_SAMPLE)
+        pcm = chunk.take(max(1, self.rate // frame_rate) * BYTES_PER_SAMPLE)
         if not chunk.pcm:
             self.chunks.popleft()
         return chunk.arrived_at, pcm
@@ -161,7 +161,7 @@ class _Sentence:
         """The audio of the next frame to leave, off the audio the provider heard."""
         first = self.frames_left * self.rate // frame_rate
         last = (self.frames_left + 1) * self.rate // frame_rate
-        size = (last - first) * _BYTES_PER_SAMPLE
+        size = (last - first) * BYTES_PER_SAMPLE
         period = bytes(self.heard[:size])
         del self.heard[:size]
         return period
@@ -387,7 +387,7 @@ class Session:
             return _End(None)
         text = message.get("text")
         if text is None:
-            raise _FailureError(RefusalCode.INVALID_REQUEST, _PARAM_TYPE)
+            raise _FailureError(RefusalCode.INVALID_REQUEST, PARAM_TYPE)
         return cast("SessionUpdate", _parse(text, session_update=True))
 
     async def _converse(self) -> _End:
@@ -447,12 +447,10 @@ class Session:
 
     def _start_sentence(self, event: SentenceStart) -> None:
         if self._open is not None:
-            raise _FailureError(
-                RefusalCode.INVALID_REQUEST, _PARAM_TYPE, event.event_id
-            )
+            raise _FailureError(RefusalCode.INVALID_REQUEST, PARAM_TYPE, event.event_id)
         if any(queued.id == event.sentence for queued in self._queue):
             raise _FailureError(
-                RefusalCode.INVALID_REQUEST, _PARAM_SENTENCE, event.event_id
+                RefusalCode.INVALID_REQUEST, PARAM_SENTENCE, event.event_id
             )
         sentence = _Sentence(
             event.sentence, event.format.rate, event.traceparent, self._generation
@@ -464,14 +462,14 @@ class Session:
 
     def _on_audio(self, pcm: bytes) -> None:
         sentence = self._open
-        if sentence is None or len(pcm) % _BYTES_PER_SAMPLE:
-            raise _FailureError(RefusalCode.INVALID_REQUEST, _PARAM_AUDIO)
+        if sentence is None or len(pcm) % BYTES_PER_SAMPLE:
+            raise _FailureError(RefusalCode.INVALID_REQUEST, PARAM_AUDIO)
         if sentence.samples == 0:
             # logline reads the start of the sentence's line off its own clock.
             sentence.first_audio_at = time.perf_counter()
         self._input_at = self._place.pacing.now()
         sentence.chunks.append(_Chunk(self._input_at, memoryview(pcm)))
-        sentence.samples += len(pcm) // _BYTES_PER_SAMPLE
+        sentence.samples += len(pcm) // BYTES_PER_SAMPLE
         if self._queued_seconds() > self._place.limits.max_queued_audio_seconds:
             raise _FailureError(RefusalCode.TOO_LARGE)
         self._woken.set()
@@ -480,7 +478,7 @@ class Session:
         sentence = self._open
         if sentence is None or sentence.id != event.sentence or sentence.samples == 0:
             raise _FailureError(
-                RefusalCode.INVALID_REQUEST, _PARAM_SENTENCE, event.event_id
+                RefusalCode.INVALID_REQUEST, PARAM_SENTENCE, event.event_id
             )
         self._input_at = sentence.ended_at = self._place.pacing.now()
         sentence.ended = True
@@ -744,7 +742,7 @@ def _parse(text: str, *, session_update: bool) -> ClientEvent:
         raise _FailureError(RefusalCode.TOO_LARGE)
     if is_session_update(text) is not session_update:
         raise _FailureError(
-            RefusalCode.INVALID_REQUEST, _PARAM_TYPE, client_event_id(text)
+            RefusalCode.INVALID_REQUEST, PARAM_TYPE, client_event_id(text)
         )
     try:
         return parse_client_event(text)

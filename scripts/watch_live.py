@@ -24,7 +24,7 @@ import socket
 import sys
 import tempfile
 import time
-from contextlib import contextmanager, suppress
+from contextlib import suppress
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
@@ -75,10 +75,11 @@ from video_client.wire import (
     viewer_path,
     viewers_path,
 )
+from video_service.app import CallerStoppedServer
 from video_service.card import read_card_memory
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
+    from collections.abc import Awaitable, Callable, Mapping, Sequence
 
     from starlette.requests import Request
     from starlette.types import ASGIApp, Receive, Scope, Send
@@ -303,14 +304,6 @@ def application(page: LivePage, package: Path) -> Starlette:
     )
 
 
-class _Server(uvicorn.Server):
-    """A server that leaves the command's own stop signals in place."""
-
-    @contextmanager
-    def capture_signals(self) -> Iterator[None]:
-        yield
-
-
 async def _show(
     service: Service,
     identity: Identity,
@@ -333,7 +326,7 @@ async def _show(
         ) as client,
     ):
         page = LivePage(client, identity, session, audio, over)
-        server = _Server(
+        server = CallerStoppedServer(
             uvicorn.Config(
                 application(page, arguments.package),
                 log_config=None,

@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
 from video_provider_contract import DecodedImage
+from video_provider_contract.protocol import BYTES_PER_PIXEL
 
 from video_provider_flashhead_lite.renderer import (
     CapExceedsCardError,
@@ -234,7 +235,7 @@ class UpstreamRenderer:
     def _warm_up(started: _Started) -> None:
         # The look lives only here, so no look name opens it.
         shape = started.shape
-        grey = bytes([_WARM_UP_GREY]) * (shape.width * shape.height * 3)
+        grey = bytes([_WARM_UP_GREY]) * (shape.width * shape.height * BYTES_PER_PIXEL)
         look = _prepare_look(started, DecodedImage(shape.width, shape.height, grey))
         session = _UpstreamSession(started, look)
         slice_samples = shape.frames_per_slice * shape.sample_rate // shape.frame_rate

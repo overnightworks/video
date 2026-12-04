@@ -8,19 +8,16 @@ import logging
 import signal
 import socket
 import time
-from typing import TYPE_CHECKING, Final
+from typing import Final
 
 import uvicorn
 from logline import configure
 from webauth.https_client import fetch_key_set_over_https
 
-from video_service.app import create_app
+from video_service.app import CallerStoppedServer, create_app
 from video_service.callers import VideoCallers
 from video_service.config import Settings, load_caller_config, load_settings
 from video_service.runtime import Runtime, in_daemon_thread
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator
 
 _SERVICE_NAME: Final = "video"
 # The most of the drain kept for closing the sessions left when it runs out.
@@ -65,14 +62,6 @@ async def _serve_until_signalled(
     return await serve(settings, runtime, callers, stop)
 
 
-class _ServiceServer(uvicorn.Server):
-    """uvicorn's server without its own signal handling: the service owns the stop."""
-
-    @contextlib.contextmanager
-    def capture_signals(self) -> Iterator[None]:
-        yield
-
-
 async def _load(runtime: Runtime, fatal: asyncio.Event) -> None:
     try:
         await asyncio.wrap_future(in_daemon_thread(runtime.load, "load"))
@@ -112,7 +101,7 @@ async def serve(
     except OSError:
         _LOGGER.exception("listener.failed", extra={"port": settings.port})
         return 1
-    server = _ServiceServer(
+    server = CallerStoppedServer(
         uvicorn.Config(create_app(runtime, callers), log_config=None)
     )
     fatal = asyncio.Event()

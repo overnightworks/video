@@ -23,6 +23,7 @@ from video_provider_contract import (
     ProviderVerb,
     ProviderVideoFormat,
 )
+from video_provider_contract.protocol import BYTES_PER_PIXEL
 
 from video_provider_flashhead_lite.renderer import RenderError
 
@@ -37,7 +38,6 @@ if TYPE_CHECKING:
         RenderShape,
     )
 
-_BYTES_PER_PIXEL = 3
 _PCM16_FULL_SCALE = 32768
 
 
@@ -59,7 +59,7 @@ class FlashHeadLiteSession:
         self._slice_samples = (
             shape.frames_per_slice * shape.sample_rate // shape.frame_rate
         )
-        self._frame_bytes = shape.width * shape.height * _BYTES_PER_PIXEL
+        self._frame_bytes = shape.width * shape.height * BYTES_PER_PIXEL
         self._idle: deque[Frame] = deque()
         self._reset_sentence()
 

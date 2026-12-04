@@ -40,6 +40,7 @@ from video_provider_contract import (
 if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
+BYTES_PER_SAMPLE = 2
 BYTES_PER_PIXEL = 3
 # The most any frame besides a picture, an image or audio holds.
 MAX_CONTROL_BYTES = 4096
