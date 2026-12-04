@@ -522,23 +522,31 @@ def test_the_idle_time_runs_only_while_no_viewer_is_attached(
     *, viewers: int, elapsed: float, expired: bool
 ) -> None:
     idle = watch_live.Idle(seconds=60)
-    idle.expired(0, 1)
+    idle.expired(0, 1, 1)
 
-    assert idle.expired(elapsed, viewers) is expired
+    assert idle.expired(elapsed, viewers, 1) is expired
 
 
 def test_the_idle_time_does_not_run_before_the_first_viewer_attaches() -> None:
     idle = watch_live.Idle(seconds=60)
 
-    assert not idle.expired(600, 0)
+    assert not idle.expired(600, 0, 0)
 
 
 def test_the_idle_time_starts_over_when_the_last_viewer_leaves() -> None:
     idle = watch_live.Idle(seconds=60)
-    idle.expired(100, 1)
+    idle.expired(100, 1, 1)
 
-    assert not idle.expired(159, 0)
-    assert idle.expired(160, 0)
+    assert not idle.expired(159, 0, 1)
+    assert idle.expired(160, 0, 1)
+
+
+def test_a_viewer_gone_between_two_polls_still_starts_the_idle_time() -> None:
+    idle = watch_live.Idle(seconds=60)
+
+    assert not idle.expired(100, 0, 1)
+    assert not idle.expired(159, 0, 1)
+    assert idle.expired(160, 0, 1)
 
 
 class _ViewerLines:
