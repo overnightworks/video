@@ -1,8 +1,0 @@
-claim_id = "3d719aefb0124aa0bc4b27e2a04ab637"
-agent = "Claude 7274f9a6-e408-4e86-9353-f2b5b6ce1310"
-role = "builder"
-base = "4c362a2189115fefca4f00041326c9197887dd16"
-branch = "claude/issue-182-the-provider-contract-runs-on-python-3-1"
-scope = [".github/dependabot.yml", ".github/workflows/ci.yml", "docs/ARCHITECTURE.md", "providers/provider-contract"]
-opened_commit = "b8f148dadd79086965dd6a7b03b47a9f8a3f44b7"
-whole_reason = "One version floor, declared, proven by CI and documented, moves in one change or CI's pin check fails."
