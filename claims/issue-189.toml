@@ -1,8 +1,0 @@
-claim_id = "82fccec86634461a8476fae0d11fa0a4"
-agent = "Claude 225026d2-c38d-44c7-a61c-be32d6651bbf"
-role = "builder"
-base = "5fcee753b03ee439c3467b03350c0c08104eb93f"
-branch = "claude/issue-189-the-sample-and-pixel-widths-are-declared"
-scope = ["packages/client/src/video_client/session_wire.py", "providers/fake/src/video_provider_fake/__init__.py", "providers/flashhead-lite/src/video_provider_flashhead_lite/driver.py", "providers/flashhead-lite/src/video_provider_flashhead_lite/upstream_renderer.py", "providers/provider-contract/src/video_provider_contract/protocol.py", "scripts/watch_live.py", "src/video_service/__main__.py", "src/video_service/media.py", "src/video_service/session.py"]
-opened_commit = "212efa118061a5dbdea009625b7e871e050266f4"
-whole_reason = "Three one-owner moves of copied constants and one class, folded as a bundle of LOW audit cards; each is a few lines."
