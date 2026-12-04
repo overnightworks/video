@@ -3,16 +3,23 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import socket
 import threading
 from typing import TYPE_CHECKING, Final
 
-from support.identity_support import callers_over
-from support.session_support import session_url
+from websockets.asyncio.client import connect
+
+from support.identity_support import callers_over, valid_headers
+from support.session_support import pcm, sentence_events, session_url, update_event
+from video_client.health import fetch_health
+from video_client.wire import Health
 from video_service.__main__ import serve
 
 if TYPE_CHECKING:
+    from websockets.asyncio.client import ClientConnection
+
     from support.identity_support import KeySet
     from video_service.config import Settings
     from video_service.runtime import Runtime
@@ -24,6 +31,37 @@ def free_port() -> int:
     with socket.socket() as bound:
         bound.bind(("127.0.0.1", 0))
         return bound.getsockname()[1]
+
+
+def health_of(port: int) -> Health | None:
+    """The service's health on `port`, or None when it does not answer one."""
+    outcome = fetch_health(
+        f"http://127.0.0.1:{port}", deadline_seconds=2, cap_bytes=65536
+    )
+    return outcome if isinstance(outcome, Health) else None
+
+
+async def connect_and_update(url: str) -> ClientConnection:
+    """Connect to `url`, take the first event and send the session's update."""
+    session = await connect(url, additional_headers=valid_headers())
+    await session.recv()
+    await session.send(json.dumps(update_event()))
+    return session
+
+
+async def open_session(url: str) -> ClientConnection:
+    """Connect to `url` and return once the update is answered."""
+    session = await connect_and_update(url)
+    await session.recv()
+    return session
+
+
+async def speak(session: ClientConnection, sentence: str, milliseconds: int) -> None:
+    """Send a sentence's start, its audio and its end."""
+    start, end = sentence_events(sentence)
+    await session.send(json.dumps(start))
+    await session.send(pcm(milliseconds))
+    await session.send(json.dumps(end))
 
 
 class ReadyAnnouncement(logging.Handler):

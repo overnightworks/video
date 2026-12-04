@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import os
 import signal
-import time
 from contextlib import ExitStack
 from typing import TYPE_CHECKING
 
@@ -23,13 +22,12 @@ from card_record import FREE_MEMORY_LINE
 from support.image_support import (
     HEALTH,
     POLL_SECONDS,
-    caller_file_in,
     container,
     docker,
-    image_under_test,
     logs_of,
     wait_for_event,
 )
+from support.wait_support import wait_until
 from video_client.wire import Health
 from video_service.card import read_card_memory
 from video_service.provider_process import ProcessBounds
@@ -52,12 +50,6 @@ def _required(name: str, purpose: str) -> str:
     if not value:
         pytest.fail(f"{name} must name {purpose}")
     return value
-
-
-@pytest.fixture(scope="module")
-def image() -> str:
-    """The image under test, which `VIDEO_IMAGE` names."""
-    return image_under_test()
 
 
 @pytest.fixture(scope="module")
@@ -86,12 +78,6 @@ def terminate_as_interrupt() -> Iterator[None]:
     previous = signal.signal(signal.SIGTERM, _interrupt)
     yield
     signal.signal(signal.SIGTERM, previous)
-
-
-@pytest.fixture(scope="module")
-def caller_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A valid caller file in a directory the image's user reads."""
-    return caller_file_in(tmp_path_factory.mktemp("callers"))
 
 
 @pytest.fixture
@@ -131,11 +117,11 @@ def test_the_image_reaches_ready_on_the_card_within_the_start_bound(
 ) -> None:
     name = started(cap_mb)
 
-    deadline = time.monotonic() + _START_WITHIN_SECONDS
-    while _is_running(name) and time.monotonic() < deadline:
-        if _ready(name):
-            break
-        time.sleep(POLL_SECONDS)
+    wait_until(
+        lambda: not _is_running(name) or _ready(name),
+        _START_WITHIN_SECONDS,
+        poll_seconds=POLL_SECONDS,
+    )
 
     health = _health(name)
     assert health.ready, logs_of(name)

@@ -29,15 +29,13 @@ from support.images import picture
 from support.service_support import (
     READY_WITHIN_SECONDS,
     ReadyAnnouncement,
+    connect_and_update,
     free_port,
+    health_of,
+    open_session,
+    speak,
     start_service,
 )
-from support.session_support import (
-    pcm,
-    sentence_events,
-    update_event,
-)
-from video_client.health import fetch_health
 from video_client.session_wire import (
     OutputAudioBufferStarted,
     OutputAudioBufferStopped,
@@ -79,13 +77,6 @@ class _ExplodingProvider:
         return None
 
 
-def _health(port: int) -> Health | None:
-    outcome = fetch_health(
-        f"http://127.0.0.1:{port}", deadline_seconds=2, cap_bytes=65536
-    )
-    return outcome if isinstance(outcome, Health) else None
-
-
 def test_the_service_answers_health_ready_and_stops_clean_on_request(
     source: LookServer, build_runtime: BuildRuntime
 ) -> None:
@@ -102,7 +93,7 @@ def test_the_service_answers_health_ready_and_stops_clean_on_request(
         stop = asyncio.Event()
         serving = asyncio.create_task(serve(settings, runtime, callers_over(), stop))
         announced = await asyncio.to_thread(ready.announced.wait, READY_WITHIN_SECONDS)
-        health = await asyncio.to_thread(_health, port)
+        health = await asyncio.to_thread(health_of, port)
         stop.set()
         return await serving, health, announced
 
@@ -182,7 +173,7 @@ def test_the_process_serves_the_configured_looks_and_stops_on_a_signal(
                     and json.loads(line)["event"] == "process.ready"
                 ):
                     break
-            health = _health(port)
+            health = health_of(port)
             process.send_signal(signal.SIGTERM)
             rest, _ = process.communicate(timeout=READY_WITHIN_SECONDS)
             output = "".join(announced) + rest
@@ -248,14 +239,8 @@ def test_a_runtime_closes_its_provider(build_runtime: BuildRuntime) -> None:
 
 async def _open_playing(url: str, milliseconds: int) -> ClientConnection:
     """Open a session at `url` and speak one sentence; return once it plays."""
-    session = await connect(url, additional_headers=valid_headers())
-    await session.recv()
-    await session.send(json.dumps(update_event()))
-    await session.recv()
-    start, end = sentence_events("playing")
-    await session.send(json.dumps(start))
-    await session.send(pcm(milliseconds))
-    await session.send(json.dumps(end))
+    session = await open_session(url)
+    await speak(session, "playing", milliseconds)
     assert isinstance(
         parse_server_event(str(await session.recv())), OutputAudioBufferStarted
     )
@@ -357,9 +342,7 @@ def test_a_stop_ends_the_process_within_the_drain_bound_while_a_provider_call_is
     async def drive() -> tuple[int, int | None]:
         stop = asyncio.Event()
         serving, url = await start_service(runtime, settings, stop)
-        session = await connect(url, additional_headers=valid_headers())
-        await session.recv()
-        await session.send(json.dumps(update_event()))
+        session = await connect_and_update(url)
         assert await asyncio.to_thread(provider.at_rest.wait, READY_WITHIN_SECONDS)
         stopped_at.append(time.monotonic())
         stop.set()

@@ -54,13 +54,6 @@ _TWO_CHUNKS_MS = 1920
 _LONG_MESSAGE_MS = 5_000
 
 
-@pytest.fixture
-def client(
-    started: Callable[..., Runtime], wire: Callable[[Runtime], TestClient]
-) -> TestClient:
-    return wire(started())
-
-
 def _speak(
     session: WebSocketTestSession, sentence: str, milliseconds: int, rate: int = 16000
 ) -> None:

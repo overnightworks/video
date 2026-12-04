@@ -18,8 +18,15 @@ from support.clock_support import FakeClock
 from support.identity_support import valid_headers
 from support.images import picture
 from support.scripted_session import play, scripted
-from support.service_support import READY_WITHIN_SECONDS, free_port, start_service
-from support.session_support import pcm, sentence_events, update_event
+from support.service_support import (
+    READY_WITHIN_SECONDS,
+    free_port,
+    health_of,
+    open_session,
+    speak,
+    start_service,
+)
+from support.wait_support import until
 from video_client.health import fetch_health
 from video_client.wire import Health
 from video_service.config import Settings
@@ -51,14 +58,8 @@ class _Service:
 
     async def open_holding_a_call(self) -> ClientConnection:
         """Open a session and speak a sentence whose last frames wait for the gate."""
-        session = await connect(self.url, additional_headers=valid_headers())
-        await session.recv()
-        await session.send(json.dumps(update_event()))
-        await session.recv()
-        start, end = sentence_events("held")
-        await session.send(json.dumps(start))
-        await session.send(pcm(100))
-        await session.send(json.dumps(end))
+        session = await open_session(self.url)
+        await speak(session, "held", 100)
         held = self.provider.sessions[-1].finishing
         assert await asyncio.to_thread(held.wait, READY_WITHIN_SECONDS)
         return session
@@ -67,12 +68,13 @@ class _Service:
         """Open a session as above, close it, and read health once it counts zero."""
         leaving = await self.open_holding_a_call()
         await leaving.close()
+
+        async def health_without_open_sessions() -> Health | None:
+            health = await asyncio.to_thread(health_of, self._port)
+            return health if health and health.sessions.open == 0 else None
+
         async with asyncio.timeout(READY_WITHIN_SECONDS):
-            while True:
-                health = await asyncio.to_thread(self._health)
-                if health is not None and health.sessions.open == 0:
-                    return health
-                await asyncio.sleep(0.01)
+            return await until(health_without_open_sessions, poll_seconds=0.01)
 
     def upgrade(self) -> asyncio.Task[ClientConnection]:
         """Start an upgrade, which the caller awaits."""
@@ -80,12 +82,6 @@ class _Service:
 
     async def _connect(self) -> ClientConnection:
         return await connect(self.url, additional_headers=valid_headers())
-
-    def _health(self) -> Health | None:
-        outcome = fetch_health(
-            f"http://127.0.0.1:{self._port}", deadline_seconds=2, cap_bytes=65536
-        )
-        return outcome if isinstance(outcome, Health) else None
 
 
 type Scenario = Callable[[_Service], Awaitable[None]]
@@ -126,13 +122,16 @@ async def _still_waiting(upgrade: asyncio.Task[ClientConnection]) -> bool:
 
 async def _admitted_once_free(service: _Service) -> ClientConnection:
     """Upgrade until admitted: a session whose client left is open until it sees so."""
-    while True:
+
+    async def upgraded_unless_busy() -> ClientConnection | None:
         try:
             return await service.upgrade()
         except InvalidStatus as refused:
             if refused.response.status_code != HTTPStatus.TOO_MANY_REQUESTS:
                 raise
-            await asyncio.sleep(0.05)
+            return None
+
+    return await until(upgraded_unless_busy)
 
 
 def test_an_upgrade_after_a_session_ended_waits_for_its_place(

@@ -4,15 +4,4 @@
 
 [job_minutes]
 
-[spec_citations]
-
 [test_twins]
-"providers/flashhead-lite/tests/test_fetch_weights.py" = { helpers = 1 }
-"providers/flashhead-lite/tests/test_upstream.py" = { helpers = 1 }
-"providers/flashhead-lite/tests/test_upstream_renderer.py" = { helpers = 1 }
-"tests/e2e/test_image.py" = { helpers = 1 }
-"tests/e2e/test_image_card.py" = { helpers = 1 }
-"tests/test_session_callers.py" = { helpers = 1 }
-"tests/test_session_clear.py" = { helpers = 1 }
-"tests/test_session_sentences.py" = { helpers = 1 }
-"tests/test_session_start.py" = { helpers = 1 }

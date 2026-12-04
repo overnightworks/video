@@ -27,7 +27,7 @@ from video_provider_flashhead_lite.upstream_renderer import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable
 
 _MEBIBYTE = 1 << 20
 _SMALL_PICTURE = {
@@ -44,14 +44,6 @@ _OTHER_PICTURE = {
 }
 _PIXEL_TOLERANCE = 1
 _WARM_UP_SLICES = 2
-
-
-@pytest.fixture(autouse=True, scope="module")
-def _no_card() -> Iterator[None]:
-    # CUDA initialises lazily, after this fixture and before any test reaches a card.
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setenv("CUDA_VISIBLE_DEVICES", "")
-        yield
 
 
 class _Rig:

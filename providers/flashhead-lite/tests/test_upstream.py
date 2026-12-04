@@ -4,13 +4,9 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pytest
 from video_provider_flashhead_lite.upstream import import_inference
-
-if TYPE_CHECKING:
-    from collections.abc import Iterator
 
 _UPSTREAM_ENTRY_POINTS = (
     "get_pipeline",
@@ -19,14 +15,6 @@ _UPSTREAM_ENTRY_POINTS = (
     "get_audio_embedding",
     "run_pipeline",
 )
-
-
-@pytest.fixture(autouse=True, scope="module")
-def _no_card() -> Iterator[None]:
-    # Set before torch is first imported, so no test in this module can reach a card.
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setenv("CUDA_VISIBLE_DEVICES", "")
-        yield
 
 
 @pytest.fixture
