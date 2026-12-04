@@ -3,6 +3,6 @@ agent = "Claude 225026d2-c38d-44c7-a61c-be32d6651bbf"
 role = "builder"
 base = "5fcee753b03ee439c3467b03350c0c08104eb93f"
 branch = "claude/issue-188-video-pins-quality"
-scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml", "src/video_service/media.py", "tests"]
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml", "README.md", "docs", "src/video_service/media.py", "tests"]
 opened_commit = "3a6e79333eddeac646ba084cac6363e505f02f57"
 whole_reason = "The pin and the findings it turns red move together, or quality check stays red."
