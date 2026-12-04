@@ -1,0 +1,8 @@
+claim_id = "c569b236c0464aff80c80fbc36556726"
+agent = "Claude 7274f9a6-e408-4e86-9353-f2b5b6ce1310"
+role = "builder"
+base = "1e76eb16da48040060349bf9a3935452aaeaa5fa"
+branch = "claude/issue-179-a-closed-tab-ends-its-viewer-at-once"
+scope = ["packages/browser/src/watch.ts", "tests/e2e/test_browser_watch.py", "tests/fixtures/browser/page.js", "tests/scripts/test_watch_live.py"]
+opened_commit = "7317160c09e385e5f0641a8a2df21969042a701c"
+whole_reason = "One viewer end, the page going away, from the browser layer through its browser proofs."
