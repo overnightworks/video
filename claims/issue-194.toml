@@ -1,0 +1,8 @@
+claim_id = "004efe6a2f844c0abc019567d69af69d"
+agent = "Claude 225026d2-c38d-44c7-a61c-be32d6651bbf"
+role = "builder"
+base = "07f994f5e9b409e405f74dedd8ac40458126c7f5"
+branch = "claude/issue-194-test-support-one-home"
+scope = ["providers/flashhead-lite/tests", "quality/baseline.toml", "tests"]
+opened_commit = "e01258aa3bbf5ebcf0be6d8592fc852206c831cd"
+whole_reason = "Three test-support refactors over one tests tree whose helpers move into shared support and conftest files; split, they would edit the same support modules in turn."
