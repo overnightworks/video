@@ -1,7 +1,0 @@
-claim_id = "1255ad20c1734d42a08a78f5e4ac1060"
-agent = "Claude 7274f9a6-e408-4e86-9353-f2b5b6ce1310"
-role = "builder"
-base = "a106594025bac037af3cfd5ef983bbdc723e1dad"
-branch = "claude/issue-172-idle-test-race"
-scope = ["docs/runbooks/watch-live.md", "scripts/watch_live.py", "tests/scripts/test_watch_live.py"]
-opened_commit = "50421f2bf5cc3c10749635afcba0f923a43baf21"
