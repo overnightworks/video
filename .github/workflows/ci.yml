@@ -53,7 +53,7 @@ jobs:
       # A provider's environment may be older than the service's, so the contract's
       # own tests run on the oldest Python it supports, in an environment apart from
       # the workspace whose requirements are locked with their hashes.
-      - name: Test the provider contract on Python 3.10
+      - name: Test the provider contract on Python 3.11
         env:
           PYTHONPATH: providers/provider-contract/src
         run: |
@@ -61,7 +61,7 @@ jobs:
           # pins, so a bump of the lock that leaves them behind fails here
           locked=$(uv export --locked --no-build --no-hashes | grep -E '^pytest(-randomly)?==')
           while read -r pin; do grep -q "^$pin " providers/provider-contract/requirements-test.txt; done <<< "$locked"
-          uv venv --python 3.10 "$RUNNER_TEMP/contract-env"
+          uv venv --python 3.11 "$RUNNER_TEMP/contract-env"
           uv pip install --python "$RUNNER_TEMP/contract-env" --no-build --require-hashes -r providers/provider-contract/requirements-test.txt
           # pytest-workers: a few dozen tests in under a second, and xdist is not installed there
           "$RUNNER_TEMP/contract-env/bin/python" -m pytest -p no:cacheprovider -c providers/provider-contract/pyproject.toml providers/provider-contract/tests

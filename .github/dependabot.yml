@@ -25,9 +25,6 @@ updates:
       # From 1.17 on, aiortc's ICE monitor spins without yielding once ICE fails for lack of a local candidate, which starves the service's event loop
       - dependency-name: "aiortc"
         versions: [">=1.17"]
-      # The provider contract's tests install on Python 3.10, which pytest-randomly 5.1 dropped
-      - dependency-name: "pytest-randomly"
-        versions: [">=5.1"]
     groups:
       uv-video:
         update-types: [minor, patch]
