@@ -124,12 +124,14 @@ class PageCoverage:
     def __init__(self, directory: Path | None) -> None:
         """Write into `directory`; collect nothing when it is None."""
         self._directory = directory
+        self._page: Page | None = None
         self._session: CDPSession | None = None
 
     async def start(self, page: Page) -> None:
         """Start the profiler on `page`."""
         if self._directory is None:
             return
+        self._page = page
         self._session = await page.context.new_cdp_session(page)
         await self._session.send("Profiler.enable")
         await self._session.send(
@@ -137,8 +139,13 @@ class PageCoverage:
         )
 
     async def write(self) -> None:
-        """Write what the page covered; call it before the page closes."""
-        if self._session is None or self._directory is None:
+        """Write what the page covered; a page that has closed has none left to take."""
+        if (
+            self._page is None
+            or self._session is None
+            or self._directory is None
+            or self._page.is_closed()
+        ):
             return
         self._directory.mkdir(parents=True, exist_ok=True)
         taken = await self._session.send("Profiler.takePreciseCoverage")
