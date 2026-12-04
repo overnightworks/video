@@ -393,7 +393,6 @@ def test_a_killed_service_leaves_no_child(
         from video_provider_contract.worker import run_worker
         from video_provider_fake import FakeProvider
 
-        hold()
         run_worker(FakeProvider())
         """,
     )
