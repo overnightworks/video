@@ -107,7 +107,7 @@ def parse_offer(body: bytes) -> Offer | None:
     return Offer(text)
 
 
-class _FeedTrack(MediaStreamTrack):
+class FeedTrack(MediaStreamTrack):
     """A track that hands its peer's sender the frames pushed to it.
 
     The bound keeps a viewer whose encoder stalls from holding frames without end;
@@ -115,16 +115,19 @@ class _FeedTrack(MediaStreamTrack):
     """
 
     def __init__(self, kind: str, depth: int) -> None:
+        """Holds at most `depth` frames of the given kind."""
         super().__init__()
         self.kind = kind
         self._frames: deque[MediaFrame] = deque(maxlen=depth)
         self._arrived = asyncio.Event()
 
     def feed(self, frame: MediaFrame) -> None:
+        """Queues a frame for the sender, dropping the oldest at the bound."""
         self._frames.append(frame)
         self._arrived.set()
 
     async def recv(self) -> MediaFrame:
+        """Waits for the next frame; raises once the track has ended."""
         if self.readyState != "live":
             raise MediaStreamError
         while not self._frames:
@@ -143,8 +146,8 @@ class _Viewer:
         on_peer_closed: Callable[[], None],
     ) -> None:
         self._peer = peer
-        self._audio = _FeedTrack(_AUDIO, depth)
-        self._video = _FeedTrack(_VIDEO, depth)
+        self._audio = FeedTrack(_AUDIO, depth)
+        self._video = FeedTrack(_VIDEO, depth)
         self.connected = False
         self.ended: asyncio.Future[ViewerEnd] = (
             asyncio.get_running_loop().create_future()
