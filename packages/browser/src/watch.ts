@@ -2,7 +2,7 @@
 export type WatchState = "loading" | "drawn" | "ended";
 
 export interface Watching {
-  /** Ends the viewer and deletes it at the service, once the route has answered. */
+  /** Ends the viewer and deletes it at the service, once the route has answered; the page going away does the same. */
   stop(): void;
 }
 
@@ -92,12 +92,12 @@ export function watch(
     video.srcObject = null;
     video.remove();
   };
-  // The service keeps a viewer until it is deleted, so every end deletes what the route made.
+  // Every end deletes what the route made; `keepalive` lets it outlive a page going away.
   const release = async (): Promise<void> => {
     if (state !== "ended" || location === undefined) return;
     const viewer = location;
     location = undefined;
-    await fetch(viewer, { method: "DELETE" }).catch(() => undefined);
+    await fetch(viewer, { method: "DELETE", keepalive: true }).catch(() => undefined);
   };
   // Once the route has answered, the peer stays up until the delete has gone out, so the
   // service ends the viewer by it; before the answer, the peer closes at once and the
@@ -105,6 +105,7 @@ export function watch(
   // the first one's delete instead of closing the peer ahead of it.
   let finished: Promise<void> | undefined;
   const finish = (): void => {
+    window.removeEventListener("pagehide", finish);
     end();
     finished ??= release().finally(() => peer?.close());
   };
@@ -123,9 +124,8 @@ export function watch(
     await video.play();
   };
 
+  window.addEventListener("pagehide", finish);
   show("loading");
   begin().catch(finish);
-  return {
-    stop: finish,
-  };
+  return { stop: finish };
 }

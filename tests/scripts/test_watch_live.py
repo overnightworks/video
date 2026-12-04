@@ -646,6 +646,7 @@ def test_a_page_whose_tab_closed_ends_after_its_idle_time(
             await page.wait_for_function(
                 _STATE_IS.format("live"), timeout=_WITHIN_MILLISECONDS
             )
+            await page.close()
 
     asyncio.run(scenario())
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.browser
 
+_GONE_SECONDS = 2
 _SENTENCE_MS = 400
 _ADVANCED_FRAMES = 5
 _NOT_AN_ANSWER = b"v=0\r\nthis is not an answer\r\n"
@@ -206,6 +208,27 @@ def test_stop_sends_the_delete_to_the_routes_location_and_the_service_ends_the_v
             await service.logged.wait_for("viewer.ended")
 
             assert await page.states() == ["loading", "drawn", "ended"]
+            assert service.viewer_ends() == [ViewerEnd.DELETED]
+
+    live_in_browser(scenario)
+
+
+def test_a_closed_page_deletes_its_viewer_without_waiting_for_consent(
+    live_in_browser: Callable[..., None], tmp_path: Path
+) -> None:
+    """WIRE-14."""
+
+    async def scenario(service: Service) -> None:
+        session = await service.open_session()
+        async with stage(service, session, tmp_path / "profile") as page:
+            await page.begin()
+            await page.until("seen.states.includes('drawn')")
+
+            await page.page.close()
+            await asyncio.wait_for(
+                service.logged.wait_for("viewer.ended"), _GONE_SECONDS
+            )
+
             assert service.viewer_ends() == [ViewerEnd.DELETED]
 
     live_in_browser(scenario)
