@@ -107,7 +107,7 @@ def parse_offer(body: bytes) -> Offer | None:
     return Offer(text)
 
 
-class _FeedTrack(MediaStreamTrack):
+class FeedTrack(MediaStreamTrack):
     """A track that hands its peer's sender the frames pushed to it.
 
     The bound keeps a viewer whose encoder stalls from holding frames without end;
@@ -143,8 +143,8 @@ class _Viewer:
         on_peer_closed: Callable[[], None],
     ) -> None:
         self._peer = peer
-        self._audio = _FeedTrack(_AUDIO, depth)
-        self._video = _FeedTrack(_VIDEO, depth)
+        self._audio = FeedTrack(_AUDIO, depth)
+        self._video = FeedTrack(_VIDEO, depth)
         self.connected = False
         self.ended: asyncio.Future[ViewerEnd] = (
             asyncio.get_running_loop().create_future()
