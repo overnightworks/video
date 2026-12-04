@@ -24,13 +24,12 @@ from video_provider_contract import (
     ProviderVerb,
     ProviderVideoFormat,
 )
+from video_provider_contract.protocol import BYTES_PER_PIXEL, BYTES_PER_SAMPLE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterator
 
 _DEFAULT_SIZE = 256
-_BYTES_PER_PIXEL = 3
-_BYTES_PER_SAMPLE = 2
 _LOUD_SAMPLE = 8192
 
 
@@ -66,7 +65,7 @@ class FakeSession:
         self._fails_to_draw = fails_to_draw
         self._finish_gate = finish_gate
         self._sleep = sleep
-        picture_bytes = size[0] * size[1] * _BYTES_PER_PIXEL
+        picture_bytes = size[0] * size[1] * BYTES_PER_PIXEL
         self._dark = Frame(bytes(picture_bytes))
         self._bright = Frame(b"\xff" * picture_bytes)
         self._audio = bytearray()
@@ -95,7 +94,7 @@ class FakeSession:
             message = "the fake provider was told to fail to draw"
             raise ProviderFailedError(message)
         self._audio += pcm
-        self._samples += len(pcm) // _BYTES_PER_SAMPLE
+        self._samples += len(pcm) // BYTES_PER_SAMPLE
         self._rate = rate
         return self._draw(self._samples * self._frame_rate // rate, flush=False)
 
@@ -130,15 +129,15 @@ class FakeSession:
     def _take_period(self) -> bytes:
         """Take out the next period's audio, which may be short at a sentence's end."""
         last = (self._drawn + 1) * self._rate // self._frame_rate
-        size = (last - self._taken) * _BYTES_PER_SAMPLE
+        size = (last - self._taken) * BYTES_PER_SAMPLE
         period = bytes(self._audio[:size])
         self._audio = self._audio[size:]
-        self._taken += len(period) // _BYTES_PER_SAMPLE
+        self._taken += len(period) // BYTES_PER_SAMPLE
         return period
 
     @staticmethod
     def _is_loud(period: bytes) -> bool:
-        samples = struct.unpack(f"<{len(period) // _BYTES_PER_SAMPLE}h", period)
+        samples = struct.unpack(f"<{len(period) // BYTES_PER_SAMPLE}h", period)
         return any(abs(sample) >= _LOUD_SAMPLE for sample in samples)
 
     def _reset(self) -> None:
