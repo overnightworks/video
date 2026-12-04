@@ -251,6 +251,7 @@ def viewers_attached(service: Service, page: LivePage) -> int:
 async def end_when_unwatched(
     service: Service, page: LivePage, seconds: float, over: Over
 ) -> None:
+    """End the command once no viewer has been attached for `seconds`."""
     idle = Idle(seconds)
     while True:
         await asyncio.sleep(IDLE_POLL_SECONDS)
