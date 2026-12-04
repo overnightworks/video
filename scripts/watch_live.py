@@ -220,16 +220,22 @@ class LivePage:
 
 @dataclass
 class Idle:
-    """Whether no viewer has been attached for `seconds`, counted from `since`."""
+    """Whether no viewer has been attached for `seconds`, counted from the last one.
+
+    It does not run before the first viewer attaches: the operator who has not yet
+    opened the page is not cut off, and the page's cap still ends it. A viewer
+    admitted and ended between two polls still starts it, at the poll that sees the
+    admission.
+    """
 
     seconds: float
-    since: float
+    since: float | None = None
 
-    def expired(self, now: float, viewers: int) -> bool:
+    def expired(self, now: float, viewers: int, admitted: int) -> bool:
         """Count the viewers seen at `now`; whether the idle time has run out."""
-        if viewers > 0:
+        if viewers > 0 or (admitted > 0 and self.since is None):
             self.since = now
-        return now - self.since >= self.seconds
+        return self.since is not None and now - self.since >= self.seconds
 
 
 def viewers_attached(service: Service, page: LivePage) -> int:
@@ -242,13 +248,15 @@ def viewers_attached(service: Service, page: LivePage) -> int:
     return page.admitted - ended
 
 
-async def _end_when_unwatched(
+async def end_when_unwatched(
     service: Service, page: LivePage, seconds: float, over: Over
 ) -> None:
-    idle = Idle(seconds, time.monotonic())
+    """End the command once no viewer has been attached for `seconds`."""
+    idle = Idle(seconds)
     while True:
         await asyncio.sleep(IDLE_POLL_SECONDS)
-        if idle.expired(time.monotonic(), viewers_attached(service, page)):
+        viewers = viewers_attached(service, page)
+        if idle.expired(time.monotonic(), viewers, page.admitted):
             break
     over(f"no viewer for {seconds:g} seconds")
 
@@ -338,7 +346,7 @@ async def _show(
             watchers = [
                 asyncio.create_task(end_with_session(session, over)),
                 asyncio.create_task(
-                    _end_when_unwatched(service, page, arguments.idle_seconds, over)
+                    end_when_unwatched(service, page, arguments.idle_seconds, over)
                 ),
             ]
             print(f"watch at http://{HOST}:{bound.getsockname()[1]}/", flush=True)
