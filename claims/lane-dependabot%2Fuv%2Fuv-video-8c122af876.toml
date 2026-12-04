@@ -1,8 +1,0 @@
-claim_id = "20020311180c4db3831bf6a2d0a14b23"
-agent = "Claude 7274f9a6-e408-4e86-9353-f2b5b6ce1310"
-role = "builder"
-base = "b82eb36854ff59d3c29bc845f5192a22489cc1d9"
-branch = "dependabot/uv/uv-video-8c122af876"
-scope = ["providers/provider-contract/requirements-test.in", "providers/provider-contract/requirements-test.txt", "pyproject.toml", "uv.lock"]
-opened_commit = "9cbb9703cfd8a5a24707c34aabad4995837f64fa"
-whole_reason = "One dependency bump: the lock and the provider contract's hashed test requirements must move together or CI's pin check fails."
