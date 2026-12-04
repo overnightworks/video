@@ -3,5 +3,6 @@ agent = "Claude 225026d2-c38d-44c7-a61c-be32d6651bbf"
 role = "builder"
 base = "86fd2104b0676e4d1d35eced73ed53c48efc87ee"
 branch = "dependabot/uv/uv-video-4f5a60785a"
-scope = ["pyproject.toml", "uv.lock"]
+scope = ["providers/provider-contract/requirements-test.in", "providers/provider-contract/requirements-test.txt", "pyproject.toml", "uv.lock"]
 opened_commit = "cf8eba3072bdf5c35df4258cbaec38460be331cc"
+whole_reason = "One dependency bump: the lock and the hashed contract-test pins move together or CI's pin check fails."
