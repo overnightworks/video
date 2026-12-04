@@ -248,7 +248,7 @@ def viewers_attached(service: Service, page: LivePage) -> int:
     return page.admitted - ended
 
 
-async def _end_when_unwatched(
+async def end_when_unwatched(
     service: Service, page: LivePage, seconds: float, over: Over
 ) -> None:
     idle = Idle(seconds)
@@ -345,7 +345,7 @@ async def _show(
             watchers = [
                 asyncio.create_task(end_with_session(session, over)),
                 asyncio.create_task(
-                    _end_when_unwatched(service, page, arguments.idle_seconds, over)
+                    end_when_unwatched(service, page, arguments.idle_seconds, over)
                 ),
             ]
             print(f"watch at http://{HOST}:{bound.getsockname()[1]}/", flush=True)

@@ -582,6 +582,26 @@ def test_the_viewers_attached_are_the_admitted_ones_that_have_not_ended(
     assert watch_live.viewers_attached(_ViewerLines(*lines), page) == attached
 
 
+def test_the_idle_end_counts_a_viewer_admitted_and_ended_before_the_first_poll(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(watch_live, "IDLE_POLL_SECONDS", 0)
+    ended: list[str] = []
+    service = _ViewerLines(_ADMITTED_ENDED)
+    page = types.SimpleNamespace(admitted=1)
+
+    asyncio.run(
+        asyncio.wait_for(
+            watch_live.end_when_unwatched(  # type: ignore[arg-type]
+                service, page, 0, ended.append
+            ),
+            5,
+        )
+    )
+
+    assert ended == ["no viewer for 0 seconds"]
+
+
 _STATE_IS = "document.getElementById('state').dataset.state === '{}'"
 _NOTE_IS = "document.getElementById('note').textContent === '{}'"
 _WITHIN_MILLISECONDS = 30_000
