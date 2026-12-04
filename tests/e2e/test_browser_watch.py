@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -225,9 +224,7 @@ def test_a_closed_page_deletes_its_viewer_without_waiting_for_consent(
             await page.until("seen.states.includes('drawn')")
 
             await page.page.close()
-            await asyncio.wait_for(
-                service.logged.wait_for("viewer.ended"), _GONE_SECONDS
-            )
+            await service.logged.wait_for("viewer.ended", within_seconds=_GONE_SECONDS)
 
             assert service.viewer_ends() == [ViewerEnd.DELETED]
 
