@@ -6,6 +6,7 @@ import os
 import stat
 import sys
 import textwrap
+import time
 from typing import TYPE_CHECKING
 
 from video_service.provider_process import ProcessBounds
@@ -97,3 +98,11 @@ def is_gone(pid: int) -> bool:
     except ProcessLookupError:
         return True
     return False
+
+
+def wait_until_gone(pid: int, seconds: float) -> bool:
+    """Whether no process has the id `pid` within `seconds`."""
+    deadline = time.monotonic() + seconds
+    while not is_gone(pid) and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return is_gone(pid)

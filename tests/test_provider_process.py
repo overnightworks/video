@@ -10,7 +10,6 @@ import signal
 import subprocess
 import sys
 import threading
-import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
@@ -26,7 +25,7 @@ from support.worker_support import (
     SHORT_BOUNDS,
     MakeProvider,
     install_worker,
-    is_gone,
+    wait_until_gone,
 )
 from video_client.session_wire import ErrorEvent, OutputAudioBufferStopped
 from video_client.wire import RefusalCode
@@ -386,8 +385,9 @@ def test_a_stop_during_the_load_ends_the_child_without_waiting_for_it(
     assert len(outcome) == 1
 
 
-@pytest.mark.usefixtures("stub_environment")
-def test_a_killed_service_leaves_no_child(tmp_path: Path) -> None:
+def test_a_killed_service_leaves_no_child(
+    tmp_path: Path, stub_environment: Path
+) -> None:
     worker = install_worker(
         tmp_path / "root",
         """
@@ -417,11 +417,11 @@ def test_a_killed_service_leaves_no_child(tmp_path: Path) -> None:
             service.kill()
 
     assert exited
+    assert _worker_is_gone(stub_environment)
 
 
-@pytest.mark.usefixtures("stub_environment")
 def test_a_service_killed_during_the_load_takes_its_worker_with_it(
-    tmp_path: Path,
+    tmp_path: Path, stub_environment: Path
 ) -> None:
     worker = install_worker(
         tmp_path / "root",
@@ -455,6 +455,7 @@ def test_a_service_killed_during_the_load_takes_its_worker_with_it(
             service.kill()
 
     assert exited
+    assert _worker_is_gone(stub_environment)
 
 
 def test_a_session_ends_unavailable_when_its_child_dies(
@@ -561,10 +562,13 @@ _START_DESCENDANT = (
 def _descendant_is_gone(stub_environment: Path) -> bool:
     record = stub_environment.with_name(stub_environment.name + ".descendant")
     descendant = int(record.read_text(encoding="utf-8"))
-    deadline = time.monotonic() + _WAIT_SECONDS
-    while not is_gone(descendant) and time.monotonic() < deadline:
-        time.sleep(0.01)
-    return is_gone(descendant)
+    return wait_until_gone(descendant, _WAIT_SECONDS)
+
+
+def _worker_is_gone(stub_environment: Path) -> bool:
+    return wait_until_gone(
+        int(stub_environment.read_text(encoding="utf-8")), _WAIT_SECONDS
+    )
 
 
 def _failed_lines(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
