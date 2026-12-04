@@ -13,6 +13,8 @@ The service listens on `VIDEO_HOST:VIDEO_PORT`, over HTTP on a TCP address.
 
 ## Version and refusals
 
+Decided by the head.
+
 - WIRE-1: `GET /health` is the one path outside `/v1`; every other path is under
 `/v1`. `/v{n}` or `/v{n}/...` with `n` other than 1, on any method, is 400
 `unsupported_version`. Any other path, and any method a path does not offer, is
@@ -63,6 +65,8 @@ valid token the policy above does not admit) or `unavailable` (the issuer's key 
 cannot be fetched). Nothing taken from a token is logged.
 
 ## Session
+
+Ruled by the operator.
 
 - WIRE-3: `WS /v1/sessions?look=<name>` opens a session on a look. The upgrade is
 refused, in this order and with the refusal's HTTP status, for the first of:
@@ -248,6 +252,8 @@ route relays to WIRE-9 with the session's tokens. Its contract:
 
 ## Drain
 
+Decided by the head.
+
 - WIRE-11: On SIGTERM or SIGINT the service reports `ready` false at once, refuses
 every new session and every new viewer as `unavailable` (WIRE-3, WIRE-9), lets the
 playing sentence of each open
@@ -293,6 +299,8 @@ viewers end with it.
 - A reader ignores the keys it does not know.
 
 ## Not offered
+
+Decided by the head.
 
 - WIRE-13: The service offers no look administration or upload, no recording, and
 no `/docs`, `/redoc` or `/openapi.json`; each of those paths is 404 `not_found`.

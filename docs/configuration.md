@@ -6,6 +6,8 @@ Each rule carries the ID the test that proves it cites. The settings that shape 
 
 ## Settings
 
+Ruled by the operator.
+
 - CONFIG-1: The process reads `VIDEO_*` from the environment. A missing or malformed
 setting stops the start, naming the setting and never its value.
 
@@ -24,6 +26,8 @@ setting stops the start, naming the setting and never its value.
 
 ## Provider and card
 
+Decided by the head.
+
 - CONFIG-2: The provider runs as `<VIDEO_PROVIDER_ROOT>/<provider>/.venv/bin/video-<provider>-worker`;
 with no root it runs as `video-<provider>-worker` beside the service's interpreter. No
 other location is searched.
@@ -35,6 +39,8 @@ leaves the provider failed. The child's cap is this value, never one inherited f
 service's environment.
 
 ## Look file
+
+Decided by the head.
 
 - CONFIG-4: `VIDEO_LOOKS_FILE` is a TOML file with one table per look, named by
 `^[A-Za-z0-9._-]{1,64}$` (a name with a dot is quoted), each holding exactly `url` and
