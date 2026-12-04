@@ -19,6 +19,7 @@ The command prints `watch at http://127.0.0.1:<port>/` once the service is ready
 press "Ansehen" (a browser plays sound only after a click), then use the buttons to speak a
 file, clear the sentence or end.
 
-It stops the service at the end button, at SIGINT or SIGTERM, at the 1800 s cap and when no
-viewer has attached for a minute, and it writes nothing but `service.log`. It exits non-zero
+It stops the service at the end button, at SIGINT or SIGTERM, at the 1800 s cap and
+when, after a viewer has attached, none has for a minute (a page no viewer has attached
+to waits for the cap), and it writes nothing but `service.log`. It exits non-zero
 when the session or the service ends by itself.
