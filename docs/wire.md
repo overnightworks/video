@@ -232,6 +232,9 @@ route relays to WIRE-9 with the session's tokens. Its contract:
   frame is painted. A refused `play()` is `ended`, never a muted picture.
 - Every end after the route has answered 201, a failure as much as `stop()`, sends
   the `DELETE` to its `Location`, so the viewer frees its place without the app.
+- When its page goes away (`pagehide`), `watch` ends the viewer as `stop()` does and
+  sends the `DELETE` so it outlives the unload; a crash leaves the end to consent
+  expiry.
 - `stop()` sends the `DELETE` and reports `ended` at once. A `stop()` before the POST
   has answered waits for the answer, then deletes: an aborted POST may already have
   made a viewer, which would hold one of the session's `VIDEO_MAX_VIEWERS` places
