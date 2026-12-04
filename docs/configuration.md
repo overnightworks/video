@@ -69,6 +69,8 @@ check, or that the provider refuses, stays not ready in health and is logged wit
 
 ## Caller file
 
+Ruled by the operator.
+
 - CONFIG-6: `VIDEO_CONFIG_FILE` is a TOML file that says whom the service trusts.
 `[identity]` names the issuer and the one group the people must belong to; each
 `[apps.<name>]` registers an app by the client id of its workload token, which no other app

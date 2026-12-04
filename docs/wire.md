@@ -42,6 +42,8 @@ a path the service does not offer is refused as a request there would be.
 
 ## Callers
 
+Ruled by the operator.
+
 - WIRE-2: A session upgrade carries the app's workload token in
 `Video-Workload-Token` and the person's token as `Authorization: Bearer <token>`;
 `video_client.wire.caller_headers` builds them. The service answers only when both
@@ -162,6 +164,8 @@ sends the trace of the turn that spoke, so the service's lines join it.
 
 ## Viewers and media
 
+Ruled by the operator.
+
 - WIRE-9: `POST /v1/sessions/{id}/viewers` adds a viewer to the session `{id}`
 (`session.created` names it) by the WHEP exchange: the body is a recvonly SDP offer
 with exactly one audio and one video section, `Content-Type: application/sdp`, at
@@ -219,6 +223,8 @@ answer, the candidates, the ICE credentials and the tokens are never logged, at 
 
 ## The app's route
 
+Ruled by the operator.
+
 - WIRE-14: The browser package's `watch(host, path, iceServers, show)` calls the
 app's own route at `path`, never the service, so no token reaches a browser; the
 route relays to WIRE-9 with the session's tokens. Its contract:
@@ -267,6 +273,8 @@ sessions still open then, one stuck in a provider call included, are closed with
 viewers end with it.
 
 ## Health
+
+Ruled by the operator.
 
 - WIRE-12: `GET /health` needs no token and answers 200:
 
