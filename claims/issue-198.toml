@@ -1,0 +1,8 @@
+claim_id = "dd7502c7b3b54c9da29d01c43e4fde11"
+agent = "Claude 225026d2-c38d-44c7-a61c-be32d6651bbf"
+role = "builder"
+base = "07f994f5e9b409e405f74dedd8ac40458126c7f5"
+branch = "claude/issue-198-video-pins-quality-v0-33"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml"]
+opened_commit = "1f8431b56ff6f4714ec9c3a5f2b3df3552921d2b"
+whole_reason = "One pin moved at its seven call sites in four workflow files; a split would leave the repository on two quality versions."
