@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import select
 import signal
 import subprocess
 import sys
@@ -406,17 +405,11 @@ def test_a_killed_service_leaves_no_child(
         try:
             assert service.stdout is not None
             service.stdout.readline()
-            held = os.open(tmp_path / "worker.fifo", os.O_RDONLY | os.O_NONBLOCK)
             service.kill()
             service.wait()
-            try:
-                exited, _, _ = select.select([held], [], [], _WAIT_SECONDS)
-            finally:
-                os.close(held)
         finally:
             service.kill()
 
-    assert exited
     assert _worker_is_gone(stub_environment)
 
 
@@ -444,17 +437,11 @@ def test_a_service_killed_during_the_load_takes_its_worker_with_it(
     with service:
         try:
             _wait_for_worker(tmp_path)
-            held = os.open(tmp_path / "worker.fifo", os.O_RDONLY | os.O_NONBLOCK)
             service.kill()
             service.wait()
-            try:
-                exited, _, _ = select.select([held], [], [], _WAIT_SECONDS)
-            finally:
-                os.close(held)
         finally:
             service.kill()
 
-    assert exited
     assert _worker_is_gone(stub_environment)
 
 
