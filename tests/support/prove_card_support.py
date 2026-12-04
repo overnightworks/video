@@ -8,7 +8,6 @@ import os
 import struct
 import subprocess
 import sys
-import time
 import uuid
 import wave
 from pathlib import Path
@@ -18,6 +17,7 @@ from video_provider_fake import worker as fake_worker
 
 import card_cells
 from card_record import FREE_MEMORY_LINE, LagFigure, Verdict
+from support.wait_support import wait_until
 from video_service.config import Settings
 
 if TYPE_CHECKING:
@@ -31,7 +31,6 @@ COMMAND: Final = SCRIPTS / "prove_card.py"
 RUN_WITHIN_SECONDS: Final = 300
 APPEARS_WITHIN_SECONDS: Final = 120
 GONE_WITHIN_SECONDS: Final = 15
-POLL_SECONDS: Final = 0.05
 AUDIO_RATE: Final = 16000
 AUDIO_SECONDS: Final = 2
 MAX_QUEUED_AUDIO_SECONDS: Final = Settings.model_fields[
@@ -234,16 +233,6 @@ def is_cell_not_measured(record: dict, name: str, reason: Reason) -> bool:
     if name == "lag":
         return all(is_not_measured(cell[figure], reason) for figure in LagFigure)
     return is_not_measured(cell, reason)
-
-
-def wait_until(condition: Callable[[], bool], seconds: float) -> bool:
-    """Whether `condition` holds within `seconds`."""
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if condition():
-            return True
-        time.sleep(POLL_SECONDS)
-    return condition()
 
 
 class Run:

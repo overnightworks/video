@@ -172,6 +172,22 @@ def started(source: LookServer, build_runtime: BuildRuntime) -> Callable[..., Ru
 
 
 @pytest.fixture
+def provider() -> FakeProvider:
+    """The provider a `client` runs over."""
+    return FakeProvider()
+
+
+@pytest.fixture
+def client(
+    provider: FakeProvider,
+    started: Callable[..., Runtime],
+    wire: Callable[[Runtime], TestClient],
+) -> TestClient:
+    """A client of the started service over `provider`."""
+    return wire(started(provider))
+
+
+@pytest.fixture
 def stub_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """The pid file and the pipe a scripted worker reports through; the pid file."""
     pidfile = tmp_path / "worker.pid"

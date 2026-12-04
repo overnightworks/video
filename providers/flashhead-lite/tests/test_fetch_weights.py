@@ -7,7 +7,6 @@ import importlib.metadata
 import sys
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pytest
 from diffusers.utils import CONFIG_NAME as DIFFUSERS_CONFIG_NAME
@@ -25,23 +24,12 @@ from video_provider_flashhead_lite.upstream import (
     locate_weights,
 )
 
-if TYPE_CHECKING:
-    from collections.abc import Iterator
-
 _DISTRIBUTION = "overnightworks-video-provider-flashhead-lite"
 _REPOSITORY_ROOT = Path(__file__).parents[3]
 # What a pin may name: configurations, safetensors and notices, and no code or pickle.
 _ADMITTED_SUFFIXES = {".json", ".safetensors", ".txt", ".md"}
 _REFUSED_SUFFIXES = (".py", ".bin", ".pth", ".pkl")
 _A_COMMIT = "a" * 40
-
-
-@pytest.fixture(autouse=True, scope="module")
-def _no_card() -> Iterator[None]:
-    # Set before torch is first used, so no test in this module can reach a card.
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setenv("CUDA_VISIBLE_DEVICES", "")
-        yield
 
 
 class _DownloadFailedError(Exception):

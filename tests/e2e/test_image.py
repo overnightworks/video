@@ -24,11 +24,9 @@ from support.image_support import (
     HEALTH,
     PORT,
     RUN_AS_THE_DEPLOYMENT,
-    caller_file_in,
     container,
     docker,
     events,
-    image_under_test,
     logs_of,
     wait_for_event,
 )
@@ -209,12 +207,6 @@ class _Answer(_Model):
 
 
 @pytest.fixture(scope="module")
-def image() -> str:
-    """The image under test, which `VIDEO_IMAGE` names."""
-    return image_under_test()
-
-
-@pytest.fixture(scope="module")
 def configuration(image: str) -> _ImageConfiguration:
     """What the image declares: its user, its environment, its health check."""
     inspected = docker("image", "inspect", image)
@@ -259,12 +251,6 @@ def _probe[Found: BaseModel](
     ran = _run(image, interpreter, "-c", script, *arguments)
     assert ran.returncode == 0, ran.stderr
     return found.model_validate_json(ran.stdout)
-
-
-@pytest.fixture(scope="module")
-def caller_file(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A valid caller file in a directory the image's user reads."""
-    return caller_file_in(tmp_path_factory.mktemp("callers"))
 
 
 @contextmanager

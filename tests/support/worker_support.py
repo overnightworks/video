@@ -6,9 +6,9 @@ import os
 import stat
 import sys
 import textwrap
-import time
 from typing import TYPE_CHECKING
 
+from support.wait_support import wait_until
 from video_service.provider_process import ProcessBounds
 from video_service.providers import ProviderName, worker_executable
 
@@ -102,7 +102,4 @@ def is_gone(pid: int) -> bool:
 
 def wait_until_gone(pid: int, seconds: float) -> bool:
     """Whether no process has the id `pid` within `seconds`."""
-    deadline = time.monotonic() + seconds
-    while not is_gone(pid) and time.monotonic() < deadline:
-        time.sleep(0.01)
-    return is_gone(pid)
+    return wait_until(lambda: is_gone(pid), seconds, poll_seconds=0.01)

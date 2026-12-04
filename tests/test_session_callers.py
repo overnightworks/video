@@ -56,13 +56,6 @@ def _expired() -> float:
     return time.time() - _PAST_SECONDS
 
 
-@pytest.fixture
-def client(
-    started: Callable[..., Runtime], wire: Callable[[Runtime], TestClient]
-) -> TestClient:
-    return wire(started())
-
-
 @pytest.mark.parametrize(
     ("headers", "expected"),
     [

@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import time
 import uuid
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Final
@@ -19,6 +18,7 @@ import pytest
 from video_provider_contract.worker import CARD_MEMORY_MB_ENV
 
 from support.identity_support import write_caller_config
+from support.wait_support import wait_until
 from video_service.config import Settings
 from video_service.providers import ProviderName
 
@@ -89,12 +89,13 @@ def logs_of(name: str) -> str:
 
 def wait_for_event(name: str, event: str, *, within_seconds: float) -> None:
     """Return once the container logged `event`; fail the test after the bound."""
-    deadline = time.monotonic() + within_seconds
-    while time.monotonic() < deadline:
-        if any(record["event"] == event for record in events(logs_of(name))):
-            return
-        time.sleep(POLL_SECONDS)
-    pytest.fail(f"the service wrote no {event} line:\n{logs_of(name)}")
+    logged = wait_until(
+        lambda: any(record["event"] == event for record in events(logs_of(name))),
+        within_seconds,
+        poll_seconds=POLL_SECONDS,
+    )
+    if not logged:
+        pytest.fail(f"the service wrote no {event} line:\n{logs_of(name)}")
 
 
 @contextmanager

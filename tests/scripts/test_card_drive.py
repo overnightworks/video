@@ -29,8 +29,8 @@ from support.prove_card_support import (
     ended,
     marked_processes,
     process_state,
-    wait_until,
 )
+from support.wait_support import wait_until
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping

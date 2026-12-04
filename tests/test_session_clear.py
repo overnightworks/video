@@ -5,7 +5,6 @@ from __future__ import annotations
 import threading
 from typing import TYPE_CHECKING
 
-import pytest
 from video_provider_fake import FakeProvider
 
 from support.chunk_support import (
@@ -37,6 +36,7 @@ from video_client.wire import RefusalCode
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    import pytest
     from fastapi.testclient import TestClient
     from starlette.testclient import WebSocketTestSession
 
@@ -50,20 +50,6 @@ _ONE_FRAME_MS = 1000 // FRAME_RATE
 _CLEAR_AFTER_SECONDS = 1.5
 _AFTER_THE_CLEAR_SECONDS = 2.0
 _CLEAR = {"type": "output_audio_buffer.clear"}
-
-
-@pytest.fixture
-def provider() -> FakeProvider:
-    return FakeProvider()
-
-
-@pytest.fixture
-def client(
-    provider: FakeProvider,
-    started: Callable[..., Runtime],
-    wire: Callable[[Runtime], TestClient],
-) -> TestClient:
-    return wire(started(provider))
 
 
 def _queue(session: WebSocketTestSession, sentence: str, milliseconds: int) -> None:

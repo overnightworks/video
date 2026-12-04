@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from starlette.websockets import WebSocketDisconnect
-from video_provider_fake import FakeProvider
 
 from support.session_support import (
     ICE_SERVERS,
@@ -24,22 +23,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from fastapi.testclient import TestClient
+    from video_provider_fake import FakeProvider
 
     from video_service.runtime import Runtime
-
-
-@pytest.fixture
-def provider() -> FakeProvider:
-    return FakeProvider()
-
-
-@pytest.fixture
-def client(
-    provider: FakeProvider,
-    started: Callable[..., Runtime],
-    wire: Callable[[Runtime], TestClient],
-) -> TestClient:
-    return wire(started(provider))
 
 
 def test_the_first_event_names_the_session_its_look_and_the_picture(
