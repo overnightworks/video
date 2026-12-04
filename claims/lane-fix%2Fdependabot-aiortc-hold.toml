@@ -1,7 +1,0 @@
-claim_id = "31522c1e463f41fe80d694dff0fea849"
-agent = "Claude 7274f9a6-e408-4e86-9353-f2b5b6ce1310"
-role = "builder"
-base = "a106594025bac037af3cfd5ef983bbdc723e1dad"
-branch = "fix/dependabot-aiortc-hold"
-scope = [".github/dependabot.yml"]
-opened_commit = "2c5c5d87e334dea6652bc6459bc99b89573db037"
