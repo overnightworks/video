@@ -1,7 +1,0 @@
-claim_id = "8086097c341f4743839d990177bad9f1"
-agent = "Claude 7274f9a6-e408-4e86-9353-f2b5b6ce1310"
-role = "builder"
-base = "94e29bb6cbd3e7d8d776f55b54b95a5f9ea53da2"
-branch = "fix/hold-pytest-randomly"
-scope = [".github/dependabot.yml"]
-opened_commit = "ceda9a9d085f1442f967a86d5592f9d4d6ad7a36"
