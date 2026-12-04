@@ -31,7 +31,9 @@ from aiortc.mediastreams import MediaStreamError, MediaStreamTrack
 from aiortc.rtcconfiguration import RTCIceTransportPolicy
 from aiortc.sdp import SessionDescription
 from av import AudioFrame, AudioResampler, VideoFrame
+from video_provider_contract.protocol import BYTES_PER_PIXEL
 
+from video_client.session_wire import BYTES_PER_SAMPLE
 from video_client.wire import RefusalCode
 
 if TYPE_CHECKING:
@@ -54,8 +56,6 @@ _CODEC: Final = {_AUDIO: "audio/opus", _VIDEO: "video/vp8"}
 _RECVONLY: Final = "recvonly"
 _AUDIO_RATE: Final = 48_000
 _VIDEO_CLOCK_RATE: Final = 90_000
-_BYTES_PER_SAMPLE: Final = 2
-_BYTES_PER_PIXEL: Final = 3
 
 type PeerFactory = Callable[[RTCConfiguration], RTCPeerConnection]
 """Builds a viewer's peer from its ICE configuration."""
@@ -368,7 +368,7 @@ class Media:
 
     def _audio_period(self, speech: tuple[bytes, int] | None, samples: int) -> bytes:
         """`samples` of 48 kHz audio: the resampled speech, cut or padded to fit."""
-        wanted = samples * _BYTES_PER_SAMPLE
+        wanted = samples * BYTES_PER_SAMPLE
         if speech is None:
             return bytes(wanted)
         pcm, rate = speech
@@ -377,14 +377,14 @@ class Media:
             resampler = AudioResampler(format="s16", layout="mono", rate=_AUDIO_RATE)
             self._resamplers[rate] = resampler
         incoming = AudioFrame(
-            format="s16", layout="mono", samples=len(pcm) // _BYTES_PER_SAMPLE
+            format="s16", layout="mono", samples=len(pcm) // BYTES_PER_SAMPLE
         )
         incoming.planes[0].update(pcm)
         incoming.sample_rate = rate
         incoming.pts = 0
         incoming.time_base = Fraction(1, rate)
         resampled = b"".join(
-            bytes(frame.planes[0])[: frame.samples * _BYTES_PER_SAMPLE]
+            bytes(frame.planes[0])[: frame.samples * BYTES_PER_SAMPLE]
             for frame in resampler.resample(incoming)
         )
         return resampled[:wanted].ljust(wanted, b"\0")
@@ -392,7 +392,7 @@ class Media:
 
 def _audio_frame(pcm: bytes, pts: int) -> AudioFrame:
     frame = AudioFrame(
-        format="s16", layout="mono", samples=len(pcm) // _BYTES_PER_SAMPLE
+        format="s16", layout="mono", samples=len(pcm) // BYTES_PER_SAMPLE
     )
     frame.planes[0].update(pcm)
     frame.sample_rate = _AUDIO_RATE
@@ -404,7 +404,7 @@ def _audio_frame(pcm: bytes, pts: int) -> AudioFrame:
 def _video_frame(frame: Frame, video: VideoFormat, pts: int) -> VideoFrame:
     picture = VideoFrame(video.width, video.height, "rgb24")
     plane = picture.planes[0]
-    row = video.width * _BYTES_PER_PIXEL
+    row = video.width * BYTES_PER_PIXEL
     # A plane's rows may be padded to its line size.
     plane.update(
         b"".join(

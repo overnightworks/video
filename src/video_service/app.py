@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING
 
+import uvicorn
 from fastapi import FastAPI
 from logline import RequestLineMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -14,11 +16,22 @@ from video_service.session_route import mount_session_route
 from video_service.viewer_route import mount_viewer_route
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from fastapi import Request
     from fastapi.responses import JSONResponse
 
     from video_service.callers import VideoCallers
     from video_service.runtime import Runtime
+
+
+class CallerStoppedServer(uvicorn.Server):
+    """uvicorn's server without its own signal handling: its caller owns the stop."""
+
+    @contextlib.contextmanager
+    def capture_signals(self) -> Iterator[None]:
+        """Install no signal handler."""
+        yield
 
 
 def _refused(request: Request, _error: Exception) -> JSONResponse:

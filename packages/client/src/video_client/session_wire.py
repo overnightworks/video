@@ -25,6 +25,9 @@ from pydantic import (
 from video_client.wire import LookName, RefusalCode, VideoFormat, refusal
 
 BYTES_PER_SAMPLE: Final = 2
+PARAM_TYPE: Final = "type"
+PARAM_SENTENCE: Final = "sentence"
+PARAM_AUDIO: Final = "audio"
 MAX_EVENT_BYTES: Final = 64 * 1024
 _MAX_ICE_SERVERS: Final = 16
 _MAX_ICE_URLS: Final = 8
@@ -132,7 +135,7 @@ def parse_client_event(text: str) -> ClientEvent:
         )[0]
         # A field error leads with the event's type, which the param leaves out.
         if first["type"] in {"union_tag_invalid", "union_tag_not_found"}:
-            param = "type"
+            param = PARAM_TYPE
         else:
             param = ".".join(map(str, first["loc"][1:])) or None
         raise ClientEventError(param, client_event_id(text)) from None
