@@ -1,7 +1,0 @@
-claim_id = "e1ac03856e0744ae91beb5450a206642"
-agent = "Claude 7274f9a6-e408-4e86-9353-f2b5b6ce1310"
-role = "builder"
-base = "669a95e9a242f787e9cfadff0fe4252a2d686d63"
-branch = "claude/issue-174-no-root-test-leaves-its-fake-workers-run"
-scope = ["tests/support/worker_support.py", "tests/test_provider_process.py"]
-opened_commit = "c0b02cb1b604e15d43bfed75b9a5a7d258955c59"
