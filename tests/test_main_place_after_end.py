@@ -20,6 +20,7 @@ from support.images import picture
 from support.scripted_session import play, scripted
 from support.service_support import (
     READY_WITHIN_SECONDS,
+    base_url_of,
     free_port,
     health_of,
     open_session,
@@ -27,8 +28,6 @@ from support.service_support import (
     start_service,
 )
 from support.wait_support import until
-from video_client.health import fetch_health
-from video_client.wire import Health
 from video_service.config import Settings
 from video_service.providers import ProviderName
 
@@ -40,6 +39,7 @@ if TYPE_CHECKING:
     from support.look_server import LookServer
     from support.runtime_support import BuildRuntime
     from support.viewer_support import Service
+    from video_client.wire import Health
 
 _STILL_WAITING_SECONDS = 0.3
 _MAX_LAG_MS = 150
@@ -70,7 +70,7 @@ class _Service:
         await leaving.close()
 
         async def health_without_open_sessions() -> Health | None:
-            health = await asyncio.to_thread(health_of, self._port)
+            health = await asyncio.to_thread(health_of, base_url_of(self._port))
             return health if health and health.sessions.open == 0 else None
 
         async with asyncio.timeout(READY_WITHIN_SECONDS):
@@ -275,13 +275,8 @@ def test_a_session_whose_client_left_counts_open_no_more_while_its_viewers_wind_
         try:
             async with asyncio.timeout(READY_WITHIN_SECONDS):
                 await winding_down.wait()
-                health = await asyncio.to_thread(
-                    fetch_health,
-                    service.base_url,
-                    deadline_seconds=2,
-                    cap_bytes=65536,
-                )
-            assert isinstance(health, Health)
+                health = await asyncio.to_thread(health_of, service.base_url)
+            assert health is not None
             open_sessions.append(health.sessions.open)
         finally:
             release.set()

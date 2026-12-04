@@ -29,6 +29,7 @@ from support.images import picture
 from support.service_support import (
     READY_WITHIN_SECONDS,
     ReadyAnnouncement,
+    base_url_of,
     connect_and_update,
     free_port,
     health_of,
@@ -93,7 +94,7 @@ def test_the_service_answers_health_ready_and_stops_clean_on_request(
         stop = asyncio.Event()
         serving = asyncio.create_task(serve(settings, runtime, callers_over(), stop))
         announced = await asyncio.to_thread(ready.announced.wait, READY_WITHIN_SECONDS)
-        health = await asyncio.to_thread(health_of, port)
+        health = await asyncio.to_thread(health_of, base_url_of(port))
         stop.set()
         return await serving, health, announced
 
@@ -173,7 +174,7 @@ def test_the_process_serves_the_configured_looks_and_stops_on_a_signal(
                     and json.loads(line)["event"] == "process.ready"
                 ):
                     break
-            health = health_of(port)
+            health = health_of(base_url_of(port))
             process.send_signal(signal.SIGTERM)
             rest, _ = process.communicate(timeout=READY_WITHIN_SECONDS)
             output = "".join(announced) + rest

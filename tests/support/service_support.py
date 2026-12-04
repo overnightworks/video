@@ -33,11 +33,13 @@ def free_port() -> int:
         return bound.getsockname()[1]
 
 
-def health_of(port: int) -> Health | None:
-    """The service's health on `port`, or None when it does not answer one."""
-    outcome = fetch_health(
-        f"http://127.0.0.1:{port}", deadline_seconds=2, cap_bytes=65536
-    )
+def base_url_of(port: int) -> str:
+    return f"http://127.0.0.1:{port}"
+
+
+def health_of(base_url: str) -> Health | None:
+    """The service's health at `base_url`, or None when it does not answer one."""
+    outcome = fetch_health(base_url, deadline_seconds=2, cap_bytes=65536)
     return outcome if isinstance(outcome, Health) else None
 
 
