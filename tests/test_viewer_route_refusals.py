@@ -237,10 +237,8 @@ def test_an_offer_that_is_not_acceptable_is_invalid_even_at_the_viewer_limit(
             "one mid": re.sub(r"a=mid:.*\r\n", "", await offer_of(), count=1),
             "shared mid": re.sub(r"a=mid:.*\r\n", "a=mid:0\r\n", await offer_of()),
             "not text": b"\xff\xfe",
-            "bad version": (await offer_of()).replace("v=0", "v=x", 1),
-            "bad connection line": (await offer_of()).replace(
-                "c=IN IP4", "c=IN IPX", 1
-            ),
+            "bad version": offer.replace("v=0", "v=x", 1),
+            "bad connection line": offer.replace("c=IN IP4", "c=IN IPX", 1),
             "short rtpmap": re.sub(
                 r"a=rtpmap:96 .*\r\n", "a=rtpmap:96 opus\r\n", offer
             ),
