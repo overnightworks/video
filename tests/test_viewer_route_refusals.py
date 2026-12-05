@@ -206,6 +206,14 @@ def test_a_body_over_the_cap_is_too_large_even_though_it_does_not_parse(
         "no mid",
         "one mid",
         "shared mid",
+        "not text",
+        "bad version",
+        "bad connection line",
+        "short rtpmap",
+        "unknown setup",
+        "fingerprint without value",
+        "max message size without value",
+        "fmtp for an unoffered payload type",
     ],
 )
 def test_an_offer_that_is_not_acceptable_is_invalid_even_at_the_viewer_limit(
@@ -217,6 +225,7 @@ def test_an_offer_that_is_not_acceptable_is_invalid_even_at_the_viewer_limit(
         session = await service.open_session()
         first = await service.post(session, await offer_of())
         assert first.status_code == HTTPStatus.CREATED
+        offer = await offer_of()
         offers = {
             "garbage": "not an offer",
             "unparsable": "v=0\r\nm=audio\r\n",
@@ -227,6 +236,22 @@ def test_an_offer_that_is_not_acceptable_is_invalid_even_at_the_viewer_limit(
             "no mid": re.sub(r"a=mid:.*\r\n", "", await offer_of()),
             "one mid": re.sub(r"a=mid:.*\r\n", "", await offer_of(), count=1),
             "shared mid": re.sub(r"a=mid:.*\r\n", "a=mid:0\r\n", await offer_of()),
+            "not text": b"\xff\xfe",
+            "bad version": offer.replace("v=0", "v=x", 1),
+            "bad connection line": offer.replace("c=IN IP4", "c=IN IPX", 1),
+            "short rtpmap": re.sub(
+                r"a=rtpmap:96 .*\r\n", "a=rtpmap:96 opus\r\n", offer
+            ),
+            "unknown setup": re.sub(r"a=setup:.*\r\n", "a=setup:bogus\r\n", offer),
+            "fingerprint without value": offer.replace(
+                "a=mid:", "a=fingerprint\r\na=mid:", 1
+            ),
+            "max message size without value": offer.replace(
+                "a=mid:", "a=max-message-size\r\na=mid:", 1
+            ),
+            "fmtp for an unoffered payload type": offer.replace(
+                "a=mid:", "a=fmtp:1 x\r\na=mid:", 1
+            ),
         }
 
         response = await service.post(session, offers[kind])
@@ -306,9 +331,17 @@ def test_an_ice_server_the_peer_cannot_parse_is_unavailable_before_the_content_t
     live(scenario)
 
 
-@pytest.mark.parametrize("missing", ["a=ice-ufrag:.*\r\n", "a=setup:.*\r\n"])
+@pytest.mark.parametrize(
+    ("pattern", "replacement"),
+    [
+        ("a=ice-ufrag:.*\r\n", ""),
+        ("a=setup:.*\r\n", ""),
+        ("opus/48000/2", "opus/8000/2"),
+    ],
+    ids=["no ICE credentials", "no DTLS setup", "no common codec"],
+)
 def test_an_offer_the_peer_cannot_take_is_invalid_at_the_viewer_limit_and_admits_none(
-    live: Callable[..., None], missing: str
+    live: Callable[..., None], pattern: str, replacement: str
 ) -> None:
     """WIRE-9."""
 
@@ -316,7 +349,7 @@ def test_an_offer_the_peer_cannot_take_is_invalid_at_the_viewer_limit_and_admits
         session = await service.open_session()
         first = await service.post(session, await offer_of())
         assert first.status_code == HTTPStatus.CREATED
-        offer = re.sub(missing, "", await offer_of())
+        offer = re.sub(pattern, replacement, await offer_of())
 
         response = await service.post(session, offer)
 

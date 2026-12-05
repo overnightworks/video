@@ -131,6 +131,17 @@ class PlaceHooks:
     release: Callable[[], None]
 
 
+def settle[Result](outcome: Future[Result], work: Callable[[], Result]) -> None:
+    """Run `work` and give `outcome` its result, or the error it raised.
+
+    The error goes to whoever awaits `outcome`; the thread that runs this survives it.
+    """
+    try:
+        outcome.set_result(work())
+    except Exception as error:  # noqa: BLE001 - handed to the waiting future
+        outcome.set_exception(error)
+
+
 def in_daemon_thread[Result](work: Callable[[], Result], name: str) -> Future[Result]:
     """Run `work` on a daemon thread, which never holds the process back at its exit.
 
@@ -141,13 +152,9 @@ def in_daemon_thread[Result](work: Callable[[], Result], name: str) -> Future[Re
     outcome: Future[Result] = Future()
     outcome.set_running_or_notify_cancel()
 
-    def run() -> None:
-        try:
-            outcome.set_result(work())
-        except Exception as error:  # noqa: BLE001 - handed to the waiting coroutine
-            outcome.set_exception(error)
-
-    threading.Thread(target=run, daemon=True, name=name).start()
+    threading.Thread(
+        target=settle, args=(outcome, work), daemon=True, name=name
+    ).start()
     return outcome
 
 
@@ -182,10 +189,7 @@ class ProviderThread:
     ) -> None:
         if not outcome.set_running_or_notify_cancel():
             return
-        try:
-            outcome.set_result(work())
-        except Exception as error:  # noqa: BLE001 - handed to the awaiting session
-            outcome.set_exception(error)
+        settle(outcome, work)
 
 
 class Place:
