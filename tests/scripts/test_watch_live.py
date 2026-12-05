@@ -32,6 +32,7 @@ from support.prove_card_support import (
     Run,
     write_audio,
 )
+from support.wait_support import wait_until
 from video_client.session_wire import ErrorEvent, SessionCreated, SessionFailure
 from video_client.wire import MAX_OFFER_BYTES, REFUSAL_STATUS, RefusalCode
 
@@ -79,7 +80,7 @@ class Live:
     @property
     def address(self) -> str:
         """The page's address, once the command has printed it."""
-        assert self.run.wait_until(
+        assert wait_until(
             lambda: ADDRESS.search(self.run.printed()) is not None,
             APPEARS_WITHIN_SECONDS,
         )
@@ -107,7 +108,7 @@ class Live:
     def ended(self) -> tuple[int, str]:
         """The command's status and standard error, once it has ended."""
         status, error = self.run.finish(self.command)
-        assert self.run.wait_until(lambda: not self.run.alive(), GONE_WITHIN_SECONDS)
+        assert wait_until(lambda: not self.run.alive(), GONE_WITHIN_SECONDS)
         return status, error
 
 
@@ -171,7 +172,7 @@ def test_a_viewer_request_that_never_finishes_does_not_keep_the_command_running(
 
         assert command.post("/end") == httpx2.codes.NO_CONTENT
 
-        assert command.run.wait_until(
+        assert wait_until(
             lambda: command.command.poll() is not None, ENDED_WITHIN_SECONDS
         )
     assert command.command.returncode == 0
@@ -204,9 +205,7 @@ def test_a_stop_signal_ends_the_service_and_the_command(
     command.command.send_signal(stop)
 
     # Sooner than the page's idle time would end it.
-    assert command.run.wait_until(
-        lambda: command.command.poll() is not None, ENDED_WITHIN_SECONDS
-    )
+    assert wait_until(lambda: command.command.poll() is not None, ENDED_WITHIN_SECONDS)
     status, _ = command.ended()
     assert status == 0
     assert f"stopped by {stop.name}" in command.run.printed()
@@ -351,7 +350,7 @@ def test_the_page_lists_the_audio_files_and_speaks_the_one_it_is_told_to(
     assert httpx2.get(command.address + "files").json() == [run.audio.name, second.name]
 
     assert command.post(f"/speak/{second.name}") == httpx2.codes.NO_CONTENT
-    assert run.wait_until(lambda: bool(command.sentences()), SENTENCE_WITHIN_SECONDS)
+    assert wait_until(lambda: bool(command.sentences()), SENTENCE_WITHIN_SECONDS)
     assert command.sentences() == [SECOND_SECONDS * 1000]
     assert command.post("/speak/unknown.wav") == httpx2.codes.NOT_FOUND
 
@@ -372,7 +371,7 @@ def test_a_file_pressed_again_while_it_plays_is_spoken_again(
     assert command.post(f"/speak/{second.name}") == httpx2.codes.NO_CONTENT
     gate.touch()
 
-    assert run.wait_until(
+    assert wait_until(
         lambda: command.sentences() == [SECOND_SECONDS * 1000] * 2,
         SENTENCE_WITHIN_SECONDS,
     )

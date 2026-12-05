@@ -45,6 +45,7 @@ from support.prove_card_support import (
     is_not_measured,
     lines,
 )
+from support.wait_support import wait_until
 
 FLOOR_ARGUMENT: Final = 3000
 FIRST_SAMPLE_SECONDS: Final = 1
@@ -259,7 +260,7 @@ def test_a_group_is_refused_when_the_memory_falls_before_its_service_exists(
     release = tmp_path / "release"
     run.environment["PROBE_RUN_HOLD"] = str(release)
     command = run.start("--cells", "lag")
-    held = run.wait_until(run.probe_run_log.exists, APPEARS_WITHIN_SECONDS)
+    held = wait_until(run.probe_run_log.exists, APPEARS_WITHIN_SECONDS)
     run.write_reading(NO_ROOM_FOR_THE_CAP)
 
     status, error = run.finish(command)
@@ -284,7 +285,7 @@ def test_a_stop_during_the_first_sample_ends_the_command_before_probe_run_starts
     run.in_card_mode()
     run.environment["NVIDIA_SMI_DELAY"] = str(FIRST_SAMPLE_SECONDS)
     command = run.start("--cells", "lag")
-    sampling = run.wait_until(run.nvidia_smi_log.exists, APPEARS_WITHIN_SECONDS)
+    sampling = wait_until(run.nvidia_smi_log.exists, APPEARS_WITHIN_SECONDS)
     os.kill(command.pid, stop)
 
     status, error = run.finish(command)
@@ -353,7 +354,7 @@ def test_a_breach_while_sessions_run_keeps_the_cells_finished_before_it(
 ) -> None:
     run.in_card_mode()
     command = run.start("--cells", "sentences", "viewers")
-    first = run.wait_until(
+    first = wait_until(
         lambda: run.fragment_cells() == ["sentences"], APPEARS_WITHIN_SECONDS
     )
     run.write_reading(reading)
@@ -386,7 +387,7 @@ def test_a_breach_while_sessions_run_keeps_the_cells_finished_before_it(
     else:
         assert all(is_not_measured(entry[name], peaks_unmeasured_for) for name in peaks)
     assert run.answers_given(reading) == 1
-    assert run.wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
+    assert wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
 
 
 def test_a_breach_while_the_group_stops_after_an_interrupt_kills_at_once(
@@ -394,7 +395,7 @@ def test_a_breach_while_the_group_stops_after_an_interrupt_kills_at_once(
 ) -> None:
     run.in_card_mode()
     command = run.start("--cells", "viewers")
-    serving = run.wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
+    serving = wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
     # A stopped service holds the group's own stop for its whole bound.
     os.kill(run.service_pid(), signal.SIGSTOP)
     os.kill(command.pid, signal.SIGINT)

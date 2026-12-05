@@ -22,7 +22,12 @@ from aiortc.mediastreams import MediaStreamError
 from websockets.asyncio.client import connect
 
 from support.identity_support import valid_headers
-from support.service_support import READY_WITHIN_SECONDS, free_port, start_service
+from support.service_support import (
+    READY_WITHIN_SECONDS,
+    base_url_of,
+    free_port,
+    start_service,
+)
 from support.session_support import sentence_events
 from video_client.session_wire import SessionCreated, parse_server_event
 from video_client.wire import SDP_CONTENT_TYPE, viewers_path
@@ -306,14 +311,14 @@ async def run_live(
         async with (
             AsyncExitStack() as stack,
             httpx2.AsyncClient(
-                base_url=f"http://127.0.0.1:{settings.port}",
+                base_url=base_url_of(settings.port),
                 timeout=READY_WITHIN_SECONDS,
             ) as http,
         ):
             service = Service(
                 runtime,
                 stop,
-                f"http://127.0.0.1:{settings.port}",
+                base_url_of(settings.port),
                 ws_url,
                 http,
                 logged,

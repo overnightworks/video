@@ -9,6 +9,7 @@ card and ends the group when the card's memory calls for it.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import signal
@@ -47,6 +48,19 @@ def pid_file(fragment: Path) -> Path:
 def service_pid_file(fragment: Path) -> Path:
     """Where the group's process records the pid of the service it started."""
     return fragment.with_suffix(".service")
+
+
+def write_fragment(path: Path, fragment: dict[str, object]) -> None:
+    """Write `fragment` whole: to a temporary file, renamed into place."""
+    temporary = path.with_suffix(".tmp")
+    # The parent names the fragment's path in its own scratch directory.
+    temporary.write_text(json.dumps(fragment))  # NOSONAR(S8707)
+    temporary.replace(path)
+
+
+def read_fragment(path: Path) -> dict[str, object]:
+    """The fragment a group's process wrote, or none when it wrote none."""
+    return json.loads(path.read_text()) if path.exists() else {}
 
 
 def begun_child(fragment: Path) -> Path:

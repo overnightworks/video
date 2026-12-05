@@ -17,12 +17,9 @@ from video_provider_fake import worker as fake_worker
 
 import card_cells
 from card_record import FREE_MEMORY_LINE, LagFigure, Verdict
-from support.wait_support import wait_until
 from video_service.config import Settings
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from card_record import Reason
 
 REPOSITORY_ROOT: Final = Path(__file__).resolve().parents[2]
@@ -429,7 +426,3 @@ class Run:
         return any(
             '"sentence.ended"' in log.read_text(errors="replace") for log in self.logs()
         )
-
-    def wait_until(self, condition: Callable[[], bool], seconds: float) -> bool:
-        """Whether `condition` holds within `seconds`."""
-        return wait_until(condition, seconds)
