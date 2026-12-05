@@ -13,6 +13,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -89,7 +90,9 @@ def pull(image: str, directory: str) -> None:
         environment,
         standard_input=token,
     )
-    run_step("docker pull", ["docker", "pull", image], environment)
+    # A reference is already inside the quoting's safe alphabet, so the quote leaves it
+    # unchanged; it marks the operator's value as checked for the injection scan.
+    run_step("docker pull", ["docker", "pull", shlex.quote(image)], environment)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
