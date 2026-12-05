@@ -1,0 +1,7 @@
+claim_id = "b1395337c51b4a9291f78d37a105bf64"
+agent = "Claude 175f495e-fbb9-435f-83cc-005bcc582d61"
+role = "builder"
+base = "aecbbab7d99818a43699e5fe81fbb42fa3722828"
+branch = "claude/issue-219-import-contracts"
+scope = ["AGENTS.md", "pyproject.toml"]
+opened_commit = "080f7b88a05d502b657183d51bc4caa1a5886e17"
