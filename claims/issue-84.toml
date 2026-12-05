@@ -1,0 +1,8 @@
+claim_id = "d8d35381c0dc457aae66770436f8ec91"
+agent = "Claude 175f495e-fbb9-435f-83cc-005bcc582d61"
+role = "builder"
+base = "af497ab71cec096caaa7e1b003e69b64a582e15a"
+branch = "claude/issue-84-measure-the-voice-s-three-lines-in-the-c"
+scope = ["docs/runbooks/card-proof.md", "scripts/card_cells.py", "scripts/card_record.py", "scripts/card_voice.py", "scripts/prove_card.py", "tests/scripts/test_prove_card_voice.py", "tests/support/prove_card_support.py", "tests/support/voice_lines_stand_in.py"]
+opened_commit = "c0da9027189288b9f772627905f874a0e526bf8f"
+whole_reason = "One cell with its handshake, its three bounded waits and its record, their tests and the card-proof runbook; the cell without the handshake has no caller, and the handshake without the cell has none."
