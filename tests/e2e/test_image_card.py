@@ -59,8 +59,10 @@ def cap_mb() -> int:
 
 
 @pytest.fixture(scope="module", autouse=True)
-def room_on_the_card(image: str, cap_mb: int) -> None:  # noqa: ARG001 - resolves first, so an unset image fails naming it
+def room_on_the_card(image: str, cap_mb: int) -> None:
     """Refuse the run, before any container starts, when the card has no room."""
+    # An unset image fails naming it, before the cap is read.
+    del image
     watch = GroupWatch(read_card_memory, cap_mb, int(FREE_MEMORY_LINE.limit))
     refused = watch.refuse_first(lambda _stop: _NOTHING_LEFT)
     if refused:

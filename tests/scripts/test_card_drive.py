@@ -508,18 +508,21 @@ def test_the_kill_ends_the_spared_child_but_leaves_its_status_to_its_own_wait(
 def test_a_line_the_service_has_not_ended_is_read_on_a_later_poll(
     tmp_path: Path,
 ) -> None:
-    log = tmp_path / "service.log"
+    log = tmp_path / "own.log"
     log.write_text(
         '{"event": "session.started", "id": 1}\n{"event": "session.started", "id',
         encoding="utf-8",
     )
-    service = card_drive.Service(None, 0, log)  # type: ignore[arg-type]
+    with subprocess.Popen([sys.executable, "-c", "pass"]) as child:
+        reader = card_drive.Service(child, 0, log)
 
-    assert service.lines("session.started") == [{"event": "session.started", "id": 1}]
+        assert reader.lines("session.started") == [
+            {"event": "session.started", "id": 1}
+        ]
 
-    log.write_text(log.read_text(encoding="utf-8") + '": 2}\n', encoding="utf-8")
+        log.write_text(log.read_text(encoding="utf-8") + '": 2}\n', encoding="utf-8")
 
-    assert [record["id"] for record in service.lines("session.started")] == [1, 2]
+        assert [record["id"] for record in reader.lines("session.started")] == [1, 2]
 
 
 def service_on(

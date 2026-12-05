@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import re
 import tracemalloc
+from dataclasses import replace
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
-from aiortc import RTCPeerConnection
+from aiortc import RTCPeerConnection, RTCSessionDescription
 
 from support.identity_support import (
     OTHER_APP,
@@ -18,6 +19,7 @@ from support.identity_support import (
     headers_of,
     valid_headers,
 )
+from support.runtime_support import session_terms
 from support.viewer_support import Service, beep, offer_of
 from video_client.session_wire import OutputAudioBufferStarted
 from video_client.wire import (
@@ -234,7 +236,7 @@ def test_an_offer_that_is_not_acceptable_is_invalid_even_at_the_viewer_limit(
             RefusalCode.INVALID_REQUEST,
         )
 
-    live(scenario, max_viewers=1)
+    live(scenario, terms=session_terms(max_viewers=1))
 
 
 def test_the_viewer_above_the_limit_is_busy_and_told_when_to_retry(
@@ -252,7 +254,7 @@ def test_the_viewer_above_the_limit_is_busy_and_told_when_to_retry(
         assert _refused(response) == (HTTPStatus.TOO_MANY_REQUESTS, RefusalCode.BUSY)
         assert response.headers[RETRY_AFTER_HEADER] == str(BUSY_RETRY_AFTER_SECONDS)
 
-    live(scenario, max_viewers=1)
+    live(scenario, terms=session_terms(max_viewers=1))
 
 
 def test_a_viewer_is_ended_by_its_opener_once_and_other_methods_are_not_found(
@@ -324,7 +326,7 @@ def test_an_offer_the_peer_cannot_take_is_invalid_at_the_viewer_limit_and_admits
         )
         assert service.runtime.session(session.session_id).media.admitted == 1
 
-    live(scenario, max_viewers=1)
+    live(scenario, terms=session_terms(max_viewers=1))
 
 
 def test_a_body_sent_in_chunks_is_cut_off_at_the_cap(live: Callable[..., None]) -> None:
@@ -408,9 +410,9 @@ def test_a_viewer_whose_session_ends_while_its_offer_is_negotiated_is_not_found(
     release = asyncio.Event()
 
     class Negotiating(RTCPeerConnection):
-        async def setRemoteDescription(  # noqa: N802 - aiortc's name
-            self,
-            sessionDescription: object,  # noqa: N803
+        @override
+        async def setRemoteDescription(
+            self, sessionDescription: RTCSessionDescription
         ) -> None:
             reached.set()
             await release.wait()
@@ -427,4 +429,4 @@ def test_a_viewer_whose_session_ends_while_its_offer_is_negotiated_is_not_found(
 
         assert _refused(await posting) == (HTTPStatus.NOT_FOUND, RefusalCode.NOT_FOUND)
 
-    live(scenario, peers=Negotiating)
+    live(scenario, terms=replace(session_terms(), peers=Negotiating))

@@ -9,6 +9,7 @@ import pytest
 from video_provider_contract import ProviderFailedError
 from video_provider_flashhead_lite.renderer import NoCardError
 
+from support.service_support import logged_field
 from video_service.config import Settings
 from video_service.provider_process import ProcessFailure
 from video_service.providers import ProviderName, provider_for
@@ -35,7 +36,11 @@ def test_without_a_card_the_real_worker_refuses_and_the_provider_is_failed(
 
     assert provider.failed
     (record,) = caplog.records
-    assert (record.reason, record.phase, record.error_type) == (  # type: ignore[attr-defined]
+    assert (
+        logged_field(record, "reason"),
+        logged_field(record, "phase"),
+        logged_field(record, "error_type"),
+    ) == (
         ProcessFailure.REPORTED.value,
         "before_ready",
         NoCardError.__name__,

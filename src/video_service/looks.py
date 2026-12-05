@@ -14,7 +14,7 @@ import urllib.request
 from dataclasses import dataclass
 from enum import StrEnum
 from http.client import HTTPException
-from typing import TYPE_CHECKING, Annotated, Final
+from typing import IO, TYPE_CHECKING, Annotated, Final, override
 from urllib.parse import urlsplit
 
 from PIL import Image
@@ -34,6 +34,7 @@ from video_service.toml_file import read_toml_file
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from http.client import HTTPMessage
     from pathlib import Path
 
 _FETCH_SECONDS: Final = 30
@@ -143,7 +144,16 @@ class LookLimits:
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """A redirect leaves the allowed source, so it is an error answer."""
 
-    def redirect_request(self, *args: object, **kwargs: object) -> None:  # noqa: ARG002
+    @override
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: HTTPMessage,
+        newurl: str,
+    ) -> None:
         return None
 
 

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from support.runtime_support import session_terms
 from support.viewer_support import Service, offer_of
 from video_service.media import ViewerEnd
 
@@ -39,7 +40,7 @@ def test_a_viewer_whose_peer_closes_ends_and_the_session_keeps_serving_the_other
         assert service.viewer_ends() == [ViewerEnd.PEER_CLOSED]
         assert replacement.status_code == HTTPStatus.CREATED
 
-    live(scenario, max_viewers=2)
+    live(scenario, terms=session_terms(max_viewers=2))
 
 
 async def _disconnects(session: OpenSession, service: Service) -> None:

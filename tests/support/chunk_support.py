@@ -5,9 +5,9 @@ from __future__ import annotations
 from itertools import pairwise
 from typing import TYPE_CHECKING, NamedTuple
 
-from video_provider_fake import FakeProvider
+from video_provider_fake import FakeBehaviour, FakeProvider
 
-from support.scripted_session import played
+from support.scripted_session import SessionScenario, played
 from video_service.media import Media
 
 if TYPE_CHECKING:
@@ -27,10 +27,12 @@ TOO_LITTLE_LAG_MS = 1000
 def chunked(clock: FakeClock) -> FakeProvider:
     """A provider that draws a chunk of frames in a render, the face at rest too."""
     return FakeProvider(
-        chunk_frames=CHUNK_FRAMES,
-        render_seconds=RENDER_SECONDS,
-        idle_render_seconds=RENDER_SECONDS,
-        sleep=clock.render,
+        FakeBehaviour(
+            chunk_frames=CHUNK_FRAMES,
+            render_seconds=RENDER_SECONDS,
+            idle_render_seconds=RENDER_SECONDS,
+            sleep=clock.render,
+        )
     )
 
 
@@ -71,10 +73,12 @@ def play_chunked(
     return played(
         script,
         sentences,
-        provider=chunked(clock),
-        pacing=clock.pacing,
-        worker=worker or clock.worker(),
-        max_lag_ms=max_lag_ms,
+        SessionScenario(
+            provider=chunked(clock),
+            pacing=clock.pacing,
+            worker=worker or clock.worker(),
+            max_lag_ms=max_lag_ms,
+        ),
     )
 
 

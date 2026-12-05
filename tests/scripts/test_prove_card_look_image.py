@@ -5,9 +5,9 @@ from __future__ import annotations
 import hashlib
 import io
 import ssl
-import urllib.request
 from typing import TYPE_CHECKING
 
+import httpx2
 import pytest
 from PIL import Image
 
@@ -27,8 +27,8 @@ def _served(identity: card_identity.Identity, name: str) -> tuple[bytes, str]:
     """What the look server answers for `name`, and the digest its looks file names."""
     source = read_look_file(identity.looks_file)[name]
     context = ssl.create_default_context(cafile=identity.ca_file)
-    with urllib.request.urlopen(source.url, context=context) as response:  # noqa: S310 - the run's own loopback server
-        return response.read(), source.sha256
+    response = httpx2.get(source.url, verify=context)
+    return response.content, source.sha256
 
 
 def test_the_given_image_is_served_unchanged_as_alpha_and_beta_stays_a_square(
