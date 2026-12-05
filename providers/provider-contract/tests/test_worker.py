@@ -258,7 +258,7 @@ def test_a_provider_that_fails_to_start_leaves_one_traceback_on_stderr(
 
     worker.answer()
 
-    assert worker.finish() != 0
+    assert worker.process.wait(timeout=_EXIT_WITHIN_SECONDS) != 0
     assert worker.process.stderr is not None
     written = worker.process.stderr.read().decode()
     assert written.count("Traceback (most recent call last)") == 1
