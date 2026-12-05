@@ -189,10 +189,9 @@ class Voice:
         try:
             return json.loads(self.output.read_text(encoding="utf-8"))
         except ValueError:
-            message = (
-                f"the voice command ended with status {self.process.returncode} "
-                f"and no document: {self.last_log_line()}"
-            )
+            status = self.process.returncode
+            message = f"the voice command ended with status {status} and no document: "
+            message += self.last_log_line()
             raise NotMeasuredError(Reason.VOICE_FAILED, message) from None
 
     def end(self, *, grace_seconds: float = KILL_GRACE_SECONDS) -> None:
