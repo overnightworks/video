@@ -9,6 +9,7 @@ kill; this module decides when, and keeps what the samples said.
 
 from __future__ import annotations
 
+import logging
 import subprocess
 import time
 from dataclasses import dataclass
@@ -33,6 +34,7 @@ if TYPE_CHECKING:
 
     from card_drive import Kill
 
+logger = logging.getLogger(__name__)
 SAMPLE_INTERVAL_SECONDS: Final = 0.5
 
 # A stop that is the guard's own failure leaves a blind moment: the samples before it
@@ -183,7 +185,9 @@ class GroupWatch:
             try:
                 self._serving = self._serving or service_exists()
                 stop = self._judge()
-            except Exception:  # noqa: BLE001 - a guard that fails is a breach
+            except Exception:
+                # A guard that fails is a breach; the traceback goes to stderr.
+                logger.exception("card_memory.sample_failed")
                 stop = self._stop(StopReason.WATCHDOG_FAILED, None, refused=False)
             if stop is not None:
                 self._end(stop, end)

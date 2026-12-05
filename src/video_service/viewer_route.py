@@ -101,7 +101,7 @@ class _ViewerRoute:
         session = await self._opened_by_caller(request.headers, session_id)
         if isinstance(session, RefusalCode):
             return session
-        if not (self._runtime.accepts_viewers and session.media.ready):
+        if not self._runtime.accepts_viewers:
             return RefusalCode.UNAVAILABLE
         return await session.media.admit(partial(_offer_of, request), on_end)
 

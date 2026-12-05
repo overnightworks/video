@@ -251,6 +251,21 @@ def test_stderr_is_read_before_ready_and_dropped_after(
     assert worker.process.stderr.read() == b"before"
 
 
+def test_a_provider_that_fails_to_start_leaves_one_traceback_on_stderr(
+    start_worker: Callable[..., _Worker],
+) -> None:
+    worker = start_worker("fails-to-start")
+
+    failure = worker.answer()
+    worker.finish()
+
+    assert decode_failed(failure.payload).error_type == ProviderFailedError.__name__
+    assert worker.process.stderr is not None
+    written = worker.process.stderr.read().decode()
+    assert written.count("Traceback (most recent call last)") == 1
+    assert written.rstrip().endswith(ProviderFailedError.__name__)
+
+
 def test_a_request_the_provider_refuses_is_answered_failed_and_the_worker_serves_on(
     start_worker: Callable[..., _Worker],
 ) -> None:

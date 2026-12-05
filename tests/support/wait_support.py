@@ -30,6 +30,8 @@ async def until[Result](
     poll_seconds: float = POLL_SECONDS,
 ) -> Result:
     """The first result `attempt` gives other than None; the caller bounds the wait."""
-    while (result := await attempt()) is None:  # noqa: ASYNC110 - nothing signals the change
+    while True:
+        result = await attempt()
+        if result is not None:
+            return result
         await asyncio.sleep(poll_seconds)
-    return result

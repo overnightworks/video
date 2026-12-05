@@ -10,11 +10,11 @@ provider outlives it.
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 import queue
 import sys
 import threading
-import traceback
 from typing import TYPE_CHECKING, BinaryIO, NoReturn
 
 from video_provider_contract import ProviderFailedError
@@ -53,6 +53,7 @@ if TYPE_CHECKING:
 
 MAX_IMAGE_PIXELS_ENV = "VIDEO_PROVIDER_MAX_IMAGE_PIXELS"
 CARD_MEMORY_MB_ENV = "VIDEO_CARD_MEMORY_MB"
+logger = logging.getLogger(__name__)
 _PROTOCOL_FAILED = 1
 _STDIN = 0
 _STDOUT = 1
@@ -128,9 +129,11 @@ def _serve(
     """Start the provider, answer READY, then serve; the exit status when it ends."""
     try:
         _answer_until_failure(provider, limits, output, requests)
-    except Exception as error:  # noqa: BLE001 - the one way out: FAILED for the whole provider
-        # Before READY the service reads stderr bounded and never logs it as text.
-        traceback.print_exc()
+    except Exception as error:
+        # The one way out: FAILED for the whole provider. Before READY the service
+        # reads stderr bounded and never logs it as text; after it stderr is the
+        # null device.
+        logger.exception("worker.failed")
         _write_failure(output, error)
     return _PROTOCOL_FAILED
 
