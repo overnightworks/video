@@ -22,7 +22,6 @@ import os
 import signal
 import sys
 import tempfile
-import traceback
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -60,7 +59,6 @@ from card_record import (
     KILL_FIGURES,
     MEMORY_FIGURES,
     CompilerHome,
-    NotMeasuredError,
     Reason,
     closed_record,
     completed_cells,
@@ -68,6 +66,7 @@ from card_record import (
     failed_load,
     lag_cell,
     not_measured,
+    reported_reason,
     service_figures,
     value_of,
 )
@@ -103,6 +102,7 @@ if TYPE_CHECKING:
 
     from card_drive import Audio, Service
     from card_identity import Identity
+    from card_voice import Voice
 
 
 class GroupOutcome(StrEnum):
@@ -227,7 +227,6 @@ def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
     if arguments.busy_workers and not arguments.cpus:
         parser.error("--busy-workers needs --cpus, or the workers spin on every CPU")
     arguments.look_image_bytes = None
-    arguments.voice = None
     arguments.lag_ms = _lags(arguments.lag_ms)
     return arguments
 
@@ -384,15 +383,6 @@ def _chosen(group: _Group, arguments: argparse.Namespace) -> list[str]:
     return [name for name in GROUPS[group.kind] if name in arguments.cells]
 
 
-def _reported(failure: Exception) -> Reason:
-    """Print what ended a cell, one line if it names why, and the reason it records."""
-    if isinstance(failure, NotMeasuredError):
-        print(failure, file=sys.stderr)
-        return failure.reason
-    traceback.print_exception(failure)
-    return Reason.CELL_FAILED
-
-
 async def _drive_cells(
     group: _Group,
     names: list[str],
@@ -405,7 +395,7 @@ async def _drive_cells(
         try:
             cells[name] = await GROUPS[group.kind][name](drive)
         except Exception as failure:  # noqa: BLE001 - the failure is the cell's record entry
-            cells[name] = not_measured(_reported(failure))
+            cells[name] = not_measured(reported_reason(failure))
             cells.update(completed_cells(names[position + 1 :], {}, Reason.GROUP_ENDED))
             save(GroupOutcome.RUNNING)
             return GroupOutcome.FAILED
@@ -418,6 +408,7 @@ def _drive_of(
     identity: Identity,
     audio: Audio,
     arguments: argparse.Namespace,
+    voice: Voice | None,
 ) -> Drive:
     """What a group's cells drive: the service, the audio, the hold and the voice."""
     return Drive(
@@ -427,26 +418,27 @@ def _drive_of(
         dry_run=arguments.dry_run,
         record=arguments.record,
         hold=Hold(arguments.hold_seconds, arguments.busy_workers),
-        voice=arguments.voice,
-        written=[] if arguments.voice is None else [arguments.voice.log],
+        voice=voice,
+        written=[] if voice is None else [voice.log],
     )
 
 
-def run_group(
+def run_group(  # noqa: PLR0913 - the group's inputs and its two seams, each distinct
     name: str,
     arguments: argparse.Namespace,
     scratch: Path,
     compiler_home: Path,
     start_service: Callable[..., AbstractContextManager[Service]] = running_service,
+    *,
+    voice: Voice | None = None,
 ) -> GroupOutcome:
     """Drive the cells of group `name` through one service, keeping its fragment.
 
-    The fragment is rewritten after each cell and once more when the group ends. A cell
-    that raises an `Exception` ends the group: it is `cell_failed`, the cells after it
-    `group_ended`, and the fragment holds both before the service stops. Anything
-    else, an interrupt's `SystemExit` included, is not caught. A service whose provider
-    did not load or whose look was not prepared runs no cell: every cell is not
-    measured for that, and one line on standard error says which step failed.
+    The fragment is rewritten after each cell and when the group ends. A cell that
+    raises an `Exception` ends the group: it is `cell_failed`, the cells after it
+    `group_ended`, and the fragment holds both before the service stops. Anything else,
+    an interrupt's `SystemExit` included, is not caught. A service whose provider did
+    not load or whose look was not prepared runs no cell: each is not measured for it.
     """
     (group,) = (group for group in _groups(arguments) if group.name == name)
     audio = read_audio(arguments.audio)
@@ -464,7 +456,7 @@ def run_group(
             provider=_provider_of(arguments, group),
         ) as service,
     ):
-        drive = _drive_of(service, identity, audio, arguments)
+        drive = _drive_of(service, identity, audio, arguments, voice)
         figures = service_figures(service, log, group.lag_ms, dry_run=arguments.dry_run)
 
         def save(outcome: GroupOutcome) -> None:
@@ -509,27 +501,21 @@ def _child(name: str, arguments: argparse.Namespace) -> int:
     if arguments.cpus and name == "hold":
         # Inherited by the service, its provider and the busy workers started below.
         os.sched_setaffinity(0, arguments.cpus)
-    home = _compiler_home(arguments.fragment.parent)
-    voice_log = beside(arguments.record, "voice-command.log")
-    started = (
-        running_voice(arguments, voice_log, arguments.fragment.with_suffix(".voice"))
+    voice = (
+        running_voice(
+            arguments, beside(arguments.record, "voice-command.log"), arguments.fragment
+        )
         if name == "voice"
         else nullcontext()
     )
-    try:
-        with started as arguments.voice:
-            outcome = run_group(name, arguments, identity_directory, home)
-    except NotMeasuredError as failure:
-        # Only the voice's start raises it outside a cell: no service has started.
-        print(f"the {name} group: {failure}", file=sys.stderr)
-        write_fragment(
-            arguments.fragment,
-            {
-                "cells": completed_cells(list(GROUPS[name]), {}, failure.reason),
-                "files": [voice_log.name],
-            },
+    with voice as running:
+        outcome = run_group(
+            name,
+            arguments,
+            identity_directory,
+            _compiler_home(arguments.fragment.parent),
+            voice=running,
         )
-        return 1
     return 0 if outcome is GroupOutcome.DONE else 1
 
 

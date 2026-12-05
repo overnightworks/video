@@ -9,6 +9,8 @@ or holds a bare null.
 from __future__ import annotations
 
 import operator
+import sys
+import traceback
 from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
@@ -64,6 +66,15 @@ class NotMeasuredError(Exception):
         """Hold `reason` for the record and `message`, the one line the run prints."""
         super().__init__(message)
         self.reason = reason
+
+
+def reported_reason(failure: Exception) -> Reason:
+    """Print what ended a cell, one line if it names why, and the reason it records."""
+    if isinstance(failure, NotMeasuredError):
+        sys.stderr.write(f"{failure}\n")
+        return failure.reason
+    traceback.print_exception(failure)
+    return Reason.CELL_FAILED
 
 
 class CompilerHome(StrEnum):

@@ -11,7 +11,6 @@ import os
 import signal
 import subprocess
 import sys
-from datetime import datetime
 from typing import Final
 
 import pytest
@@ -86,15 +85,10 @@ def test_a_voice_run_records_the_document_the_exit_status_and_the_frame_rate(
 
 def test_the_face_starts_only_after_the_voices_signal(run: Run) -> None:
     status, error = _voice_run(run, "--idle-seconds", str(IDLE_SECONDS))
-    (log,) = _service_logs(run)
-    started = datetime.fromisoformat(
-        json.loads((run.directory / log).read_text().splitlines()[0])["ts"]
-    )
 
     assert status == 0, error
-    assert (
-        started.timestamp() - run.voice_pid_file.stat().st_mtime >= IDLE_SECONDS - 0.5
-    )
+    assert json.loads(run.voice_signal_file.read_text()) == []
+    assert _service_logs(run)
 
 
 def test_a_voice_that_misses_a_line_is_recorded_as_it_left(run: Run) -> None:
@@ -175,17 +169,18 @@ def test_a_command_line_that_names_no_command_ends_before_any_service(
     assert not run.probe_run_log.exists()
 
 
+@pytest.mark.parametrize("wait", ["10", "nan"], ids=["too-small", "not-a-number"])
 def test_a_wait_the_face_may_outlast_ends_before_any_service_naming_both_figures(
-    run: Run,
+    run: Run, wait: str
 ) -> None:
     arguments = run.voice_arguments()
-    arguments[arguments.index("--voice-wait-seconds") + 1] = "10"
+    arguments[arguments.index("--voice-wait-seconds") + 1] = wait
 
     status, error = run.finish(run.start("--dry-run", *arguments))
 
     assert status != 0
     assert len(lines(error)) == 1
-    assert "--voice-wait-seconds 10 " in error
+    assert f"--voice-wait-seconds {wait} " in error
     assert f"{card_voice.face_ready_and_rendering_seconds():g} s" in error
     assert not run.probe_run_log.exists()
     assert not run.voice_pid_file.exists()
@@ -378,10 +373,7 @@ def test_a_top_killed_outright_leaves_no_voice_and_no_face(
     assert wait_until(lambda: run.processes() == [], TOP_ENDS_WITHIN_SECONDS)
 
 
-def test_a_voice_that_ignores_its_stop_is_killed_when_the_group_ends(
-    run: Run, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(card_voice, "KILL_GRACE_SECONDS", 1)
+def test_a_voice_that_ignores_term_is_killed_after_its_grace(run: Run) -> None:
     deaf = subprocess.Popen(
         [
             sys.executable,
@@ -398,6 +390,8 @@ def test_a_voice_that_ignores_its_stop_is_killed_when_the_group_ends(
     )
     deaf.stdout.readline()
 
-    card_voice.Voice(deaf, run.directory / "log", run.directory / "output").end()
+    card_voice.Voice(deaf, run.directory / "log", run.directory / "output").end(
+        grace_seconds=1
+    )
 
     assert deaf.returncode == -signal.SIGKILL

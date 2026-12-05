@@ -28,6 +28,7 @@ def _arguments() -> argparse.Namespace:
         parser.add_argument(f"--{name}")
     parser.add_argument("--signal", required=True)
     parser.add_argument("--pid-file", type=Path)
+    parser.add_argument("--signal-file", type=Path)
     parser.add_argument("--argv-file", type=Path)
     parser.add_argument("--line-file", type=Path)
     parser.add_argument("--reading-file", type=Path)
@@ -51,6 +52,19 @@ def _written_whole(path: Path, text: str) -> None:
 def _say(stream: TextIO, text: str) -> None:
     stream.write(f"{text}\n")
     stream.flush()
+
+
+def _siblings() -> list[int]:
+    """The processes the group started beside this one."""
+    siblings = []
+    for entry in Path("/proc").iterdir():
+        try:
+            fields = (entry / "stat").read_text().rsplit(")", 1)[1].split()
+        except OSError:
+            continue
+        if entry.name.isdigit() and int(fields[1]) == os.getppid():
+            siblings.append(int(entry.name))
+    return [pid for pid in siblings if pid != os.getpid()]
 
 
 def _document(arguments: argparse.Namespace) -> dict[str, object]:
@@ -83,6 +97,8 @@ def main() -> int:
     if arguments.exit_before_signal:
         _say(sys.stderr, "the stand-in ended before its signal")
         return 1
+    if arguments.signal_file:
+        _written_whole(arguments.signal_file, json.dumps(_siblings()))
     _say(sys.stderr, arguments.signal)
     if arguments.exit_after_signal:
         _say(sys.stderr, "the stand-in gave up waiting")

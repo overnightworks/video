@@ -16,7 +16,6 @@ import os
 import shlex
 import signal
 import subprocess
-import sys
 import time
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
@@ -28,10 +27,18 @@ from card_drive import (
     EVENT_WITHIN_SECONDS,
     KILL_GRACE_SECONDS,
     POLL_SECONDS,
+    parent_death_command,
     ready_within_seconds,
 )
 from card_identity import LOOK_NAMES
-from card_record import VOICE_LINES, VOICE_ROUTE, NotMeasuredError, Reason
+from card_record import (
+    VOICE_LINES,
+    VOICE_ROUTE,
+    NotMeasuredError,
+    Reason,
+    completed_cells,
+)
+from card_supervision import write_fragment
 from card_viewer import FIRST_FRAME_WITHIN_SECONDS
 
 if TYPE_CHECKING:
@@ -44,19 +51,17 @@ if TYPE_CHECKING:
 SIGNAL_POLL_SECONDS: Final = 0.1
 # The session's two events and the viewer's offer each wait `EVENT_WITHIN_SECONDS`.
 EVENTS_BEFORE_THE_LINE: Final = 3
+VOICE_CELL: Final = "voice"
 _TWO_HALVES: Final = "--two-halves"
 _ROUTE: Final = "--route"
 _APPENDED_FLAGS: Final = frozenset({_TWO_HALVES, _ROUTE, *VOICE_LINES})
 # The command is already inside the group's `probe-run`, so it must not start another.
 _UNDER_PROBE_RUN: Final = "SPEECH_PROOF_UNDER_PROBE_RUN"
 _ENVIRONMENT_VARIABLES: Final = ("PATH", "HOME", "LANG")
-# The child runs a launcher before the command: it has the kernel send TERM when the
-# group's process ends (the signal follows the thread that started the child), checks
-# that the parent is still that process, since a parent that died earlier leaves the
-# signal unarmed, and replaces itself with the command, which finds neither the start
-# line nor the launcher in its environment. The launcher's source is a literal of the
-# call, with the start line's name in it, so that the call takes no argument of its own.
-_START_VARIABLE: Final = "CARD_VOICE_START"
+# The kernel arms the signal once `setpriv` runs, so a parent that died before that
+# would leave the command alive: the shell `setpriv` starts confirms that its parent is
+# still the group's process, then replaces itself with the command.
+_PARENT_CHECK: Final = '[ "$PPID" = "$0" ] || exit 1; exec "$@"'
 
 
 def add_voice_options(parser: argparse.ArgumentParser) -> None:
@@ -125,7 +130,7 @@ def checked_voice_options(arguments: argparse.Namespace) -> None:
             message = f"--voice-command carries {flag}, which the voice cell appends"
             raise SystemExit(message)
     needed = face_ready_and_rendering_seconds()
-    if arguments.voice_wait_seconds <= needed:
+    if not arguments.voice_wait_seconds > needed:
         message = (
             f"--voice-wait-seconds {arguments.voice_wait_seconds:g} is not above the "
             f"{needed:g} s the face may take to render"
@@ -188,12 +193,12 @@ class Voice:
             )
             raise NotMeasuredError(Reason.VOICE_FAILED, message) from None
 
-    def end(self) -> None:
+    def end(self, *, grace_seconds: float = KILL_GRACE_SECONDS) -> None:
         """End the command: its TERM runs its teardown; one that stays is killed."""
         if not self.exited:
             self.process.send_signal(signal.SIGTERM)
             try:
-                self.process.wait(KILL_GRACE_SECONDS)
+                self.process.wait(grace_seconds)
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait()
@@ -216,42 +221,57 @@ def _wait_for_signal(voice: Voice, token: str) -> None:
         time.sleep(SIGNAL_POLL_SECONDS)
 
 
+def _signalled(voice: Voice, token: str, fragment: Path) -> None:
+    """Wait for the command's signal; one that never comes ends the group's process.
+
+    No service has started then, so the fragment holds the voice cell as not measured
+    for what ended the command, and the process ends with one line that says why.
+    """
+    try:
+        _wait_for_signal(voice, token)
+    except NotMeasuredError as failure:
+        message = f"the voice group: {failure}"
+        write_fragment(
+            fragment,
+            {
+                "cells": completed_cells([VOICE_CELL], {}, failure.reason),
+                "files": [voice.log.name],
+            },
+        )
+        raise SystemExit(message) from None
+
+
 @contextmanager
 def running_voice(
-    arguments: argparse.Namespace, log: Path, output: Path
+    arguments: argparse.Namespace, log: Path, fragment: Path
 ) -> Iterator[Voice]:
     """Start the command and wait for its signal; the block's end ends the command.
 
     The kernel sends the command TERM when the group's process ends, and its TERM
     runs the command's teardown, which ends its own service. The caller is the main
-    thread, which lives until the process ends.
+    thread, which lives until the process ends. The command's document goes to a file
+    beside `fragment`.
     """
-    start = {
-        "parent": os.getpid(),
-        "command": [*shlex.split(arguments.voice_command), *_appended_arguments()],
-    }
+    command = [*shlex.split(arguments.voice_command), *_appended_arguments()]
+    output = fragment.with_suffix(".voice")
     with log.open("wb") as errors, output.open("wb") as documents:
-        process = subprocess.Popen(
+        process = subprocess.Popen(  # noqa: S603 - setpriv with the operator's own command
             [
-                sys.executable,
+                *parent_death_command("TERM"),
+                "sh",
                 "-c",
-                (
-                    "import ctypes, json, os, signal, sys\n"
-                    "start = json.loads(os.environ.pop('CARD_VOICE_START'))\n"
-                    "armed = ctypes.CDLL(None).prctl(1, signal.SIGTERM) == 0\n"
-                    "if not armed or os.getppid() != start['parent']:\n"
-                    "    sys.exit(1)\n"
-                    "os.execvp(start['command'][0], start['command'])\n"
-                ),
+                _PARENT_CHECK,
+                str(os.getpid()),
+                *command,
             ],
-            env=_environment() | {_START_VARIABLE: json.dumps(start)},
+            env=_environment(),
             stdin=subprocess.PIPE,
             stdout=documents,
             stderr=errors,
         )
         voice = Voice(process, log, output)
         try:
-            _wait_for_signal(voice, arguments.voice_signal)
+            _signalled(voice, arguments.voice_signal, fragment)
             yield voice
         finally:
             voice.end()

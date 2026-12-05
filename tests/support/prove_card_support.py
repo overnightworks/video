@@ -264,6 +264,7 @@ class Run:
         self.write_reading(ROOMY)
         self.workers_saw_file = directory / "workers-saw.jsonl"
         self.voice_pid_file = directory / "voice.pid"
+        self.voice_signal_file = directory / "voice.signal"
         self.voice_argv_file = directory / "voice.argv"
         self.voice_line_file = directory / "voice.line"
         self.nvidia_smi_log = directory / "nvidia-smi.log"
@@ -382,6 +383,7 @@ class Run:
                 str(VOICE_STAND_IN),
                 *("--signal", VOICE_SIGNAL),
                 *("--pid-file", str(self.voice_pid_file)),
+                *("--signal-file", str(self.voice_signal_file)),
                 *("--argv-file", str(self.voice_argv_file)),
                 *("--line-file", str(self.voice_line_file)),
                 *stand_in_options,
