@@ -121,8 +121,4 @@ def _resolve(waiting: asyncio.Future[None]) -> None:
 
 def _hand_over[Result](result: Future[Result], outcome: Future[Result]) -> None:
     if outcome.set_running_or_notify_cancel():
-        error = result.exception()
-        if error is None:
-            outcome.set_result(result.result())
-        else:
-            outcome.set_exception(error)
+        settle(outcome, result.result)
