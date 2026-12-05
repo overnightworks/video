@@ -1,0 +1,8 @@
+claim_id = "70c5beb3631f402dab32b1783fe00f01"
+agent = "Claude 175f495e-fbb9-435f-83cc-005bcc582d61"
+role = "builder"
+base = "af497ab71cec096caaa7e1b003e69b64a582e15a"
+branch = "claude/issue-201-the-card-proof-s-fragment-tests-use-a-pu"
+scope = ["quality/baseline.toml", "scripts/card_supervision.py", "scripts/prove_card.py", "tests/scripts/test_card_supervision.py", "tests/scripts/test_prove_card.py", "tests/scripts/test_prove_card_hold.py", "tests/scripts/test_prove_card_kill.py", "tests/scripts/test_prove_card_memory.py", "tests/scripts/test_watch_live.py", "tests/support/prove_card_support.py", "tests/support/viewer_support.py"]
+opened_commit = "7fafcfa162a3ee5750314b95d68d904e41dd2eb0"
+whole_reason = "One finding's tests, its seam in the card-proof script and the two follow-ups that touch the same test modules; split, the shared Run support would be edited twice."
