@@ -15,7 +15,6 @@ import av
 import pytest
 from PIL import Image
 
-import card_cells
 import card_drive
 import card_identity
 import prove_card
@@ -29,6 +28,7 @@ from card_record import (
     step_figures,
     value_of,
 )
+from card_supervision import write_fragment
 from support.prove_card_support import (
     APPEARS_WITHIN_SECONDS,
     AUDIO_SECONDS,
@@ -45,6 +45,7 @@ from support.prove_card_support import (
     is_not_measured,
     write_audio,
 )
+from support.wait_support import wait_until
 from video_client.session_wire import PcmFormat
 from video_service.provider_process import ProcessBounds
 
@@ -247,7 +248,7 @@ def test_an_interrupted_run_ends_with_one_line_and_leaves_nothing(
     run: Run, interrupt: signal.Signals
 ) -> None:
     command = run.start("--dry-run", "--cells", "viewers")
-    serving = run.wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
+    serving = wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
     os.kill(command.pid, interrupt)
     status, error = run.finish(command)
 
@@ -255,8 +256,8 @@ def test_an_interrupted_run_ends_with_one_line_and_leaves_nothing(
     assert status != 0
     assert len(error.strip().splitlines()) == 1
     assert "Traceback" not in error
-    assert run.wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
-    assert run.wait_until(lambda: not any(run.scratch.iterdir()), GONE_WITHIN_SECONDS)
+    assert wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
+    assert wait_until(lambda: not any(run.scratch.iterdir()), GONE_WITHIN_SECONDS)
     assert not run.record.exists()
     assert [log.name for log in run.logs()] == ["record.wire.log"]
     assert str(run.logs()[0]) in run.printed()
@@ -491,7 +492,7 @@ def test_a_service_that_cannot_answer_its_stop_is_gone_within_the_stop_and_kill_
     run: Run,
 ) -> None:
     command = run.start("--dry-run", "--cells", "viewers")
-    serving = run.wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
+    serving = wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
     service = run.service_pid()
     group = [service, *card_drive.worker_pids(service)]
     # A stopped process holds the TERM the stop sends and never acts on it.
@@ -499,7 +500,7 @@ def test_a_service_that_cannot_answer_its_stop_is_gone_within_the_stop_and_kill_
     os.kill(command.pid, signal.SIGINT)
     bound = card_drive.STOP_WITHIN_SECONDS + card_drive.KILL_MARGIN_SECONDS
 
-    gone = run.wait_until(lambda: all(ended(pid) for pid in group), bound)
+    gone = wait_until(lambda: all(ended(pid) for pid in group), bound)
     status, error = run.finish(command)
 
     assert serving
@@ -511,16 +512,9 @@ def test_a_service_that_cannot_answer_its_stop_is_gone_within_the_stop_and_kill_
     assert str(run.logs()[0]) in run.printed()
 
 
-def _fragment_cells(run: Run) -> list[str] | None:
-    """The cells the wire group's fragment holds, once it is written."""
-    for fragment in run.scratch.glob("prove-card-record-*/wire.json"):
-        return list(json.loads(fragment.read_text())["cells"])
-    return None
-
-
 def test_a_killed_group_process_takes_its_service_and_worker_with_it(run: Run) -> None:
     command = run.start("--dry-run", "--cells", "viewers")
-    serving = run.wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
+    serving = wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
     service = run.service_pid()
     group = [service, *card_drive.worker_pids(service)]
     os.kill(run.group_pid(), signal.SIGKILL)
@@ -532,7 +526,7 @@ def test_a_killed_group_process_takes_its_service_and_worker_with_it(run: Run) -
     assert status != 0
     # `timeout` reports the kill of its command in its own status.
     assert error.strip().splitlines()[-1].startswith("the wire cells ended with status")
-    assert run.wait_until(lambda: all(ended(pid) for pid in group), GONE_WITHIN_SECONDS)
+    assert wait_until(lambda: all(ended(pid) for pid in group), GONE_WITHIN_SECONDS)
     assert list(run.scratch.iterdir()) == []
 
 
@@ -540,7 +534,7 @@ def test_a_group_process_killed_before_its_fragment_measures_what_the_top_ends(
     run: Run,
 ) -> None:
     command = run.start("--dry-run", "--cells", "viewer")
-    serving = run.wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
+    serving = wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
     os.kill(run.group_pid(), signal.SIGKILL)
 
     status, _ = run.finish(command)
@@ -567,8 +561,8 @@ def test_a_group_process_killed_after_its_first_cell_keeps_that_cells_figures(
     run: Run,
 ) -> None:
     command = run.start("--dry-run", "--cells", "sentences", "viewers")
-    first = run.wait_until(
-        lambda: _fragment_cells(run) == ["sentences"], APPEARS_WITHIN_SECONDS
+    first = wait_until(
+        lambda: run.fragment_cells() == ["sentences"], APPEARS_WITHIN_SECONDS
     )
     os.kill(run.group_pid(), signal.SIGKILL)
 
@@ -591,7 +585,7 @@ def test_a_group_process_killed_after_its_first_cell_keeps_that_cells_figures(
 
 
 def _fail_the_cell_being_driven(run: Run) -> None:
-    serving = run.wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
+    serving = wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
     assert serving
     os.kill(run.service_pid(), signal.SIGKILL)
 
@@ -657,21 +651,11 @@ def test_a_failed_group_ends_the_command_and_no_later_group_starts(run: Run) -> 
     assert [log.name for log in run.logs()] == [f"record.{LAG_SERVICE}.log"]
 
 
-class _ServiceAtItsStop:
-    """What the proof reads of a service whose cells have ended."""
-
-    start_to_ready_ms = 1
-    stop_to_exit_ms = 0
-
-    def lines(self, event: str) -> list[dict[str, object]]:
-        return [{"outcome": "ok"}] if event == "provider_load.ended" else []
-
-
 def test_a_failed_cells_reasons_are_in_the_fragment_before_the_service_stops(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
 ) -> None:
-    write_audio(tmp_path / "speech.wav", seconds=AUDIO_SECONDS)
-    arguments = prove_card._arguments(  # noqa: SLF001 - the group's run is the unit
+    write_audio(tmp_path / "speech.wav", seconds=MAX_QUEUED_AUDIO_SECONDS + 1)
+    arguments = prove_card.parse_arguments(
         [
             *("--record", str(tmp_path / "record.json")),
             *("--audio", str(tmp_path / "speech.wav")),
@@ -679,37 +663,28 @@ def test_a_failed_cells_reasons_are_in_the_fragment_before_the_service_stops(
         ]
     )
     arguments.fragment = tmp_path / "wire.json"
+    arguments.fragment.parent.joinpath("identity").mkdir()
     held_at_the_stop: dict = {}
 
-    async def finishes(_drive: object) -> dict:
-        return {"done": True}
-
-    async def raises(_drive: object) -> dict:
-        message = "the cell broke"
-        raise RuntimeError(message)
-
     @contextlib.contextmanager
-    def service_whose_stop_fails(
-        *_arguments: object, **_keywords: object
-    ) -> Iterator[_ServiceAtItsStop]:
-        yield _ServiceAtItsStop()
-        held_at_the_stop.update(json.loads(arguments.fragment.read_text()))
-        raise card_drive.DriveError
+    def service_read_at_its_stop(
+        *positional: object, **keywords: object
+    ) -> Iterator[object]:
+        with card_drive.running_service(*positional, **keywords) as service:
+            yield service
+            held_at_the_stop.update(json.loads(arguments.fragment.read_text()))
 
-    monkeypatch.setitem(
-        card_cells.GROUPS,
+    outcome = prove_card.run_group(
         "wire",
-        {"sentences": finishes, "clear": raises, "looks": finishes},
+        arguments,
+        tmp_path / "identity",
+        tmp_path,
+        service_read_at_its_stop,
     )
 
-    (wire,) = prove_card._groups(arguments)  # noqa: SLF001
-    with pytest.raises(card_drive.DriveError):
-        prove_card._run_group(  # noqa: SLF001
-            wire, arguments, tmp_path, tmp_path, service_whose_stop_fails
-        )
-
-    assert held_at_the_stop["cells"]["sentences"] == {"done": True}
-    assert is_not_measured(held_at_the_stop["cells"]["clear"], Reason.CELL_FAILED)
+    assert outcome is prove_card.GroupOutcome.FAILED
+    assert is_not_measured(held_at_the_stop["cells"]["sentences"], Reason.CELL_FAILED)
+    assert is_not_measured(held_at_the_stop["cells"]["clear"], Reason.GROUP_ENDED)
     assert is_not_measured(held_at_the_stop["cells"]["looks"], Reason.GROUP_ENDED)
 
 
@@ -724,13 +699,13 @@ def test_a_fragment_is_whole_or_absent_when_its_rename_is_interrupted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fragment = tmp_path / "wire.json"
-    prove_card._write_fragment(fragment, {"cells": {"first": 1}})  # noqa: SLF001 - the write is the unit
+    write_fragment(fragment, {"cells": {"first": 1}})
 
     def interrupted(*_arguments: object) -> None:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(Path, "replace", interrupted)
     with pytest.raises(KeyboardInterrupt):
-        prove_card._write_fragment(fragment, {"cells": {"first": 1, "second": 2}})  # noqa: SLF001
+        write_fragment(fragment, {"cells": {"first": 1, "second": 2}})
 
     assert json.loads(fragment.read_text()) == {"cells": {"first": 1}}

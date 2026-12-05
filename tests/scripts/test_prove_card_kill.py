@@ -27,6 +27,7 @@ from support.prove_card_support import (
     is_not_measured,
     lines,
 )
+from support.wait_support import wait_until
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -66,7 +67,7 @@ def test_a_worker_that_outlives_its_service_is_counted_and_ended_by_the_top(
     run: Run,
 ) -> None:
     command = run.start("--dry-run", "--cells", "viewer")
-    serving = run.wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
+    serving = wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
     service = run.service_pid()
     workers = card_drive.worker_pids(service)
     # A stopped worker cannot act on its closed input, so it outlives the service.
@@ -136,7 +137,7 @@ def test_a_stop_is_not_forwarded_to_a_process_that_is_no_child_of_probe_run(
         command = _start_with(
             run, harness, "record", "--dry-run", "--cells", "clear", "lag"
         )
-        serving = run.wait_until(
+        serving = wait_until(
             lambda: "process.ready" in _log_text(run, LAG_SERVICE),
             APPEARS_WITHIN_SECONDS,
         )
@@ -170,7 +171,7 @@ def test_a_stop_while_probe_run_waits_for_the_load_goes_to_probe_run(
 ) -> None:
     run.environment["PROBE_RUN_HOLD"] = str(tmp_path / "never-released")
     command = run.start("--dry-run", "--cells", "lag")
-    held = run.wait_until(run.probe_run_log.exists, APPEARS_WITHIN_SECONDS)
+    held = wait_until(run.probe_run_log.exists, APPEARS_WITHIN_SECONDS)
     os.kill(command.pid, signal.SIGTERM)
 
     status, error = run.finish(command)
@@ -207,7 +208,7 @@ def test_a_stop_is_forwarded_through_the_checked_send_to_the_child_of_probe_run(
     command = _start_with(
         run, harness, "record", "--dry-run", "--cells", "clear", "lag"
     )
-    serving = run.wait_until(
+    serving = wait_until(
         lambda: "process.ready" in _log_text(run, LAG_SERVICE), APPEARS_WITHIN_SECONDS
     )
     os.kill(command.pid, signal.SIGTERM)
@@ -228,7 +229,7 @@ def test_a_stop_is_sent_to_no_process_when_the_check_of_its_child_cannot_be_made
     run: Run, harness: Path
 ) -> None:
     command = _start_with(run, harness, "blind", "--dry-run", "--cells", "clear", "lag")
-    serving = run.wait_until(
+    serving = wait_until(
         lambda: "process.ready" in _log_text(run, LAG_SERVICE), APPEARS_WITHIN_SECONDS
     )
     os.kill(command.pid, signal.SIGTERM)
@@ -274,7 +275,7 @@ def test_an_interrupt_during_the_second_group_ends_the_command_with_nothing_left
     command = run.start(
         *(["--dry-run"] if mode == "--dry-run" else []), "--cells", "clear", "lag"
     )
-    second_group_serves = run.wait_until(
+    second_group_serves = wait_until(
         lambda: "process.ready" in _log_text(run, "wire"), APPEARS_WITHIN_SECONDS
     )
     os.kill(command.pid, signal.SIGINT)
@@ -286,7 +287,7 @@ def test_an_interrupt_during_the_second_group_ends_the_command_with_nothing_left
     assert error.strip() == "interrupted by SIGINT"
     assert not run.record.exists()
     assert len(run.probe_run_log.read_text().splitlines()) == len(CELLS_BY_GROUP)
-    assert run.wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
+    assert wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
     assert list(run.scratch.iterdir()) == []
 
 
@@ -294,7 +295,7 @@ def test_a_top_killed_while_a_group_runs_has_its_service_and_worker_stopped(
     run: Run,
 ) -> None:
     command = run.start("--dry-run", "--cells", "viewers")
-    serving = run.wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
+    serving = wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
     service = run.service_pid()
     group = [service, *card_drive.worker_pids(service)]
     os.kill(command.pid, signal.SIGKILL)
@@ -305,7 +306,7 @@ def test_a_top_killed_while_a_group_runs_has_its_service_and_worker_stopped(
     )
 
     run.finish(command)
-    gone = run.wait_until(lambda: all(ended(pid) for pid in group), bound)
+    gone = wait_until(lambda: all(ended(pid) for pid in group), bound)
 
     assert serving
     assert len(group) > 1
@@ -347,7 +348,7 @@ def test_a_breach_replaces_the_group_ended_of_the_cells_a_failed_cell_left_unfin
         "viewer",
         "viewers",
     )
-    first = run.wait_until(
+    first = wait_until(
         lambda: run.fragment_cells() == ["sentences"], APPEARS_WITHIN_SECONDS
     )
     run.write_reading(BELOW_THE_FLOOR)
@@ -361,7 +362,7 @@ def test_a_breach_replaces_the_group_ended_of_the_cells_a_failed_cell_left_unfin
     assert is_not_measured(cells["viewer"], Reason.CELL_FAILED)
     assert is_not_measured(cells["viewers"], Reason.WATCHDOG_BREACH)
     assert cells["sentences"]["sentences"]
-    assert run.wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
+    assert wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
 
 
 def test_a_kill_that_fails_on_the_breach_path_is_closed_and_the_record_is_written(
@@ -373,10 +374,10 @@ def test_a_kill_that_fails_on_the_breach_path_is_closed_and_the_record_is_writte
     run.environment["WORKER_LOAD_SECONDS"] = str(GROUP_RUNS_THROUGH_SECONDS)
     command = _start_with(run, harness, "refused", "--cells", "lag")
 
-    ended = run.wait_until(lambda: command.poll() is not None, TOP_ENDS_WITHIN_SECONDS)
+    ended = wait_until(lambda: command.poll() is not None, TOP_ENDS_WITHIN_SECONDS)
     assert ended
     # Its exit takes the parent-death chain to the group.
-    group_follows = run.wait_until(lambda: run.processes() == [], GROUP_FOLLOWS_SECONDS)
+    group_follows = wait_until(lambda: run.processes() == [], GROUP_FOLLOWS_SECONDS)
     status, error = run.finish(command)
     record = json.loads(run.record.read_text())
     entry = record["services"][LAG_SERVICE]
@@ -414,12 +415,12 @@ def test_a_stop_ends_the_command_when_the_group_cannot_end_after_it(
     command = _start_with(
         run, harness, "short-grace", "--dry-run", "--cells", "clear", "lag"
     )
-    serving = run.wait_until(
+    serving = wait_until(
         lambda: "process.ready" in _log_text(run, LAG_SERVICE), APPEARS_WITHIN_SECONDS
     )
     os.kill(command.pid, signal.SIGTERM)
     # Signals of one kind sent before the first is handled coalesce into one stop.
-    forwarded = run.wait_until(
+    forwarded = wait_until(
         lambda: "process.stopped" in _log_text(run, LAG_SERVICE), GONE_WITHIN_SECONDS
     )
     os.kill(command.pid, signal.SIGTERM)
@@ -431,7 +432,7 @@ def test_a_stop_ends_the_command_when_the_group_cannot_end_after_it(
     assert status != 0
     assert error.strip() == "interrupted by SIGTERM"
     assert not run.record.exists()
-    assert run.wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
+    assert wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
     assert list(run.scratch.iterdir()) == []
 
 
