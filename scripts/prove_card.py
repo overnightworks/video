@@ -430,7 +430,7 @@ def _drive_of(
     )
 
 
-def run_group(  # noqa: PLR0913 - the group's inputs and its two seams, each distinct
+def run_group(  # noqa: PLR0913 - each input and both seams are distinct
     name: str,
     arguments: argparse.Namespace,
     scratch: Path,
