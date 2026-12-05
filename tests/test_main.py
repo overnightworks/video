@@ -12,10 +12,11 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
-from video_provider_fake import FakeProvider, FakeSession
+from video_provider_fake import PLAIN, FakeProvider, FakeSession
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
@@ -26,6 +27,7 @@ from support.identity_support import (
     write_caller_config,
 )
 from support.images import picture
+from support.runtime_support import session_terms
 from support.service_support import (
     READY_WITHIN_SECONDS,
     ReadyAnnouncement,
@@ -299,9 +301,7 @@ class _SessionStuckAtRest(FakeSession):
     def __init__(
         self, frame_rate: int, held: threading.Event, at_rest: threading.Event
     ) -> None:
-        super().__init__(
-            frame_rate, 0.0, fails_to_draw=False, finish_gate=None, sleep=time.sleep
-        )
+        super().__init__(replace(PLAIN, frame_rate=frame_rate))
         self.held = held
         self.at_rest = at_rest
 
@@ -333,7 +333,7 @@ def test_a_stop_ends_the_process_within_the_drain_bound_while_a_provider_call_is
     runtime = build_runtime(
         {"mozart": source.host("mozart.png", picture().data)},
         provider=provider,
-        max_lag_ms=60_000,
+        terms=session_terms(max_lag_ms=60_000),
     )
     settings = Settings(
         provider=ProviderName.FAKE, port=free_port(), drain_seconds=_DRAIN_SECONDS
@@ -427,7 +427,8 @@ def test_a_client_that_leaves_ends_its_session_ok_and_frees_its_place(
     source: LookServer, build_runtime: BuildRuntime
 ) -> None:
     runtime = build_runtime(
-        {"mozart": source.host("mozart.png", picture().data)}, max_sessions=1
+        {"mozart": source.host("mozart.png", picture().data)},
+        terms=session_terms(max_sessions=1),
     )
     settings = Settings(provider=ProviderName.FAKE, port=free_port())
     lines = _SessionLines()

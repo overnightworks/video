@@ -214,26 +214,33 @@ class _Schedule:
         self.due -= self.frame_seconds
 
 
+@dataclass(frozen=True, slots=True)
+class SessionIdentity:
+    """What names a session: its id, the look it plays and the provider it runs on."""
+
+    session_id: str
+    look: str
+    provider: str
+
+
 class Session:
     """The state machine of one session; `run` accepts its upgrade and serves it."""
 
-    def __init__(  # noqa: PLR0913 - the parts the route hands each session
+    def __init__(
         self,
         *,
-        session_id: str,
-        look: str,
-        provider: str,
+        identity: SessionIdentity,
         socket: WebSocket,
         place: Place,
         opener: Opener,
     ) -> None:
-        """Serve `socket` on `place`; the session's line names `look` and `provider`.
+        """Serve `socket` on `place`; the session's line names its look and provider.
 
         Only `opener`, the caller who opened the session, may add viewers to it.
         """
-        self._id = session_id
-        self._look = look
-        self._provider = provider
+        self._id = identity.session_id
+        self._look = identity.look
+        self._provider = identity.provider
         self._socket = socket
         self._place = place
         self._frame_rate = place.video.frame_rate

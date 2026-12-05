@@ -7,7 +7,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from video_provider_fake import FakeProvider
+from video_provider_fake import FakeBehaviour, FakeProvider
 
 from support.identity_support import (
     APP,
@@ -16,6 +16,7 @@ from support.identity_support import (
     valid_headers,
     workload_token,
 )
+from support.runtime_support import session_terms
 from support.session_support import connect, denial, opened, receive, session_url
 from video_client.session_wire import SessionCreated
 from video_client.wire import (
@@ -174,7 +175,10 @@ def test_a_look_that_is_not_ready_is_refused_unavailable_before_the_limit_applie
     started: Callable[..., Runtime], wire: Callable[[Runtime], TestClient]
 ) -> None:
     """WIRE-3."""
-    runtime = started(FakeProvider(refuses=["mozart"]), max_sessions=1)
+    runtime = started(
+        FakeProvider(FakeBehaviour(refuses=["mozart"])),
+        terms=session_terms(max_sessions=1),
+    )
 
     denied = denial(wire(runtime), session_url(), valid_headers())
 
@@ -185,7 +189,7 @@ def test_every_look_is_refused_unavailable_while_the_provider_is_not_ready(
     started: Callable[..., Runtime], wire: Callable[[Runtime], TestClient]
 ) -> None:
     """WIRE-3."""
-    runtime = started(FakeProvider(fails_to_start=True))
+    runtime = started(FakeProvider(FakeBehaviour(fails_to_start=True)))
 
     denied = denial(wire(runtime), session_url(), valid_headers())
 
@@ -196,7 +200,7 @@ def test_a_provider_that_fails_to_open_the_session_refuses_it_unavailable(
     started: Callable[..., Runtime], wire: Callable[[Runtime], TestClient]
 ) -> None:
     """WIRE-3."""
-    client = wire(started(FakeProvider(fails_to_open=True)))
+    client = wire(started(FakeProvider(FakeBehaviour(fails_to_open=True))))
 
     denied = denial(client, session_url(), valid_headers())
 
@@ -207,7 +211,7 @@ def test_a_session_past_the_limit_is_refused_busy_with_a_retry_hint(
     started: Callable[..., Runtime], wire: Callable[[Runtime], TestClient]
 ) -> None:
     """WIRE-3."""
-    client = wire(started(max_sessions=1))
+    client = wire(started(terms=session_terms(max_sessions=1)))
 
     with opened(client):
         denied = denial(client, session_url(), valid_headers())
@@ -223,7 +227,7 @@ def test_a_place_frees_when_its_session_ends(
     started: Callable[..., Runtime], wire: Callable[[Runtime], TestClient]
 ) -> None:
     """WIRE-3."""
-    client = wire(started(max_sessions=1))
+    client = wire(started(terms=session_terms(max_sessions=1)))
     with opened(client):
         pass
 
@@ -237,7 +241,7 @@ def test_the_limit_is_checked_after_the_look_and_its_readiness(
     started: Callable[..., Runtime], wire: Callable[[Runtime], TestClient]
 ) -> None:
     """WIRE-3."""
-    client = wire(started(max_sessions=1))
+    client = wire(started(terms=session_terms(max_sessions=1)))
 
     with opened(client):
         unknown = denial(client, session_url("no-such-look"), valid_headers())

@@ -17,7 +17,7 @@ from video_provider_contract import DecodedImage, ProviderFailedError
 from video_provider_contract.protocol import MAX_PCM_BYTES
 from video_provider_contract.worker import CARD_MEMORY_MB_ENV, MAX_IMAGE_PIXELS_ENV
 
-from support.scripted_session import played
+from support.scripted_session import SessionScenario, played
 from support.session_support import pcm, sentence_events
 from support.worker_support import (
     CALL_SECONDS,
@@ -451,7 +451,9 @@ def test_a_session_ends_unavailable_when_its_child_dies(
     provider.start()
     provider.prepare(_MOZART, _IMAGE)
 
-    events = played([], 0, provider=provider, pacing=REAL_TIME, max_lag_ms=5_000)
+    events = played(
+        [], 0, SessionScenario(provider=provider, pacing=REAL_TIME, max_lag_ms=5_000)
+    )
 
     failure = events[-1]
     assert isinstance(failure, ErrorEvent)
@@ -488,9 +490,7 @@ def test_a_sentence_in_one_binary_message_of_any_length_plays_to_its_end(
     events = played(
         [start, pcm(_LONG_MESSAGE_MS), end],
         1,
-        provider=provider,
-        pacing=REAL_TIME,
-        max_lag_ms=5_000,
+        SessionScenario(provider=provider, pacing=REAL_TIME, max_lag_ms=5_000),
     )
 
     stopped = events[-1]

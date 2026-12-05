@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from aiortc import RTCPeerConnection
 
+from support.runtime_support import session_terms
 from support.session_support import ICE_SERVERS
 from support.viewer_support import Service, offer_of
 
@@ -104,7 +105,7 @@ def test_an_empty_ice_server_list_stays_empty_and_no_stun_packet_leaves_the_host
         assert egress.destinations
         assert set(egress.destinations) <= egress.own_addresses
 
-    live(scenario, peers=peers)
+    live(scenario, terms=session_terms(peers=peers))
 
 
 def test_the_session_s_ice_servers_and_policy_are_the_peer_s(
@@ -128,4 +129,4 @@ def test_the_session_s_ice_servers_and_policy_are_the_peer_s(
         ]
         assert configuration.iceTransportPolicy.value == "relay"
 
-    live(scenario, peers=peers)
+    live(scenario, terms=session_terms(peers=peers))

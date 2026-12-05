@@ -9,7 +9,6 @@ from contextlib import ExitStack
 from typing import TYPE_CHECKING
 
 import pytest
-from aiortc import RTCPeerConnection
 from fastapi.testclient import TestClient
 from video_provider_fake import FakeProvider
 
@@ -18,12 +17,9 @@ from support.look_server import LookServer, hosted_picture, look_server
 from support.runtime_support import (
     CARD_MEMORY_MB,
     MAX_BYTES,
-    MAX_LAG_MS,
     MAX_PIXELS,
-    MAX_QUEUED_AUDIO_SECONDS,
-    MAX_SESSIONS,
-    MAX_VIEWERS,
     BuildRuntime,
+    session_terms,
 )
 from support.viewer_support import Service, run_live
 from support.worker_support import CALL_SECONDS, install_worker, is_gone
@@ -35,7 +31,7 @@ from video_service.provider_process import (
     ProviderLaunch,
 )
 from video_service.providers import ProviderName, worker_executable
-from video_service.runtime import REAL_TIME, Pacing, Runtime, SessionLimits
+from video_service.runtime import ProviderSeat, Runtime, SessionTerms
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator, Mapping
@@ -44,7 +40,6 @@ if TYPE_CHECKING:
     from video_provider_contract import Provider
 
     from support.worker_support import MakeProvider
-    from video_service.media import PeerFactory
 
 
 LIVE_WITHIN_SECONDS = 90.0
@@ -61,38 +56,27 @@ def source() -> Iterator[LookServer]:
 def build_runtime(source: LookServer) -> BuildRuntime:
     """Compose a runtime over the look source, which it allows unless told otherwise."""
 
-    def build(  # noqa: PLR0913 - one switch for each limit a scenario varies
+    def build(
         looks: Mapping[str, LookSource],
         *,
         provider: Provider | None = None,
         provider_failed: Callable[[], bool] = lambda: False,
         sources: tuple[str, ...] | None = None,
-        max_pixels: int = MAX_PIXELS,
-        max_sessions: int = MAX_SESSIONS,
-        max_viewers: int = MAX_VIEWERS,
-        max_lag_ms: int = MAX_LAG_MS,
-        max_queued_audio_seconds: float = MAX_QUEUED_AUDIO_SECONDS,
-        pacing: Pacing = REAL_TIME,
-        peers: PeerFactory = RTCPeerConnection,
+        terms: SessionTerms | None = None,
     ) -> Runtime:
         return Runtime(
-            provider_name=ProviderName.FAKE,
-            provider=provider or FakeProvider(),
-            provider_failed=provider_failed,
+            seat=ProviderSeat(
+                name=ProviderName.FAKE,
+                provider=provider or FakeProvider(),
+                failed=provider_failed,
+            ),
             looks=looks,
             limits=LookLimits(
                 sources=(source.base_url,) if sources is None else sources,
                 max_bytes=MAX_BYTES,
-                max_pixels=max_pixels,
+                max_pixels=MAX_PIXELS,
             ),
-            max_sessions=max_sessions,
-            session_limits=SessionLimits(
-                max_queued_audio_seconds=max_queued_audio_seconds,
-                max_lag_ms=max_lag_ms,
-                max_viewers=max_viewers,
-            ),
-            pacing=pacing,
-            peers=peers,
+            terms=session_terms() if terms is None else terms,
             memory_probe=lambda: CARD_MEMORY_MB,
         )
 
@@ -107,10 +91,14 @@ def live(source: LookServer, build_runtime: BuildRuntime) -> Callable[..., None]
         scenario: Callable[[Service], Awaitable[None]],
         *,
         provider: Provider | None = None,
-        **limits: object,
+        provider_failed: Callable[[], bool] = lambda: False,
+        terms: SessionTerms | None = None,
     ) -> None:
         runtime = build_runtime(
-            {"mozart": hosted_picture(source)}, provider=provider, **limits
+            {"mozart": hosted_picture(source)},
+            provider=provider,
+            provider_failed=provider_failed,
+            terms=terms,
         )
         asyncio.run(asyncio.wait_for(run_live(runtime, scenario), LIVE_WITHIN_SECONDS))
 
@@ -128,7 +116,10 @@ def live_in_browser(
     each scenario keeps the next scenario's loop clear of the last one's.
     """
 
-    def run(scenario: Callable[[Service], Awaitable[None]], **limits: object) -> None:
+    def run(
+        scenario: Callable[[Service], Awaitable[None]],
+        terms: SessionTerms | None = None,
+    ) -> None:
         provider = make_provider()
         with ThreadPoolExecutor(max_workers=1) as thread:
             thread.submit(
@@ -136,7 +127,7 @@ def live_in_browser(
                 scenario,
                 provider=provider,
                 provider_failed=lambda: provider.failed,
-                **limits,
+                terms=terms,
             ).result()
 
     return run
@@ -161,9 +152,11 @@ def wire(key_set: KeySet) -> Iterator[Callable[[Runtime], TestClient]]:
 def started(source: LookServer, build_runtime: BuildRuntime) -> Callable[..., Runtime]:
     """Compose a runtime offering the look `mozart` and run its start."""
 
-    def start(provider: Provider | None = None, **limits: object) -> Runtime:
+    def start(
+        provider: Provider | None = None, terms: SessionTerms | None = None
+    ) -> Runtime:
         runtime = build_runtime(
-            {"mozart": hosted_picture(source)}, provider=provider, **limits
+            {"mozart": hosted_picture(source)}, provider=provider, terms=terms
         )
         runtime.load()
         return runtime

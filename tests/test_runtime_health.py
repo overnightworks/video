@@ -7,7 +7,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 from video_provider_contract import ProviderVerb
-from video_provider_fake import FakeProvider
+from video_provider_fake import FakeBehaviour, FakeProvider
 
 from support.look_server import hosted_picture
 from support.runtime_support import CARD_MEMORY_MB, MAX_SESSIONS, ready_looks
@@ -120,7 +120,7 @@ def test_a_look_the_provider_refuses_is_not_ready_and_the_others_serve(
     """WIRE-12."""
     runtime = build_runtime(
         {"mozart": hosted_picture(source), "bach": hosted_picture(source, "b.png")},
-        provider=FakeProvider(refuses={"bach"}),
+        provider=FakeProvider(FakeBehaviour(refuses={"bach"})),
     )
 
     runtime.load()
@@ -133,7 +133,8 @@ def test_a_provider_that_fails_to_start_leaves_every_look_unready_and_fetches_no
 ) -> None:
     """WIRE-12."""
     runtime = build_runtime(
-        {"mozart": hosted_picture(source)}, provider=FakeProvider(fails_to_start=True)
+        {"mozart": hosted_picture(source)},
+        provider=FakeProvider(FakeBehaviour(fails_to_start=True)),
     )
 
     runtime.load()

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 from logline.testing import configured
 from starlette.websockets import WebSocketDisconnect
-from video_provider_fake import FakeProvider
+from video_provider_fake import FakeBehaviour, FakeProvider
 
 from support.chunk_support import (
     FRAME_SECONDS,
@@ -19,6 +19,7 @@ from support.chunk_support import (
     waiting,
 )
 from support.clock_support import FakeClock
+from support.runtime_support import session_terms
 from support.scripted_session import FRAME_RATE
 from support.session_support import (
     failure_of,
@@ -128,7 +129,7 @@ def test_a_sentence_whose_audio_comes_late_is_not_a_provider_lag(
 ) -> None:
     """WIRE-7."""
     clock = FakeClock()
-    client = wire(started(max_lag_ms=500, pacing=clock.pacing))
+    client = wire(started(terms=session_terms(max_lag_ms=500, pacing=clock.pacing)))
     with opened(client) as session:
         start, end = sentence_events("s1")
         session.send_json(start)
@@ -150,8 +151,12 @@ def test_a_sentence_that_the_client_ends_late_is_not_a_provider_lag(
 ) -> None:
     """WIRE-7."""
     clock = FakeClock()
-    provider = FakeProvider(render_seconds=_FRAME_SECONDS, sleep=clock.advance)
-    client = wire(started(provider, max_lag_ms=500, pacing=clock.pacing))
+    provider = FakeProvider(
+        FakeBehaviour(render_seconds=_FRAME_SECONDS, sleep=clock.advance)
+    )
+    client = wire(
+        started(provider, terms=session_terms(max_lag_ms=500, pacing=clock.pacing))
+    )
     with opened(client) as session:
         start, end = sentence_events("s1")
         session.send_json(start)
@@ -265,7 +270,7 @@ def test_queued_audio_above_the_bound_ends_the_session_too_large(
     started: Callable[..., Runtime], wire: Callable[[Runtime], TestClient]
 ) -> None:
     """WIRE-5."""
-    client = wire(started(max_queued_audio_seconds=1))
+    client = wire(started(terms=session_terms(max_queued_audio_seconds=1)))
     with opened(client) as session:
         session.send_json(sentence_events("a")[0])
         session.send_bytes(pcm(2000))
@@ -281,7 +286,7 @@ def test_audio_the_provider_already_played_no_longer_counts_as_queued(
     started: Callable[..., Runtime], wire: Callable[[Runtime], TestClient]
 ) -> None:
     """WIRE-5."""
-    client = wire(started(max_queued_audio_seconds=0.3))
+    client = wire(started(terms=session_terms(max_queued_audio_seconds=0.3)))
     with opened(client) as session:
         for sentence in ("a", "b", "c"):
             _speak(session, sentence, 200)
@@ -316,8 +321,13 @@ def test_a_provider_that_falls_behind_or_fails_ends_the_session_unavailable(
 ) -> None:
     """WIRE-7."""
     clock = FakeClock()
-    provider = FakeProvider(**fails, sleep=clock.advance)
-    client = wire(started(provider, max_lag_ms=50, max_sessions=1, pacing=clock.pacing))
+    provider = FakeProvider(FakeBehaviour(**fails, sleep=clock.advance))
+    client = wire(
+        started(
+            provider,
+            terms=session_terms(max_lag_ms=50, max_sessions=1, pacing=clock.pacing),
+        )
+    )
     with opened(client) as session:
         _speak(session, "a", _SHORT_MS)
         error = failure_of(receive(session))
@@ -336,7 +346,10 @@ def test_a_provider_that_never_answers_ends_the_session_unavailable_and_frees_th
     """WIRE-7."""
     held = threading.Event()
     client = wire(
-        started(FakeProvider(finish_gate=held), max_lag_ms=50, max_sessions=1)
+        started(
+            FakeProvider(FakeBehaviour(finish_gate=held)),
+            terms=session_terms(max_lag_ms=50, max_sessions=1),
+        )
     )
     try:
         with opened(client) as session:
@@ -357,7 +370,7 @@ def test_a_client_that_leaves_while_a_sentence_plays_frees_the_place(
     started: Callable[..., Runtime], wire: Callable[[Runtime], TestClient]
 ) -> None:
     """WIRE-5."""
-    client = wire(started(max_sessions=1))
+    client = wire(started(terms=session_terms(max_sessions=1)))
     with opened(client) as session:
         _speak(session, "a", 10_000)
         assert isinstance(receive(session), OutputAudioBufferStarted)
