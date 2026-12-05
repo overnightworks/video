@@ -37,6 +37,7 @@ from support.prove_card_support import (
     is_cell_not_measured,
     lines,
 )
+from support.wait_support import wait_until
 
 LOADED_SECONDS: Final = 2
 # Beyond a sampling interval of the card, so a sample sees what the voice holds.
@@ -242,7 +243,7 @@ def test_a_session_that_ends_before_the_voice_does_fails_the_cell_and_ends_the_v
     command = run.start(
         "--dry-run", *run.voice_arguments("--loaded-seconds", str(LONG_SECONDS))
     )
-    loaded = run.wait_until(run.voice_has_its_line, APPEARS_WITHIN_SECONDS)
+    loaded = wait_until(run.voice_has_its_line, APPEARS_WITHIN_SECONDS)
     for worker in card_drive.worker_pids(run.service_pid()):
         os.killpg(worker, signal.SIGKILL)
 
@@ -327,7 +328,7 @@ def test_an_interrupt_during_either_half_leaves_no_voice_and_no_face(
     run: Run, options: list[str], reached: str
 ) -> None:
     command = run.start("--dry-run", *run.voice_arguments(*options))
-    waiting = run.wait_until(
+    waiting = wait_until(
         run.voice_has_its_line if reached == "loaded" else run.voice_pid_file.exists,
         APPEARS_WITHIN_SECONDS,
     )
@@ -339,8 +340,8 @@ def test_an_interrupt_during_either_half_leaves_no_voice_and_no_face(
     assert status != 0
     assert error.strip() == "interrupted by SIGTERM"
     assert not run.record.exists()
-    assert run.wait_until(lambda: ended(run.voice_pid()), GONE_WITHIN_SECONDS)
-    assert run.wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
+    assert wait_until(lambda: ended(run.voice_pid()), GONE_WITHIN_SECONDS)
+    assert wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
 
 
 @pytest.mark.parametrize("killed", ["before-the-signal", "face-loading", "loaded-half"])
@@ -366,15 +367,15 @@ def test_a_top_killed_outright_leaves_no_voice_and_no_face(
         ),
         "loaded-half": run.voice_has_its_line,
     }[killed]
-    waiting = run.wait_until(reached, APPEARS_WITHIN_SECONDS)
+    waiting = wait_until(reached, APPEARS_WITHIN_SECONDS)
     voice = run.voice_pid()
     os.kill(command.pid, signal.SIGKILL)
 
     run.finish(command)
 
     assert waiting
-    assert run.wait_until(lambda: ended(voice), TOP_ENDS_WITHIN_SECONDS)
-    assert run.wait_until(lambda: run.processes() == [], TOP_ENDS_WITHIN_SECONDS)
+    assert wait_until(lambda: ended(voice), TOP_ENDS_WITHIN_SECONDS)
+    assert wait_until(lambda: run.processes() == [], TOP_ENDS_WITHIN_SECONDS)
 
 
 def test_a_voice_that_ignores_its_stop_is_killed_when_the_group_ends(

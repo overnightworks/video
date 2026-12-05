@@ -79,8 +79,10 @@ from card_supervision import (
     become_subreaper,
     begun_child,
     ended_below,
+    read_fragment,
     service_pid_file,
     started_under_probe_run,
+    write_fragment,
 )
 from card_voice import (
     add_voice_options,
@@ -126,7 +128,7 @@ def _group_log(record: Path, group: str) -> Path:
 
 _PROVIDER_FIELDS: Final = ("provider_root", "card_memory_mb")
 # The `fake` provider at the card's cost: its picture, frames and seconds a render.
-_CARD_COST: Final = {
+CARD_COST: Final = {
     fake_worker.WIDTH: "512",
     fake_worker.HEIGHT: "512",
     fake_worker.CHUNK_FRAMES: "24",
@@ -171,7 +173,8 @@ def _cpus(text: str) -> frozenset[int]:
         raise argparse.ArgumentTypeError(str(error)) from None
 
 
-def _arguments(argv: Sequence[str]) -> argparse.Namespace:
+def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
+    """The command line's arguments, checked."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--record", type=Path, required=True, help="the record's path")
     parser.add_argument("--audio", type=Path, required=True, help="a mono 16-bit WAV")
@@ -345,7 +348,7 @@ def _provider_of(arguments: argparse.Namespace, group: _Group) -> Mapping[str, s
     A dry run's hold drives the fake at the card's cost.
     """
     if arguments.dry_run:
-        return FAKE_PROVIDER | (_CARD_COST if group.kind == "hold" else {})
+        return FAKE_PROVIDER | (CARD_COST if group.kind == "hold" else {})
     return card_provider(os.environ).environment
 
 
@@ -379,14 +382,6 @@ def _groups(arguments: argparse.Namespace) -> list[_Group]:
 def _chosen(group: _Group, arguments: argparse.Namespace) -> list[str]:
     """The cells of `group` the command was asked for, in the group's order."""
     return [name for name in GROUPS[group.kind] if name in arguments.cells]
-
-
-def _write_fragment(path: Path, fragment: dict[str, object]) -> None:
-    """Write `fragment` whole: to a temporary file, renamed into place."""
-    temporary = path.with_suffix(".tmp")
-    # The parent names the fragment's path in its own scratch directory.
-    temporary.write_text(json.dumps(fragment))  # NOSONAR(S8707)
-    temporary.replace(path)
 
 
 def _reported(failure: Exception) -> Reason:
@@ -437,14 +432,14 @@ def _drive_of(
     )
 
 
-def _run_group(
-    group: _Group,
+def run_group(
+    name: str,
     arguments: argparse.Namespace,
     scratch: Path,
     compiler_home: Path,
     start_service: Callable[..., AbstractContextManager[Service]] = running_service,
 ) -> GroupOutcome:
-    """Drive the cells of `group` through one service, keeping its fragment current.
+    """Drive the cells of group `name` through one service, keeping its fragment.
 
     The fragment is rewritten after each cell and once more when the group ends. A cell
     that raises an `Exception` ends the group: it is `cell_failed`, the cells after it
@@ -453,6 +448,7 @@ def _run_group(
     did not load or whose look was not prepared runs no cell: every cell is not
     measured for that, and one line on standard error says which step failed.
     """
+    (group,) = (group for group in _groups(arguments) if group.name == name)
     audio = read_audio(arguments.audio)
     names = _chosen(group, arguments)
     log = _group_log(arguments.record, group.name)
@@ -472,7 +468,7 @@ def _run_group(
         figures = service_figures(service, log, group.lag_ms, dry_run=arguments.dry_run)
 
         def save(outcome: GroupOutcome) -> None:
-            _write_fragment(
+            write_fragment(
                 arguments.fragment,
                 {
                     "outcome": outcome,
@@ -513,24 +509,23 @@ def _child(name: str, arguments: argparse.Namespace) -> int:
     if arguments.cpus and name == "hold":
         # Inherited by the service, its provider and the busy workers started below.
         os.sched_setaffinity(0, arguments.cpus)
-    (group,) = (group for group in _groups(arguments) if group.name == name)
     home = _compiler_home(arguments.fragment.parent)
     voice_log = beside(arguments.record, "voice-command.log")
     started = (
         running_voice(arguments, voice_log, arguments.fragment.with_suffix(".voice"))
-        if group.kind == "voice"
+        if name == "voice"
         else nullcontext()
     )
     try:
         with started as arguments.voice:
-            outcome = _run_group(group, arguments, identity_directory, home)
+            outcome = run_group(name, arguments, identity_directory, home)
     except NotMeasuredError as failure:
         # Only the voice's start raises it outside a cell: no service has started.
-        print(f"the {group.name} group: {failure}", file=sys.stderr)
-        _write_fragment(
+        print(f"the {name} group: {failure}", file=sys.stderr)
+        write_fragment(
             arguments.fragment,
             {
-                "cells": completed_cells(_chosen(group, arguments), {}, failure.reason),
+                "cells": completed_cells(list(GROUPS[name]), {}, failure.reason),
                 "files": [voice_log.name],
             },
         )
@@ -640,11 +635,6 @@ class _Gathered:
         return self.failure is not None or self.stopped
 
 
-def _read_fragment(path: Path) -> dict[str, object]:
-    """The fragment a group's process wrote, or none when it wrote none."""
-    return json.loads(path.read_text()) if path.exists() else {}
-
-
 def _kill_figures(kill: Kill) -> dict[str, object]:
     """The kill's two counts, or both not measured when a kill raised."""
     if kill.failed:
@@ -710,7 +700,7 @@ def _gather(
         compiler_home_at_start = _compiler_home_at_start(scratch)
         probed, kill = _run_group_process(group, arguments, fragment, control, watch)
         status = probed.status
-        parts = _read_fragment(fragment)
+        parts = read_fragment(fragment)
         reason = Reason.NO_FRAGMENT
         top_figures = _kill_figures(kill) | (
             {name: not_measured(Reason.NO_CARD) for name in MEMORY_FIGURES}
@@ -758,7 +748,7 @@ def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) ->
     card is held to the floor. `control` is what the end-of-group kill asks of the
     kernel.
     """
-    arguments = _arguments(sys.argv[1:] if argv is None else argv)
+    arguments = parse_arguments(sys.argv[1:] if argv is None else argv)
     if group := os.environ.get(CHILD_MARKER):
         _give_look_image(arguments)
         return _child(group, arguments)
