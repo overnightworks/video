@@ -1,0 +1,8 @@
+claim_id = "eb6b5b6ec6e943c0b5e174c99dbdbc5a"
+agent = "Claude 175f495e-fbb9-435f-83cc-005bcc582d61"
+role = "builder"
+base = "e1d1d5075faac1b3d0b18fe412897d343d3b10fb"
+branch = "claude/issue-207-card-tests-slowest-cases"
+scope = ["tests/scripts/test_card_supervision.py", "tests/scripts/test_prove_card.py", "tests/scripts/test_prove_card_kill.py", "tests/test_card.py"]
+opened_commit = "0edc10e5c683535059df239fdf26705cb9a2feb2"
+whole_reason = "Four test modules edited as one finding's two cost cuts and one test move; split, the shared sitecustomize hook or the moved imports would be edited twice."
