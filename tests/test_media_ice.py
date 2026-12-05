@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import struct
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from aiortc import RTCPeerConnection
@@ -105,7 +106,7 @@ def test_an_empty_ice_server_list_stays_empty_and_no_stun_packet_leaves_the_host
         assert egress.destinations
         assert set(egress.destinations) <= egress.own_addresses
 
-    live(scenario, terms=session_terms(peers=peers))
+    live(scenario, terms=replace(session_terms(), peers=peers))
 
 
 def test_the_session_s_ice_servers_and_policy_are_the_peer_s(
@@ -129,4 +130,4 @@ def test_the_session_s_ice_servers_and_policy_are_the_peer_s(
         ]
         assert configuration.iceTransportPolicy.value == "relay"
 
-    live(scenario, terms=session_terms(peers=peers))
+    live(scenario, terms=replace(session_terms(), peers=peers))

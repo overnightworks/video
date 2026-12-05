@@ -22,18 +22,22 @@ HEIGHT = "FAKE_HEIGHT"
 
 def settings_from(environment: Mapping[str, str]) -> FakeBehaviour:
     """The behaviour `environment` names: render costs, chunk frames, picture size."""
-    named: dict[str, float | int] = {}
+    behaviour = PLAIN
     if RENDER_SECONDS in environment:
-        named["render_seconds"] = float(environment[RENDER_SECONDS])
+        behaviour = replace(
+            behaviour, render_seconds=float(environment[RENDER_SECONDS])
+        )
     if IDLE_RENDER_SECONDS in environment:
-        named["idle_render_seconds"] = float(environment[IDLE_RENDER_SECONDS])
+        behaviour = replace(
+            behaviour, idle_render_seconds=float(environment[IDLE_RENDER_SECONDS])
+        )
     if CHUNK_FRAMES in environment:
-        named["chunk_frames"] = int(environment[CHUNK_FRAMES])
+        behaviour = replace(behaviour, chunk_frames=int(environment[CHUNK_FRAMES]))
     if WIDTH in environment:
-        named["width"] = int(environment[WIDTH])
+        behaviour = replace(behaviour, width=int(environment[WIDTH]))
     if HEIGHT in environment:
-        named["height"] = int(environment[HEIGHT])
-    return replace(PLAIN, **named)
+        behaviour = replace(behaviour, height=int(environment[HEIGHT]))
+    return behaviour
 
 
 def main() -> NoReturn:

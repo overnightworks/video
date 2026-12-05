@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+from dataclasses import replace
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -283,6 +284,6 @@ def test_a_session_whose_client_left_counts_open_no_more_while_its_viewers_wind_
         finally:
             release.set()
 
-    live(scenario, terms=session_terms(peers=Winding))
+    live(scenario, terms=replace(session_terms(), peers=Winding))
 
     assert open_sessions == [0]

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import re
 import tracemalloc
+from dataclasses import replace
 from http import HTTPStatus
 from typing import TYPE_CHECKING, override
 
@@ -428,4 +429,4 @@ def test_a_viewer_whose_session_ends_while_its_offer_is_negotiated_is_not_found(
 
         assert _refused(await posting) == (HTTPStatus.NOT_FOUND, RefusalCode.NOT_FOUND)
 
-    live(scenario, terms=session_terms(peers=Negotiating))
+    live(scenario, terms=replace(session_terms(), peers=Negotiating))
