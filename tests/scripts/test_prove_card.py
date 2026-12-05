@@ -8,7 +8,6 @@ import os
 import signal
 import subprocess
 import typing
-from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 import av
@@ -28,7 +27,7 @@ from card_record import (
     step_figures,
     value_of,
 )
-from card_supervision import write_fragment
+from support.kill_harness import with_group_hook
 from support.prove_card_support import (
     APPEARS_WITHIN_SECONDS,
     AUDIO_SECONDS,
@@ -51,6 +50,7 @@ from video_service.provider_process import ProcessBounds
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from pathlib import Path
 
 FIVE: Final = 5
 STOP_BOUND_SECONDS: Final = 1.0
@@ -489,8 +489,17 @@ def test_a_service_that_outlives_its_stop_is_killed_with_its_workers(
 
 
 def test_a_service_that_cannot_answer_its_stop_is_gone_within_the_stop_and_kill_bounds(
-    run: Run,
+    run: Run, tmp_path: Path
 ) -> None:
+    run.environment["PYTHONPATH"] = with_group_hook(
+        tmp_path / "hook",
+        f"""
+        import card_drive
+
+        card_drive.STOP_WITHIN_SECONDS = {STOP_BOUND_SECONDS!r}
+        """,
+        run.environment["PYTHONPATH"],
+    )
     command = run.start("--dry-run", "--cells", "viewers")
     serving = wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
     service = run.service_pid()
@@ -498,7 +507,7 @@ def test_a_service_that_cannot_answer_its_stop_is_gone_within_the_stop_and_kill_
     # A stopped process holds the TERM the stop sends and never acts on it.
     os.kill(service, signal.SIGSTOP)
     os.kill(command.pid, signal.SIGINT)
-    bound = card_drive.STOP_WITHIN_SECONDS + card_drive.KILL_MARGIN_SECONDS
+    bound = STOP_BOUND_SECONDS + card_drive.KILL_MARGIN_SECONDS
 
     gone = wait_until(lambda: all(ended(pid) for pid in group), bound)
     status, error = run.finish(command)
@@ -693,19 +702,3 @@ def test_a_service_figure_the_fragment_holds_is_never_dropped_from_the_record() 
 
     assert entry["added"] == value_of(1)
     assert set(SERVICE_FIGURES) <= set(entry)
-
-
-def test_a_fragment_is_whole_or_absent_when_its_rename_is_interrupted(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    fragment = tmp_path / "wire.json"
-    write_fragment(fragment, {"cells": {"first": 1}})
-
-    def interrupted(*_arguments: object) -> None:
-        raise KeyboardInterrupt
-
-    monkeypatch.setattr(Path, "replace", interrupted)
-    with pytest.raises(KeyboardInterrupt):
-        write_fragment(fragment, {"cells": {"first": 1, "second": 2}})
-
-    assert json.loads(fragment.read_text()) == {"cells": {"first": 1}}

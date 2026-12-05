@@ -12,8 +12,7 @@ import pytest
 
 import card_drive
 from card_record import MEMORY_STOP, CompilerHome, Reason, StopReason, value_of
-from card_supervision import CHILD_MARKER
-from support.kill_harness import top_command
+from support.kill_harness import top_command, with_group_hook
 from support.prove_card_support import (
     APPEARS_WITHIN_SECONDS,
     BELOW_THE_FLOOR,
@@ -42,15 +41,12 @@ GROUP_FOLLOWS_SECONDS: Final = (
 )
 
 # A thread that is no daemon, as aiortc's decoder threads are, keeps the group's process
-# from ending after its cleanups; a hook the group's interpreter runs at its start.
-LINGERING_THREAD: Final = f"""
-import os
-import sys
+# from ending after its cleanups.
+LINGERING_THREAD: Final = """
 import threading
 import time
 
-if os.environ.get({CHILD_MARKER!r}) and sys.argv[0].endswith("prove_card.py"):
-    threading.Thread(target=time.sleep, args=(3600,)).start()
+threading.Thread(target=time.sleep, args=(3600,)).start()
 """
 
 
@@ -406,11 +402,8 @@ def _signals_sent(log: Path) -> list[int]:
 def test_a_stop_ends_the_command_when_the_group_cannot_end_after_it(
     run: Run, harness: Path, tmp_path: Path
 ) -> None:
-    hook = tmp_path / "hook"
-    hook.mkdir()
-    (hook / "sitecustomize.py").write_text(LINGERING_THREAD)
-    run.environment["PYTHONPATH"] = os.pathsep.join(
-        [str(hook), run.environment["PYTHONPATH"]]
+    run.environment["PYTHONPATH"] = with_group_hook(
+        tmp_path / "hook", LINGERING_THREAD, run.environment["PYTHONPATH"]
     )
     command = _start_with(
         run, harness, "short-grace", "--dry-run", "--cells", "clear", "lag"

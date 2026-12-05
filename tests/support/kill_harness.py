@@ -1,13 +1,18 @@
 """The top of a card command's group, run with one kernel call going wrong.
 
 Both commands share `main(argv, control)`, so one script runs either of them as the
-top with the `ProcessControl` a case replaces.
+top with the `ProcessControl` a case replaces; `with_group_hook` changes what the
+group's own interpreter runs at its start.
 """
 
 from __future__ import annotations
 
+import os
 import sys
+import textwrap
 from typing import TYPE_CHECKING, Final
+
+from card_supervision import CHILD_MARKER
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -160,3 +165,19 @@ def top_command(
 ) -> list[str]:
     """The line that runs `module`'s `main(arguments)` as the case `mishap`."""
     return [sys.executable, str(script), module, mishap, *arguments]
+
+
+def with_group_hook(directory: Path, body: str, python_path: str) -> str:
+    """`python_path` led by a `sitecustomize` that runs `body` in the command's group.
+
+    The group's interpreter runs it at start, before the command's code; the command's
+    top and any other interpreter skip it.
+    """
+    directory.mkdir()
+    (directory / "sitecustomize.py").write_text(
+        "import os\nimport sys\n\n"
+        f"if os.environ.get({CHILD_MARKER!r}) and "
+        "sys.argv[0].endswith('prove_card.py'):\n"
+        + textwrap.indent(textwrap.dedent(body), "    ")
+    )
+    return os.pathsep.join([str(directory), python_path])

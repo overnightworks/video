@@ -3,20 +3,26 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import signal
 import subprocess
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
 from card_drive import KERNEL
-from card_supervision import pid_file, service_exists, service_pid_file
+from card_supervision import (
+    pid_file,
+    service_exists,
+    service_pid_file,
+    write_fragment,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from pathlib import Path
 
 _SLEEP = [sys.executable, "-c", "import time; time.sleep(60)"]
 _GROUP = [
@@ -97,3 +103,19 @@ def test_a_service_file_that_names_a_gone_process_leaves_no_service(
     group.name_in_service_file(gone_pid)
 
     assert not service_exists(group.fragment, KERNEL)
+
+
+def test_a_fragment_is_whole_or_absent_when_its_rename_is_interrupted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fragment = tmp_path / "wire.json"
+    write_fragment(fragment, {"cells": {"first": 1}})
+
+    def interrupted(*_arguments: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(Path, "replace", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        write_fragment(fragment, {"cells": {"first": 1, "second": 2}})
+
+    assert json.loads(fragment.read_text()) == {"cells": {"first": 1}}
