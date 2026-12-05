@@ -61,7 +61,8 @@ def _siblings() -> list[int]:
         if not entry.name.isdigit():
             continue
         try:
-            fields = (entry / "stat").read_text().rsplit(")", 1)[1].split()
+            # Bytes: the kernel can cut the command name inside a character.
+            fields = (entry / "stat").read_bytes().rsplit(b")", 1)[1].decode().split()
         except OSError:
             continue
         if int(fields[1]) == os.getppid():
