@@ -63,8 +63,9 @@ def _cleared(
     session: WebSocketTestSession, count: int
 ) -> list[OutputAudioBufferCleared]:
     events = [receive(session) for _ in range(count)]
-    assert all(isinstance(event, OutputAudioBufferCleared) for event in events)
-    return events  # type: ignore[return-value]
+    cleared = [event for event in events if isinstance(event, OutputAudioBufferCleared)]
+    assert cleared == events
+    return cleared
 
 
 def test_a_clear_drops_the_playing_sentence_and_every_queued_one(

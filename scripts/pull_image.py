@@ -38,7 +38,7 @@ def run_step(
     """Run one step: its output when captured; a failure ends with one line."""
     try:
         # The operator names the image that the command passes on.
-        finished = subprocess.run(  # NOSONAR(S8705)  # noqa: S603 - gh and docker
+        finished = subprocess.run(  # noqa: S603 - gh and docker
             command,
             env=environment,
             input=standard_input,

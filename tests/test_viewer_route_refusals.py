@@ -6,10 +6,10 @@ import asyncio
 import re
 import tracemalloc
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
-from aiortc import RTCPeerConnection
+from aiortc import RTCPeerConnection, RTCSessionDescription
 
 from support.identity_support import (
     OTHER_APP,
@@ -409,9 +409,9 @@ def test_a_viewer_whose_session_ends_while_its_offer_is_negotiated_is_not_found(
     release = asyncio.Event()
 
     class Negotiating(RTCPeerConnection):
-        async def setRemoteDescription(  # noqa: N802 - aiortc's name
-            self,
-            sessionDescription: object,  # noqa: N803
+        @override
+        async def setRemoteDescription(
+            self, sessionDescription: RTCSessionDescription
         ) -> None:
             reached.set()
             await release.wait()

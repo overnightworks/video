@@ -142,7 +142,7 @@ def test_a_look_that_fails_a_check_is_not_ready_logs_why_and_the_others_serve(
     assert health.ready
     assert ready_looks(health) == {"refused": False, "mozart": True}
     (failed,) = [
-        line for line in caplog.records if getattr(line, "outcome", None) == "failed"
+        line for line in caplog.records if vars(line).get("outcome") == "failed"
     ]
     assert (failed.look, failed.reason) == ("refused", failure.value)
 

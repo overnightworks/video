@@ -463,12 +463,12 @@ class Service:
     def base_url(self) -> str:
         """The service's HTTP origin."""
         # The service speaks plain HTTP on the loopback address and has no TLS.
-        return f"http://{_HOST}:{self.port}"  # NOSONAR(S5332)
+        return f"http://{_HOST}:{self.port}"
 
     def url(self, look: str) -> str:
         """The session upgrade of `look`."""
         # The service speaks plain HTTP on the loopback address and has no TLS.
-        origin = f"ws://{_HOST}:{self.port}"  # NOSONAR(S5332)
+        origin = f"ws://{_HOST}:{self.port}"
         return f"{origin}{SESSIONS_PATH}?{LOOK_PARAM}={look}"
 
 

@@ -506,14 +506,15 @@ def test_the_kill_ends_the_spared_child_but_leaves_its_status_to_its_own_wait(
 
 
 def test_a_line_the_service_has_not_ended_is_read_on_a_later_poll(
-    tmp_path: Path,
+    tmp_path: Path, service: tuple[Service, card_identity.Identity]
 ) -> None:
+    (running, _) = service
     log = tmp_path / "service.log"
     log.write_text(
         '{"event": "session.started", "id": 1}\n{"event": "session.started", "id',
         encoding="utf-8",
     )
-    service = card_drive.Service(None, 0, log)  # type: ignore[arg-type]
+    service = card_drive.Service(running.process, 0, log)
 
     assert service.lines("session.started") == [{"event": "session.started", "id": 1}]
 
