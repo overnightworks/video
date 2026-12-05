@@ -55,7 +55,11 @@ def _say(stream: TextIO, text: str) -> None:
 
 
 def _siblings() -> list[int]:
-    """The processes the group started beside this one."""
+    """The processes the group started beside this one.
+
+    The parse repeats card_drive's `_stat_fields` because this file runs as its own
+    interpreter, without `scripts/` on its path.
+    """
     siblings = []
     for entry in Path("/proc").iterdir():
         if not entry.name.isdigit():
