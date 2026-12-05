@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from logline.testing import configured
-from video_provider_fake import FakeProvider
+from video_provider_fake import FakeBehaviour, FakeProvider
 
 from support.chunk_support import (
     ENOUGH_LAG_MS,
@@ -16,7 +16,7 @@ from support.chunk_support import (
     waiting,
 )
 from support.clock_support import FakeClock
-from support.scripted_session import played
+from support.scripted_session import SessionScenario, played
 from support.session_support import (
     pcm,
     sentence_events,
@@ -59,15 +59,19 @@ def _sentences(*ids: str) -> list[dict[str, object] | bytes]:
 def test_queued_audio_keeps_the_lag_the_frames_before_it_built_up() -> None:
     """WIRE-7."""
     clock = FakeClock()
-    provider = FakeProvider(render_seconds=_RENDER_SECONDS, sleep=clock.render)
+    provider = FakeProvider(
+        FakeBehaviour(render_seconds=_RENDER_SECONDS, sleep=clock.render)
+    )
 
     events = played(
         _sentences("a", "b"),
-        sentences=2,
-        provider=provider,
-        pacing=clock.pacing,
-        worker=clock.worker(),
-        max_lag_ms=_MAX_LAG_MS,
+        2,
+        SessionScenario(
+            provider=provider,
+            pacing=clock.pacing,
+            worker=clock.worker(),
+            max_lag_ms=_MAX_LAG_MS,
+        ),
     )
 
     failure = events[-1]
@@ -86,11 +90,15 @@ def test_a_sentence_ended_while_its_first_frame_draws_keeps_that_frames_lag() ->
             waiting(clock, _END_DURING_FRAME_SECONDS),
             end,
         ],
-        sentences=1,
-        provider=FakeProvider(render_seconds=_RENDER_SECONDS, sleep=clock.render),
-        pacing=clock.pacing,
-        worker=clock.worker(),
-        max_lag_ms=_MAX_LAG_MS,
+        1,
+        SessionScenario(
+            provider=FakeProvider(
+                FakeBehaviour(render_seconds=_RENDER_SECONDS, sleep=clock.render)
+            ),
+            pacing=clock.pacing,
+            worker=clock.worker(),
+            max_lag_ms=_MAX_LAG_MS,
+        ),
     )
 
     failure = events[-1]
@@ -109,10 +117,12 @@ def test_a_client_that_ends_a_sentence_after_its_frames_left_adds_no_lag() -> No
     start, end = sentence_events("a")
     events = played(
         [start, pcm(_FRAME_MS), stall_once_playing, end],
-        sentences=1,
-        provider=FakeProvider(),
-        pacing=clock.pacing,
-        max_lag_ms=_SLOW_CLIENT_MAX_LAG_MS,
+        1,
+        SessionScenario(
+            provider=FakeProvider(),
+            pacing=clock.pacing,
+            max_lag_ms=_SLOW_CLIENT_MAX_LAG_MS,
+        ),
     )
 
     stopped = events[-1]
@@ -156,16 +166,20 @@ def test_a_session_ended_unavailable_by_a_late_frame_names_it(
 ) -> None:
     """WIRE-7."""
     clock = FakeClock()
-    provider = FakeProvider(render_seconds=_RENDER_SECONDS, sleep=clock.render)
+    provider = FakeProvider(
+        FakeBehaviour(render_seconds=_RENDER_SECONDS, sleep=clock.render)
+    )
 
     with configured("video"):
         played(
             _sentences("a", "b"),
-            sentences=2,
-            provider=provider,
-            pacing=clock.pacing,
-            worker=clock.worker(),
-            max_lag_ms=_MAX_LAG_MS,
+            2,
+            SessionScenario(
+                provider=provider,
+                pacing=clock.pacing,
+                worker=clock.worker(),
+                max_lag_ms=_MAX_LAG_MS,
+            ),
         )
 
     (line,) = written(capsys.readouterr().out, "session.ended")
@@ -188,19 +202,21 @@ def test_a_session_ended_unavailable_by_its_provider_names_the_path(
     released = threading.Event()
     # A render that blocks until released is a call that never comes back in time.
     provider = FakeProvider(
-        render_seconds=1.0,
-        fails_to_draw=fails_to_draw,
-        sleep=lambda _seconds: released.wait(),
+        FakeBehaviour(
+            render_seconds=1.0,
+            fails_to_draw=fails_to_draw,
+            sleep=lambda _seconds: released.wait(),
+        )
     )
 
     try:
         with configured("video"):
             played(
                 _sentences("a", "b"),
-                sentences=2,
-                provider=provider,
-                pacing=REAL_TIME,
-                max_lag_ms=_CALL_LAG_MS,
+                2,
+                SessionScenario(
+                    provider=provider, pacing=REAL_TIME, max_lag_ms=_CALL_LAG_MS
+                ),
             )
     finally:
         released.set()
@@ -216,18 +232,17 @@ def test_an_idle_call_that_times_out_is_not_counted_in_the_longest_idle_call(
     released = threading.Event()
     # An idle render that blocks until released is a call that never comes back in time.
     provider = FakeProvider(
-        idle_render_seconds=1.0,
-        sleep=lambda _seconds: released.wait(),
+        FakeBehaviour(idle_render_seconds=1.0, sleep=lambda _seconds: released.wait())
     )
 
     try:
         with configured("video"):
             played(
                 [],
-                sentences=0,
-                provider=provider,
-                pacing=REAL_TIME,
-                max_lag_ms=_CALL_LAG_MS,
+                0,
+                SessionScenario(
+                    provider=provider, pacing=REAL_TIME, max_lag_ms=_CALL_LAG_MS
+                ),
             )
     finally:
         released.set()
@@ -242,16 +257,20 @@ def test_a_late_frame_within_the_limit_is_logged_as_the_most_a_frame_fell_behind
 ) -> None:
     """WIRE-7."""
     clock = FakeClock()
-    provider = FakeProvider(render_seconds=_RENDER_SECONDS, sleep=clock.render)
+    provider = FakeProvider(
+        FakeBehaviour(render_seconds=_RENDER_SECONDS, sleep=clock.render)
+    )
 
     with configured("video"):
         played(
             _sentences("a", "b"),
-            sentences=2,
-            provider=provider,
-            pacing=clock.pacing,
-            worker=clock.worker(),
-            max_lag_ms=_SLOW_CLIENT_MAX_LAG_MS,
+            2,
+            SessionScenario(
+                provider=provider,
+                pacing=clock.pacing,
+                worker=clock.worker(),
+                max_lag_ms=_SLOW_CLIENT_MAX_LAG_MS,
+            ),
         )
 
     (line,) = written(capsys.readouterr().out, "session.ended")

@@ -137,7 +137,7 @@ def test_the_summary_names_the_smallest_value_without_starvation_above_every_sta
 
 def test_a_value_without_an_outcome_leaves_the_summary_unmeasured_for_it() -> None:
     sweep = {
-        100: {"starved": value_of(True), "sentences": []},  # noqa: FBT003
+        100: {"starved": value_of(value=True), "sentences": []},
         200: not_measured(Reason.PROVIDER_NOT_LOADED),
         300: not_measured(Reason.EARLIER_GROUP_FAILED),
     }

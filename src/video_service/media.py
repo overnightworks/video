@@ -27,6 +27,7 @@ from aiortc import (
     RTCRtpSender,
     RTCSessionDescription,
 )
+from aiortc.exceptions import OperationError
 from aiortc.mediastreams import MediaStreamError, MediaStreamTrack
 from aiortc.rtcconfiguration import RTCIceTransportPolicy
 from aiortc.sdp import SessionDescription
@@ -54,6 +55,26 @@ _AUDIO: Final = "audio"
 _VIDEO: Final = "video"
 _CODEC: Final = {_AUDIO: "audio/opus", _VIDEO: "video/vp8"}
 _RECVONLY: Final = "recvonly"
+# What aiortc's SDP parser raises for a malformed line: a number or address that does
+# not parse or a body that is not text (`ValueError`, `UnicodeDecodeError` is one),
+# a failed `assert` on an `m=` or `c=` line or a payload type, a short attribute
+# (`IndexError`), an unknown `a=setup` (`KeyError`), an attribute that needs a value
+# and has none (`AttributeError`, `TypeError`), an `a=fmtp` for a payload type that is
+# not offered (`StopIteration`).
+_MALFORMED_SDP: Final = (
+    ValueError,
+    AssertionError,
+    IndexError,
+    KeyError,
+    AttributeError,
+    TypeError,
+    StopIteration,
+)
+# What `setRemoteDescription` raises for a parsed offer it cannot take: no ICE
+# credentials or no RTCP mux (`ValueError`), no `a=setup`, which leaves no DTLS
+# parameters (`AttributeError`), no common codec (`OperationError`). A fresh peer
+# never raises `InvalidStateError`. Any other failure is the service's own.
+_UNTAKABLE_OFFER: Final = (ValueError, AttributeError, OperationError)
 _AUDIO_RATE: Final = 48_000
 _VIDEO_CLOCK_RATE: Final = 90_000
 
@@ -92,7 +113,7 @@ def parse_offer(body: bytes) -> Offer | None:
     try:
         text = body.decode()
         description = SessionDescription.parse(text)
-    except Exception:  # noqa: BLE001 - the parser fails with whatever a bad line trips
+    except _MALFORMED_SDP:
         return None
     sections = {section.kind: section for section in description.media}
     if len(description.media) != len(_CODEC) or sections.keys() != _CODEC.keys():
@@ -220,11 +241,6 @@ class Media:
         self._ice = ice
 
     @property
-    def ready(self) -> bool:
-        """Whether the session has the ICE configuration its viewers need."""
-        return self._ice is not None
-
-    @property
     def closed(self) -> bool:
         """Whether the session has ended, and with it every viewer."""
         return self._closed
@@ -236,12 +252,15 @@ class Media:
     ) -> Admission | RefusalCode:
         """Answer the offer `read_offer` reads with a new viewer, or refuse.
 
-        The refusals keep the wire's order: ICE servers the peer cannot parse, then
+        The refusals keep the wire's order: a session without its ICE configuration,
+        ICE servers the peer cannot parse, then
         what `read_offer` refuses, an offer the peer cannot take, and the viewer
         limit last. `on_end` hears the admitted viewer end.
         """
+        if self._ice is None:
+            return RefusalCode.UNAVAILABLE
         viewer_id = uuid4().hex
-        peer = self._peers(self._configuration())
+        peer = self._peers(_configuration(self._ice))
         try:
             viewer = _Viewer(
                 peer,
@@ -266,18 +285,6 @@ class Media:
         self._watchers.add(watcher)
         watcher.add_done_callback(self._watchers.discard)
         return Admission(viewer_id, answer)
-
-    def _configuration(self) -> RTCConfiguration:
-        """The session's ICE servers, as given: an empty list stays empty."""
-        ice = self._ice
-        assert ice is not None  # noqa: S101 - the route admits viewers only when ready
-        return RTCConfiguration(
-            iceServers=[
-                RTCIceServer(server.urls, server.username, server.credential)
-                for server in ice.ice_servers
-            ],
-            iceTransportPolicy=RTCIceTransportPolicy(ice.ice_transport_policy),
-        )
 
     async def _negotiate(
         self,
@@ -305,7 +312,7 @@ class Media:
             return offer
         try:
             await viewer.take(offer)
-        except Exception:  # noqa: BLE001 - aiortc fails an offer it cannot take any way
+        except _UNTAKABLE_OFFER:
             return RefusalCode.INVALID_REQUEST
         if self._closed:
             return RefusalCode.NOT_FOUND
@@ -418,3 +425,14 @@ def _video_frame(frame: Frame, video: VideoFormat, pts: int) -> VideoFrame:
     picture.pts = pts
     picture.time_base = Fraction(1, _VIDEO_CLOCK_RATE)
     return picture
+
+
+def _configuration(ice: IceConfiguration) -> RTCConfiguration:
+    """`ice` as the peer's ICE servers, as given: an empty list stays empty."""
+    return RTCConfiguration(
+        iceServers=[
+            RTCIceServer(server.urls, server.username, server.credential)
+            for server in ice.ice_servers
+        ],
+        iceTransportPolicy=RTCIceTransportPolicy(ice.ice_transport_policy),
+    )

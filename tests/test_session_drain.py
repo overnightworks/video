@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from support.identity_support import valid_headers
+from support.runtime_support import session_terms
 from support.session_support import (
     close_code,
     connect,
@@ -37,7 +38,7 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def runtime(started: Callable[..., Runtime]) -> Runtime:
-    return started(max_sessions=1)
+    return started(terms=session_terms(max_sessions=1))
 
 
 @pytest.fixture

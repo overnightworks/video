@@ -15,6 +15,7 @@ from support.browser_support import (
     stage,
 )
 from support.identity_support import valid_headers
+from support.runtime_support import session_terms
 from support.service_support import free_port
 from support.viewer_support import Service, beep
 from video_client.wire import LOCATION_HEADER, SDP_CONTENT_TYPE, Refusal, RefusalCode
@@ -78,7 +79,7 @@ def test_a_refused_play_reports_ended_and_never_a_muted_picture(
             assert service.viewer_ends() == [ViewerEnd.DELETED]
             assert (await service.watch(session)).location
 
-    live_in_browser(scenario, max_viewers=1)
+    live_in_browser(scenario, terms=session_terms(max_viewers=1))
 
 
 def _refused_with(status: HTTPStatus) -> Callable[[Stage], str]:
@@ -168,7 +169,7 @@ def test_the_services_viewer_cap_reaches_the_page_through_the_route_as_its_refus
             assert seen.states == ["loading", "ended"]
             assert seen.thrown == []
 
-    live_in_browser(scenario, max_viewers=1)
+    live_in_browser(scenario, terms=session_terms(max_viewers=1))
 
 
 def test_an_answer_that_does_not_set_deletes_the_viewer_and_a_later_stop_shows_nothing(
@@ -189,7 +190,7 @@ def test_an_answer_that_does_not_set_deletes_the_viewer_and_a_later_stop_shows_n
             assert await page.states() == ["loading", "ended"]
             assert service.viewer_ends() == [ViewerEnd.DELETED]
 
-    live_in_browser(scenario, max_viewers=1)
+    live_in_browser(scenario, terms=session_terms(max_viewers=1))
 
 
 def test_stop_sends_the_delete_to_the_routes_location_and_the_service_ends_the_viewer(
@@ -276,7 +277,7 @@ def test_a_stop_before_the_post_has_answered_ends_at_once_and_deletes_after_the_
             replacement = await service.watch(session)
             assert replacement.location
 
-    live_in_browser(scenario, max_viewers=1)
+    live_in_browser(scenario, terms=session_terms(max_viewers=1))
 
 
 def test_the_end_of_the_session_ends_the_viewer(

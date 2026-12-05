@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from logline.testing import configured
-from video_provider_fake import FakeProvider
+from video_provider_fake import FakeBehaviour, FakeProvider
 
 from support.chunk_support import (
     FRAME_SECONDS,
@@ -17,7 +17,7 @@ from support.chunk_support import (
     waiting,
 )
 from support.clock_support import FakeClock
-from support.scripted_session import FRAME_RATE, play, played, scripted
+from support.scripted_session import FRAME_RATE, SessionScenario, play, played, scripted
 from support.session_support import (
     EVENT_WITHIN_SECONDS,
     pcm,
@@ -57,10 +57,12 @@ def test_idle_frames_leave_one_frame_period_apart_while_the_session_is_open() ->
 
     played(
         [once_idle_frames_have_left],
-        sentences=0,
-        provider=FakeProvider(),
-        pacing=Pacing(now=clock.now, sleep=note_each_frame_leaving),
-        max_lag_ms=_MAX_LAG_MS,
+        0,
+        SessionScenario(
+            provider=FakeProvider(),
+            pacing=Pacing(now=clock.now, sleep=note_each_frame_leaving),
+            max_lag_ms=_MAX_LAG_MS,
+        ),
     )
 
     assert left_at[:_IDLE_FRAMES] == pytest.approx(
@@ -92,26 +94,30 @@ def test_idle_frames_keep_leaving_while_a_sentence_lacks_audio_for_a_frame() -> 
 
     played(
         [start, one_sample, once_idle_frames_have_left_after_the_short_audio, end],
-        sentences=1,
-        provider=FakeProvider(),
-        pacing=Pacing(now=clock.now, sleep=note_each_frame_leaving),
-        max_lag_ms=_MAX_LAG_MS,
+        1,
+        SessionScenario(
+            provider=FakeProvider(),
+            pacing=Pacing(now=clock.now, sleep=note_each_frame_leaving),
+            max_lag_ms=_MAX_LAG_MS,
+        ),
     )
 
 
 def test_a_late_idle_frame_ends_a_silent_session_unavailable() -> None:
     clock = FakeClock()
     provider = FakeProvider(
-        idle_render_seconds=_IDLE_RENDER_SECONDS, sleep=clock.render
+        FakeBehaviour(idle_render_seconds=_IDLE_RENDER_SECONDS, sleep=clock.render)
     )
 
     events = played(
         [],
-        sentences=1,
-        provider=provider,
-        pacing=clock.pacing,
-        worker=clock.worker(),
-        max_lag_ms=_MAX_LAG_MS,
+        1,
+        SessionScenario(
+            provider=provider,
+            pacing=clock.pacing,
+            worker=clock.worker(),
+            max_lag_ms=_MAX_LAG_MS,
+        ),
     )
 
     failure = events[-1]
@@ -130,11 +136,16 @@ def test_the_session_is_updated_only_after_the_first_idle_frame_is_drawn() -> No
 
     events = play(
         socket,
-        provider=FakeProvider(
-            idle_render_seconds=_IDLE_RENDER_SECONDS, sleep=hold_the_first_idle_frame
+        SessionScenario(
+            provider=FakeProvider(
+                FakeBehaviour(
+                    idle_render_seconds=_IDLE_RENDER_SECONDS,
+                    sleep=hold_the_first_idle_frame,
+                )
+            ),
+            pacing=clock.pacing,
+            max_lag_ms=_MAX_LAG_MS * 1000,
         ),
-        pacing=clock.pacing,
-        max_lag_ms=_MAX_LAG_MS * 1000,
     )
 
     assert [type(event) for event in sent_while_drawing] == [SessionCreated]

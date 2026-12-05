@@ -92,6 +92,7 @@ import json
 import os
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from video_provider_contract import ProviderFailedError
@@ -146,9 +147,11 @@ def gate_opened_by(name):
 
 run_worker(
     Scripted(
-        finish_gate=gate_opened_by("WORKER_GATE_FILE"),
-        refuses=os.environ.get("WORKER_REFUSES", "").split(),
-        **settings_from(os.environ),
+        replace(
+            settings_from(os.environ),
+            finish_gate=gate_opened_by("WORKER_GATE_FILE"),
+            refuses=os.environ.get("WORKER_REFUSES", "").split(),
+        )
     )
 )
 """

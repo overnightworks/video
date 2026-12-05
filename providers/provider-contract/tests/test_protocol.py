@@ -148,7 +148,7 @@ def test_a_failure_is_immutable() -> None:
     failure = Failure(FailureCode.REQUEST, _SESSION)
 
     with pytest.raises(dataclasses.FrozenInstanceError):
-        failure.session = 1  # type: ignore[misc]
+        failure.session = 1
 
 
 def _chained(*names: str) -> BaseException:
@@ -174,18 +174,25 @@ def test_the_root_is_found_through_the_chain_of_causes() -> None:
     assert error_type_of(_chained("Wrapper", "Middle", "Root")) == "Root"
 
 
+_VALUE_ERROR_MESSAGE = "the value error of the handler"
+
+
+def _raise_value_error() -> None:
+    raise ValueError(_VALUE_ERROR_MESSAGE)
+
+
 def _raise_handled_key_error_as_value_error(*, cut_cause: bool) -> None:
     try:
         {}["missing"]
     except KeyError:
         if cut_cause:
-            raise ValueError from None
-        raise ValueError  # noqa: B904 - the implicit context is the case
+            raise ValueError(_VALUE_ERROR_MESSAGE) from None
+        _raise_value_error()
 
 
 @pytest.mark.parametrize("cut_cause", [True, False], ids=["from none", "in a handler"])
 def test_a_handled_exception_in_the_context_is_not_the_root(*, cut_cause: bool) -> None:
-    with pytest.raises(ValueError) as raised:  # noqa: PT011 - the class is the point
+    with pytest.raises(ValueError, match=_VALUE_ERROR_MESSAGE) as raised:
         _raise_handled_key_error_as_value_error(cut_cause=cut_cause)
 
     assert raised.value.__context__ is not None
@@ -193,10 +200,10 @@ def test_a_handled_exception_in_the_context_is_not_the_root(*, cut_cause: bool) 
 
 
 def test_a_class_defined_in_a_function_is_named_by_its_own_name() -> None:
-    class Local(Exception):  # noqa: N818 - the name is the example
+    class LocalError(Exception):
         pass
 
-    assert error_type_of(Local()) == "Local"
+    assert error_type_of(LocalError()) == "LocalError"
 
 
 def test_the_walk_stops_after_sixteen_causes() -> None:

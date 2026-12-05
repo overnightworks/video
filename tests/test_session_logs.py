@@ -2,19 +2,18 @@
 
 from __future__ import annotations
 
-import time
 from contextlib import suppress
 from typing import TYPE_CHECKING
 
 from logline import Outcome
 from logline.testing import configured
 from starlette.websockets import WebSocketDisconnect
-from video_provider_fake import FakeProvider, FakeSession
+from video_provider_fake import PLAIN, FakeBehaviour, FakeProvider, FakeSession
 
 from support.chunk_support import waiting
 from support.clock_support import FakeClock
 from support.identity_support import valid_headers
-from support.scripted_session import played
+from support.scripted_session import SessionScenario, played
 from support.session_support import (
     ICE_SERVERS,
     close_code,
@@ -171,7 +170,7 @@ def test_a_session_ended_by_the_client_s_fault_is_refused_and_by_the_provider_fa
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     client = wire(started())
-    failing = wire(started(FakeProvider(fails_to_draw=True)))
+    failing = wire(started(FakeProvider(FakeBehaviour(fails_to_draw=True))))
     with configured("video"):
         with opened(client) as session:
             session.send_json({"type": "no.such.event"})
@@ -224,15 +223,19 @@ def test_the_longest_idle_call_is_logged_and_a_longer_feed_call_is_not(
     with configured("video"):
         played(
             [waiting(clock, _IDLE_WAIT_SECONDS), start, pcm(_SENTENCE_MS), end],
-            sentences=1,
-            provider=FakeProvider(
-                render_seconds=_FEED_RENDER_SECONDS,
-                idle_render_seconds=_IDLE_RENDER_SECONDS,
-                sleep=clock.render,
+            1,
+            SessionScenario(
+                provider=FakeProvider(
+                    FakeBehaviour(
+                        render_seconds=_FEED_RENDER_SECONDS,
+                        idle_render_seconds=_IDLE_RENDER_SECONDS,
+                        sleep=clock.render,
+                    )
+                ),
+                pacing=clock.pacing,
+                worker=clock.worker(),
+                max_lag_ms=_MAX_LAG_MS,
             ),
-            pacing=clock.pacing,
-            worker=clock.worker(),
-            max_lag_ms=_MAX_LAG_MS,
         )
 
     (line,) = _written(capsys, "session.ended")
@@ -264,9 +267,7 @@ class _DefectiveSession(FakeSession):
 class _ProviderDefectOnIdleFrame(FakeProvider):
     def open_session(self, look: str) -> ProviderSession:
         del look
-        return _DefectiveSession(
-            25, 0.0, fails_to_draw=False, finish_gate=None, sleep=time.sleep
-        )
+        return _DefectiveSession(PLAIN)
 
 
 def test_an_error_escaping_the_session_still_writes_one_failed_session_line(

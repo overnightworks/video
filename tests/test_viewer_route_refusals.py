@@ -5,11 +5,12 @@ from __future__ import annotations
 import asyncio
 import re
 import tracemalloc
+from dataclasses import replace
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
-from aiortc import RTCPeerConnection
+from aiortc import RTCPeerConnection, RTCSessionDescription
 
 from support.identity_support import (
     OTHER_APP,
@@ -18,6 +19,7 @@ from support.identity_support import (
     headers_of,
     valid_headers,
 )
+from support.runtime_support import session_terms
 from support.viewer_support import Service, beep, offer_of
 from video_client.session_wire import OutputAudioBufferStarted
 from video_client.wire import (
@@ -204,6 +206,14 @@ def test_a_body_over_the_cap_is_too_large_even_though_it_does_not_parse(
         "no mid",
         "one mid",
         "shared mid",
+        "not text",
+        "bad version",
+        "bad connection line",
+        "short rtpmap",
+        "unknown setup",
+        "fingerprint without value",
+        "max message size without value",
+        "fmtp for an unoffered payload type",
     ],
 )
 def test_an_offer_that_is_not_acceptable_is_invalid_even_at_the_viewer_limit(
@@ -215,6 +225,7 @@ def test_an_offer_that_is_not_acceptable_is_invalid_even_at_the_viewer_limit(
         session = await service.open_session()
         first = await service.post(session, await offer_of())
         assert first.status_code == HTTPStatus.CREATED
+        offer = await offer_of()
         offers = {
             "garbage": "not an offer",
             "unparsable": "v=0\r\nm=audio\r\n",
@@ -225,6 +236,22 @@ def test_an_offer_that_is_not_acceptable_is_invalid_even_at_the_viewer_limit(
             "no mid": re.sub(r"a=mid:.*\r\n", "", await offer_of()),
             "one mid": re.sub(r"a=mid:.*\r\n", "", await offer_of(), count=1),
             "shared mid": re.sub(r"a=mid:.*\r\n", "a=mid:0\r\n", await offer_of()),
+            "not text": b"\xff\xfe",
+            "bad version": offer.replace("v=0", "v=x", 1),
+            "bad connection line": offer.replace("c=IN IP4", "c=IN IPX", 1),
+            "short rtpmap": re.sub(
+                r"a=rtpmap:96 .*\r\n", "a=rtpmap:96 opus\r\n", offer
+            ),
+            "unknown setup": re.sub(r"a=setup:.*\r\n", "a=setup:bogus\r\n", offer),
+            "fingerprint without value": offer.replace(
+                "a=mid:", "a=fingerprint\r\na=mid:", 1
+            ),
+            "max message size without value": offer.replace(
+                "a=mid:", "a=max-message-size\r\na=mid:", 1
+            ),
+            "fmtp for an unoffered payload type": offer.replace(
+                "a=mid:", "a=fmtp:1 x\r\na=mid:", 1
+            ),
         }
 
         response = await service.post(session, offers[kind])
@@ -234,7 +261,7 @@ def test_an_offer_that_is_not_acceptable_is_invalid_even_at_the_viewer_limit(
             RefusalCode.INVALID_REQUEST,
         )
 
-    live(scenario, max_viewers=1)
+    live(scenario, terms=session_terms(max_viewers=1))
 
 
 def test_the_viewer_above_the_limit_is_busy_and_told_when_to_retry(
@@ -252,7 +279,7 @@ def test_the_viewer_above_the_limit_is_busy_and_told_when_to_retry(
         assert _refused(response) == (HTTPStatus.TOO_MANY_REQUESTS, RefusalCode.BUSY)
         assert response.headers[RETRY_AFTER_HEADER] == str(BUSY_RETRY_AFTER_SECONDS)
 
-    live(scenario, max_viewers=1)
+    live(scenario, terms=session_terms(max_viewers=1))
 
 
 def test_a_viewer_is_ended_by_its_opener_once_and_other_methods_are_not_found(
@@ -304,9 +331,17 @@ def test_an_ice_server_the_peer_cannot_parse_is_unavailable_before_the_content_t
     live(scenario)
 
 
-@pytest.mark.parametrize("missing", ["a=ice-ufrag:.*\r\n", "a=setup:.*\r\n"])
+@pytest.mark.parametrize(
+    ("pattern", "replacement"),
+    [
+        ("a=ice-ufrag:.*\r\n", ""),
+        ("a=setup:.*\r\n", ""),
+        ("opus/48000/2", "opus/8000/2"),
+    ],
+    ids=["no ICE credentials", "no DTLS setup", "no common codec"],
+)
 def test_an_offer_the_peer_cannot_take_is_invalid_at_the_viewer_limit_and_admits_none(
-    live: Callable[..., None], missing: str
+    live: Callable[..., None], pattern: str, replacement: str
 ) -> None:
     """WIRE-9."""
 
@@ -314,7 +349,7 @@ def test_an_offer_the_peer_cannot_take_is_invalid_at_the_viewer_limit_and_admits
         session = await service.open_session()
         first = await service.post(session, await offer_of())
         assert first.status_code == HTTPStatus.CREATED
-        offer = re.sub(missing, "", await offer_of())
+        offer = re.sub(pattern, replacement, await offer_of())
 
         response = await service.post(session, offer)
 
@@ -324,7 +359,7 @@ def test_an_offer_the_peer_cannot_take_is_invalid_at_the_viewer_limit_and_admits
         )
         assert service.runtime.session(session.session_id).media.admitted == 1
 
-    live(scenario, max_viewers=1)
+    live(scenario, terms=session_terms(max_viewers=1))
 
 
 def test_a_body_sent_in_chunks_is_cut_off_at_the_cap(live: Callable[..., None]) -> None:
@@ -408,9 +443,9 @@ def test_a_viewer_whose_session_ends_while_its_offer_is_negotiated_is_not_found(
     release = asyncio.Event()
 
     class Negotiating(RTCPeerConnection):
-        async def setRemoteDescription(  # noqa: N802 - aiortc's name
-            self,
-            sessionDescription: object,  # noqa: N803
+        @override
+        async def setRemoteDescription(
+            self, sessionDescription: RTCSessionDescription
         ) -> None:
             reached.set()
             await release.wait()
@@ -427,4 +462,4 @@ def test_a_viewer_whose_session_ends_while_its_offer_is_negotiated_is_not_found(
 
         assert _refused(await posting) == (HTTPStatus.NOT_FOUND, RefusalCode.NOT_FOUND)
 
-    live(scenario, peers=Negotiating)
+    live(scenario, terms=replace(session_terms(), peers=Negotiating))

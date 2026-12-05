@@ -10,7 +10,7 @@ from logline import StepTimer, set_route
 
 from video_client.wire import LOOK_PARAM, SESSIONS_PATH, RefusalCode
 from video_service.refusals import refusal_response, unknown_path_response
-from video_service.session import Session
+from video_service.session import Session, SessionIdentity
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -55,9 +55,11 @@ class _SessionRoute:
         """Serve the session, findable by its id for as long as it runs."""
         session_id = uuid4().hex
         session = Session(
-            session_id=session_id,
-            look=look,
-            provider=self._runtime.provider_name,
+            identity=SessionIdentity(
+                session_id=session_id,
+                look=look,
+                provider=self._runtime.provider_name,
+            ),
             socket=websocket,
             place=place,
             opener=opener,

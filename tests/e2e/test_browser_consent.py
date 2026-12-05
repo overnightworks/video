@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Final
 import pytest
 
 from support.browser_support import stage
+from support.runtime_support import session_terms
 from support.viewer_support import OpenSession, Service, Watcher
 from video_service.media import ViewerEnd
 
@@ -47,4 +48,4 @@ def test_a_browser_killed_without_a_dtls_close_ends_its_viewer_when_the_consent_
 
             await _ends_by_expiry_and_frees_the_place(service, session)
 
-    live_in_browser(scenario, max_viewers=1)
+    live_in_browser(scenario, terms=session_terms(max_viewers=1))
