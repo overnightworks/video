@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
 import shlex
 import signal
@@ -130,9 +131,10 @@ def checked_voice_options(arguments: argparse.Namespace) -> None:
             message = f"--voice-command carries {flag}, which the voice cell appends"
             raise SystemExit(message)
     needed = face_ready_and_rendering_seconds()
-    if not arguments.voice_wait_seconds > needed:
+    wait = arguments.voice_wait_seconds
+    if math.isnan(wait) or wait <= needed:
         message = (
-            f"--voice-wait-seconds {arguments.voice_wait_seconds:g} is not above the "
+            f"--voice-wait-seconds {wait:g} is not above the "
             f"{needed:g} s the face may take to render"
         )
         raise SystemExit(message)
