@@ -282,7 +282,7 @@ async def _until_closed(session: Session) -> None:
     """Return once the session's connection has closed."""
     with suppress(ConnectionClosed):
         async for _event in session.watch():
-            pass
+            continue
 
 
 async def exited_while_rendering(voice: Voice, session: Session) -> None:
