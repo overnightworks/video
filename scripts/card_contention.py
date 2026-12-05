@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 type Waits = dict[tuple[int, str], int]
 
 _BUSY_LOOP: Final = "while True: pass"
+_ON_CPU_NANOSECONDS_FIELD: Final = 0
 _WAITING_NANOSECONDS_FIELD: Final = 1
 _NANOSECONDS: Final = 1e9
 _END_WITHIN_SECONDS: Final = 5
@@ -68,21 +69,30 @@ def thread_count(pids: Iterable[int]) -> int:
     return sum(len(_threads(pid)) for pid in pids)
 
 
-def waits(pids: Iterable[int]) -> Waits:
-    """The nanoseconds each thread of `pids` has waited to run, by the kernel."""
+def _schedstat(pids: Iterable[int], field: int) -> Waits:
     found = {}
     for pid in pids:
         for thread in _threads(pid):
             with suppress(OSError):
                 fields = (thread / "schedstat").read_text().split()
-                found[pid, thread.name] = int(fields[_WAITING_NANOSECONDS_FIELD])
+                found[pid, thread.name] = int(fields[field])
     return found
 
 
-def run_queue_delay_seconds(before: Waits, after: Waits) -> float:
-    """The time the threads waited to run between two readings.
+def waits(pids: Iterable[int]) -> Waits:
+    """The nanoseconds each thread of `pids` has waited to run, by the kernel."""
+    return _schedstat(pids, _WAITING_NANOSECONDS_FIELD)
+
+
+def on_cpu(pids: Iterable[int]) -> Waits:
+    """The nanoseconds each thread of `pids` has run on a CPU, by the kernel."""
+    return _schedstat(pids, _ON_CPU_NANOSECONDS_FIELD)
+
+
+def seconds_between(before: Waits, after: Waits) -> float:
+    """The time the threads gained between two readings of one kernel counter.
 
     A thread that ended in between has no reading at the end and counts for nothing.
     """
-    waited = sum(wait - before.get(thread, 0) for thread, wait in after.items())
-    return waited / _NANOSECONDS
+    gained = sum(value - before.get(thread, 0) for thread, value in after.items())
+    return gained / _NANOSECONDS

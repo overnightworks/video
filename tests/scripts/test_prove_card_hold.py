@@ -29,6 +29,8 @@ _FIGURES = (
     "threads",
     "cpus",
     "busy_workers_per_cpu",
+    "service_cpu_seconds",
+    "provider_cpu_seconds",
     "service_run_queue_delay_seconds",
     "provider_run_queue_delay_seconds",
 )
@@ -63,6 +65,8 @@ def test_a_dry_run_hold_records_every_figure_and_leaves_no_busy_worker(
     one_render_ms = float(prove_card._CARD_COST[fake_worker.IDLE_RENDER_SECONDS]) * 1000  # noqa: SLF001
     assert hold["max_idle_call_ms"]["value"] >= one_render_ms
     assert hold["ended_by"]["value"] == "none"
+    assert hold["service_cpu_seconds"]["value"] > 0
+    assert hold["provider_cpu_seconds"]["value"] > 0
     assert run.processes() == []
 
 
