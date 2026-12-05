@@ -25,7 +25,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
-from urllib.parse import urlunsplit
 
 import httpx2
 from pydantic import ValidationError
@@ -460,18 +459,17 @@ class Service:
         ticks = int(fields[_USER_TICKS_FIELD]) + int(fields[_SYSTEM_TICKS_FIELD])
         return ticks / os.sysconf("SC_CLK_TCK")
 
-    def _origin(self, scheme: str) -> str:
-        """The loopback origin under `scheme`; the service has no TLS there."""
-        return urlunsplit((scheme, f"{_HOST}:{self.port}", "", "", ""))
-
     @property
     def base_url(self) -> str:
         """The service's HTTP origin."""
-        return self._origin("http")
+        # The service speaks plain HTTP on the loopback address and has no TLS.
+        return f"http://{_HOST}:{self.port}"  # NOSONAR(S5332)
 
     def url(self, look: str) -> str:
         """The session upgrade of `look`."""
-        return f"{self._origin('ws')}{SESSIONS_PATH}?{LOOK_PARAM}={look}"
+        # The service speaks plain HTTP on the loopback address and has no TLS.
+        origin = f"ws://{_HOST}:{self.port}"  # NOSONAR(S5332)
+        return f"{origin}{SESSIONS_PATH}?{LOOK_PARAM}={look}"
 
 
 def ready_within_seconds(look_count: int) -> float:
