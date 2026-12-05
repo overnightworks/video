@@ -420,6 +420,11 @@
         "sample": "none",
         "recut": false
       }
+    },
+    {
+      "run": "bbadcce2a74643f0941334bb4adae7d5-2",
+      "start_tip": "377a23972ac93dd23ba694d00d6dd9c227183762",
+      "follows": true
     }
   ]
 }
