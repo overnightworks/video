@@ -151,6 +151,7 @@ class ProcessProvider:
         self._call_seconds = call_seconds
         self._lock = threading.Lock()
         self._write_lock = threading.Lock()
+        self._reap_lock = threading.Lock()
         self._child: subprocess.Popen[bytes] | None = None
         self._info: ProviderInfo | None = None
         self._failure: ProcessFailure | None = None
@@ -466,12 +467,13 @@ class ProcessProvider:
         pid is still its own and its group is killed. Its output pipes close in the
         threads that read them, which end at the end of the output.
         """
-        if child.returncode is None:
-            with suppress(ProcessLookupError):
-                os.killpg(child.pid, signal.SIGKILL)
-        child.wait()
-        with suppress(OSError):
-            _stream(child.stdin).close()
+        with self._reap_lock:
+            if child.returncode is None:
+                with suppress(ProcessLookupError):
+                    os.killpg(child.pid, signal.SIGKILL)
+            child.wait()
+            with suppress(OSError):
+                _stream(child.stdin).close()
 
     def _log_failure(
         self,

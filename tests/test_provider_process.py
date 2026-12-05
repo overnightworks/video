@@ -621,3 +621,31 @@ def test_a_start_that_the_worker_rejects_kills_it_without_waiting_for_it(
 
     (line,) = _failed_lines(caplog)
     assert line.exit_status == -signal.SIGKILL  # type: ignore[attr-defined]
+
+
+def test_closing_while_failing_kills_the_process_group_once(
+    make_provider: MakeProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = make_provider("ready()\nhang()")
+    provider.start()
+    killed: list[int] = []
+    real_killpg = os.killpg
+    start_together = threading.Barrier(2)
+
+    def recorded_killpg(pgid: int, sig: int) -> None:
+        killed.append(pgid)
+        real_killpg(pgid, sig)
+
+    monkeypatch.setattr(os, "killpg", recorded_killpg)
+
+    def close_together() -> None:
+        start_together.wait(timeout=_WAIT_SECONDS)
+        provider.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(close_together)
+        second = pool.submit(close_together)
+        first.result()
+        second.result()
+
+    assert len(killed) == 1
