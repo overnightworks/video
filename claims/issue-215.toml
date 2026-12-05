@@ -1,8 +1,0 @@
-claim_id = "83901e98cfe546bfa44bf2ef5859a58f"
-agent = "Claude 175f495e-fbb9-435f-83cc-005bcc582d61"
-role = "builder"
-base = "681b255ac73352b48d2f16041219f94e73940075"
-branch = "claude/issue-215-errors-without-a-blind-catch"
-scope = ["providers/provider-contract/src/video_provider_contract/worker.py", "providers/provider-contract/tests/test_worker.py", "scripts/card_memory.py", "src/video_service/media.py", "src/video_service/runtime.py", "tests/scripts/test_card_memory.py", "tests/support/clock_support.py", "tests/support/wait_support.py", "tests/test_viewer_route_refusals.py"]
-opened_commit = "94b2844a77b0e4276baef8abf1c3836a919530ff"
-whole_reason = "One rule family (a blind catch, an assert, a flagged poll) across five owners; split, each owner's change would land a partial fix of one rule."
