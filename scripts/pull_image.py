@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -25,6 +26,16 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 REGISTRY: Final = "ghcr.io"
+# A reference starts with an alphanumeric, so docker never reads it as an option.
+IMAGE_REFERENCE: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/:@-]*")
+
+
+def image_reference(value: str) -> str:
+    """`value` when it is an image reference, else an argparse error."""
+    if IMAGE_REFERENCE.fullmatch(value) is None:
+        message = f"not an image reference: {value!r}"
+        raise argparse.ArgumentTypeError(message)
+    return value
 
 
 def run_step(
@@ -84,7 +95,9 @@ def pull(image: str, directory: str) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     """Pull the image; a failed step ends the command with one line naming it."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("image", help="the image to pull, with its tag")
+    parser.add_argument(
+        "image", type=image_reference, help="the image to pull, with its tag"
+    )
     arguments = parser.parse_args(argv)
     for stopping in STOP_SIGNALS:
         signal.signal(stopping, exit_on_stop)

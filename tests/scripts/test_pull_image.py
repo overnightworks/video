@@ -113,10 +113,10 @@ class Pull:
         self.environment["STAND_IN_HELD"] = str(self.held)
         self.environment["STAND_IN_HOLD"] = str(self.hold)
 
-    def start(self) -> subprocess.Popen[str]:
-        """Start the command for the image, with its output piped."""
+    def start(self, image: str = IMAGE) -> subprocess.Popen[str]:
+        """Start the command for `image`, with its output piped."""
         return subprocess.Popen(  # noqa: S603 - this checkout's interpreter and script
-            [sys.executable, str(PULL_IMAGE), IMAGE],
+            [sys.executable, str(PULL_IMAGE), image],
             env=self.environment,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -203,6 +203,24 @@ def test_a_failed_step_ends_with_one_line_naming_it_and_leaves_nothing(
     assert step in error
     assert TOKEN not in output + error
     assert len(pull.docker_calls()) == calls
+    pull.assert_untouched()
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        pytest.param("--config=/tmp/elsewhere", id="an-option"),
+        pytest.param("ghcr.io/example/video 1.2.3", id="a-space"),
+    ],
+)
+def test_a_value_that_is_no_image_reference_runs_nothing(
+    pull: Pull, image: str
+) -> None:
+    command = pull.start(image)
+    command.communicate(timeout=WITHIN_SECONDS)
+
+    assert command.returncode != 0
+    assert pull.docker_calls() == []
     pull.assert_untouched()
 
 
