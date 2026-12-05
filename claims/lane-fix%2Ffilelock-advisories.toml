@@ -1,7 +1,0 @@
-claim_id = "d85630a098bb4735b1169fc2f8510c76"
-agent = "Claude 175f495e-fbb9-435f-83cc-005bcc582d61"
-role = "builder"
-base = "681b255ac73352b48d2f16041219f94e73940075"
-branch = "fix/filelock-advisories"
-scope = ["providers/flashhead-lite/uv.lock"]
-opened_commit = "1ddea45ebaf177746478027da26f2e78d859dd0e"
