@@ -22,6 +22,7 @@ import os
 import signal
 import sys
 import tempfile
+import traceback
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -59,6 +60,7 @@ from card_record import (
     KILL_FIGURES,
     MEMORY_FIGURES,
     CompilerHome,
+    NotMeasuredError,
     Reason,
     closed_record,
     completed_cells,
@@ -66,7 +68,6 @@ from card_record import (
     failed_load,
     lag_cell,
     not_measured,
-    reported_reason,
     service_figures,
     value_of,
 )
@@ -383,6 +384,15 @@ def _chosen(group: _Group, arguments: argparse.Namespace) -> list[str]:
     return [name for name in GROUPS[group.kind] if name in arguments.cells]
 
 
+def _reported(failure: Exception) -> Reason:
+    """Print what ended a cell, one line if it names why, and the reason it records."""
+    if isinstance(failure, NotMeasuredError):
+        print(failure, file=sys.stderr)
+        return failure.reason
+    traceback.print_exception(failure)
+    return Reason.CELL_FAILED
+
+
 async def _drive_cells(
     group: _Group,
     names: list[str],
@@ -395,7 +405,7 @@ async def _drive_cells(
         try:
             cells[name] = await GROUPS[group.kind][name](drive)
         except Exception as failure:  # noqa: BLE001 - the failure is the cell's record entry
-            cells[name] = not_measured(reported_reason(failure))
+            cells[name] = not_measured(_reported(failure))
             cells.update(completed_cells(names[position + 1 :], {}, Reason.GROUP_ENDED))
             save(GroupOutcome.RUNNING)
             return GroupOutcome.FAILED

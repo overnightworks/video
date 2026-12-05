@@ -58,11 +58,13 @@ def _siblings() -> list[int]:
     """The processes the group started beside this one."""
     siblings = []
     for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
         try:
             fields = (entry / "stat").read_text().rsplit(")", 1)[1].split()
         except OSError:
             continue
-        if entry.name.isdigit() and int(fields[1]) == os.getppid():
+        if int(fields[1]) == os.getppid():
             siblings.append(int(entry.name))
     return [pid for pid in siblings if pid != os.getpid()]
 
