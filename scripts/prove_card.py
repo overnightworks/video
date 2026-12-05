@@ -23,6 +23,7 @@ import signal
 import sys
 import tempfile
 import traceback
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -59,6 +60,7 @@ from card_record import (
     KILL_FIGURES,
     MEMORY_FIGURES,
     CompilerHome,
+    NotMeasuredError,
     Reason,
     closed_record,
     completed_cells,
@@ -79,6 +81,12 @@ from card_supervision import (
     ended_below,
     service_pid_file,
     started_under_probe_run,
+)
+from card_voice import (
+    add_voice_options,
+    checked_voice_options,
+    running_voice,
+    voice_options,
 )
 from video_service.card import read_card_memory
 from video_service.config import Settings
@@ -208,11 +216,15 @@ def _arguments(argv: Sequence[str]) -> argparse.Namespace:
         type=Path,
         help="a face image the service takes, served as the look alpha",
     )
+    add_voice_options(parser)
     parser.add_argument("--fragment", type=Path, help=argparse.SUPPRESS)
     arguments = parser.parse_args(argv)
+    if "voice" in arguments.cells:
+        checked_voice_options(arguments)
     if arguments.busy_workers and not arguments.cpus:
         parser.error("--busy-workers needs --cpus, or the workers spin on every CPU")
     arguments.look_image_bytes = None
+    arguments.voice = None
     arguments.lag_ms = _lags(arguments.lag_ms)
     return arguments
 
@@ -356,8 +368,11 @@ def _groups(arguments: argparse.Namespace) -> list[_Group]:
     ]
     if set(GROUPS["wire"]) & set(arguments.cells):
         groups.append(_Group("wire", "wire", lags[-1]))
-    if "hold" in arguments.cells:
-        groups.append(_Group("hold", "hold", lags[-1]))
+    groups += [
+        _Group(kind, kind, lags[-1])
+        for kind in ("hold", "voice")
+        if kind in arguments.cells
+    ]
     return groups
 
 
@@ -374,6 +389,15 @@ def _write_fragment(path: Path, fragment: dict[str, object]) -> None:
     temporary.replace(path)
 
 
+def _reported(failure: Exception) -> Reason:
+    """Print what ended a cell, one line if it names why, and the reason it records."""
+    if isinstance(failure, NotMeasuredError):
+        print(failure, file=sys.stderr)
+        return failure.reason
+    traceback.print_exception(failure)
+    return Reason.CELL_FAILED
+
+
 async def _drive_cells(
     group: _Group,
     names: list[str],
@@ -385,9 +409,8 @@ async def _drive_cells(
     for position, name in enumerate(names):
         try:
             cells[name] = await GROUPS[group.kind][name](drive)
-        except Exception:  # noqa: BLE001 - the failure is the cell's record entry
-            traceback.print_exc()
-            cells[name] = not_measured(Reason.CELL_FAILED)
+        except Exception as failure:  # noqa: BLE001 - the failure is the cell's record entry
+            cells[name] = not_measured(_reported(failure))
             cells.update(completed_cells(names[position + 1 :], {}, Reason.GROUP_ENDED))
             save(GroupOutcome.RUNNING)
             return GroupOutcome.FAILED
@@ -401,7 +424,7 @@ def _drive_of(
     audio: Audio,
     arguments: argparse.Namespace,
 ) -> Drive:
-    """What a group's cells drive: the service, the audio and the hold's settings."""
+    """What a group's cells drive: the service, the audio, the hold and the voice."""
     return Drive(
         service,
         identity,
@@ -409,6 +432,8 @@ def _drive_of(
         dry_run=arguments.dry_run,
         record=arguments.record,
         hold=Hold(arguments.hold_seconds, arguments.busy_workers),
+        voice=arguments.voice,
+        written=[] if arguments.voice is None else [arguments.voice.log],
     )
 
 
@@ -489,9 +514,27 @@ def _child(name: str, arguments: argparse.Namespace) -> int:
         # Inherited by the service, its provider and the busy workers started below.
         os.sched_setaffinity(0, arguments.cpus)
     (group,) = (group for group in _groups(arguments) if group.name == name)
-    outcome = _run_group(
-        group, arguments, identity_directory, _compiler_home(arguments.fragment.parent)
+    home = _compiler_home(arguments.fragment.parent)
+    voice_log = beside(arguments.record, "voice-command.log")
+    started = (
+        running_voice(arguments, voice_log, arguments.fragment.with_suffix(".voice"))
+        if group.kind == "voice"
+        else nullcontext()
     )
+    try:
+        with started as arguments.voice:
+            outcome = _run_group(group, arguments, identity_directory, home)
+    except NotMeasuredError as failure:
+        # Only the voice's start raises it outside a cell: no service has started.
+        print(f"the {group.name} group: {failure}", file=sys.stderr)
+        _write_fragment(
+            arguments.fragment,
+            {
+                "cells": completed_cells(_chosen(group, arguments), {}, failure.reason),
+                "files": [voice_log.name],
+            },
+        )
+        return 1
     return 0 if outcome is GroupOutcome.DONE else 1
 
 
@@ -526,6 +569,7 @@ def _under_probe_run(
         ),
         *(["--dry-run"] if arguments.dry_run else []),
         *(["--look-image", str(arguments.look_image)] if arguments.look_image else []),
+        *(voice_options(arguments) if group.kind == "voice" else []),
     ]
     try:
         return started_under_probe_run(tail, group.name, fragment, supervision)

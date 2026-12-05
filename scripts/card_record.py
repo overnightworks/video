@@ -11,6 +11,7 @@ from __future__ import annotations
 import operator
 from dataclasses import dataclass
 from enum import StrEnum
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
 from logline import Outcome
@@ -50,6 +51,19 @@ class Reason(StrEnum):
     LOOK_NOT_PREPARED = "look_not_prepared"
     NO_VALUE_STARVED = "no_value_starved"
     LARGEST_VALUE_STARVED = "largest_value_starved"
+    VOICE_EXITED_BEFORE_SIGNAL = "voice_exited_before_signal"
+    VOICE_GAVE_UP_WAITING = "voice_gave_up_waiting"
+    VOICE_FAILED = "voice_failed"
+    SESSION_ENDED_BEFORE_VOICE = "session_ended_before_voice"
+
+
+class NotMeasuredError(Exception):
+    """A cell that cannot be measured, with the reason its record entry gives."""
+
+    def __init__(self, reason: Reason, message: str) -> None:
+        """Hold `reason` for the record and `message`, the one line the run prints."""
+        super().__init__(message)
+        self.reason = reason
 
 
 class CompilerHome(StrEnum):
@@ -97,6 +111,12 @@ START_TO_READY_LINE: Final = Line(
 )
 ENCODER_CORES_LINE: Final = Line(
     "the service's CPU at five viewers beyond none at most 2 cores", 2, operator.le
+)
+# The voice's lines in the units of speech's command, which judges them on the loaded
+# half by the slowest warm run; the final holds on each route named.
+VOICE_ROUTE: Final = "both"
+VOICE_LINES: Final = MappingProxyType(
+    {"--first-audio-max": 0.1, "--rtf-max": 0.5, "--final-max": 1.5}
 )
 # In MiB, the unit `nvidia-smi` reports; the limit is also the floor's default.
 FREE_MEMORY_LINE: Final = Line(
