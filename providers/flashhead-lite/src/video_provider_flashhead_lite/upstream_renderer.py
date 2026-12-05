@@ -100,6 +100,7 @@ class CardCalls:
 
     memory: Callable[[], CardMemory | None]
     limit_allocator: Callable[[float], None]
+    sleep_while_waiting: Callable[[], None]
     load: Callable[..., LoadedUpstream]
 
 
@@ -198,6 +199,7 @@ class UpstreamRenderer:
             message = "the weights directory is missing"
             raise WeightsMissingError(message)
         self._card.limit_allocator(fraction)
+        self._card.sleep_while_waiting()
         upstream = self._card.load(
             self._weights, model_type=_MODEL_TYPE, world_size=_WORLD_SIZE
         )
