@@ -147,10 +147,8 @@ def test_a_provider_failure_carries_its_name_in_the_bytes_after_the_session(
 def test_a_failure_is_immutable() -> None:
     failure = Failure(FailureCode.REQUEST, _SESSION)
 
-    field = "session"
-
     with pytest.raises(dataclasses.FrozenInstanceError):
-        setattr(failure, field, 1)
+        failure.session = 1
 
 
 def _chained(*names: str) -> BaseException:
