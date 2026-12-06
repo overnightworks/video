@@ -154,33 +154,40 @@ def test_a_process_outside_probe_runs_ancestry_has_no_lineage_below_it(
     assert lineage_below_probe_run(other, stranger, KERNEL) is None
 
 
-NAMESPACE_ID = 3
+@pytest.fixture
+def namespace_id() -> int:
+    return 3
 
 
-def _status_naming(holder: int) -> Callable[[int], bytes]:
-    """The kernel's `status`, but `holder` reads `NAMESPACE_ID` as its own id."""
+def _status_naming(namespace_id: int, *holders: int) -> Callable[[int], bytes]:
+    """The kernel's `status`, but each holder reads `namespace_id` as its own id."""
 
     def read_status(pid: int) -> bytes:
-        if pid == holder:
-            return f"Name:\tholder\nNSpid:\t{pid}\t{NAMESPACE_ID}\n".encode()
+        if pid in holders:
+            return f"Name:\tholder\nNSpid:\t{pid}\t{namespace_id}\n".encode()
         return KERNEL.read_status(pid)
 
     return read_status
 
 
-def _stop_sent_to_the_group_named_inside_its_namespace(
-    group: _Group, holder: int, below: int
+def _stop_sent_to_the_group_named(
+    group: _Group,
+    namespace_id: int,
+    below: int,
+    read_status: Callable[[int], bytes],
+    list_processes: Callable[[], list[int]] = KERNEL.list_processes,
 ) -> list[int]:
-    """The signals a stop sends when the group's pid file holds `NAMESPACE_ID`."""
+    """The signals a stop sends when the group's pid file holds `namespace_id`."""
     sent: list[int] = []
     control = dataclasses.replace(
         KERNEL,
-        read_status=_status_naming(holder),
         send_signal=lambda _pidfd, signum: sent.append(signum),
+        read_status=read_status,
+        list_processes=list_processes,
     )
     probe_run = read_process(below)
     assert probe_run is not None
-    pid_file(group.fragment).write_text(str(NAMESPACE_ID))
+    pid_file(group.fragment).write_text(str(namespace_id))
 
     assert settled_at_group(probe_run, group.fragment, signal.SIGTERM, control)
 
@@ -188,20 +195,75 @@ def _stop_sent_to_the_group_named_inside_its_namespace(
 
 
 def test_a_stop_reaches_the_group_whose_pid_file_holds_its_id_inside_its_namespace(
-    group: _Group,
+    group: _Group, namespace_id: int
 ) -> None:
-    sent = _stop_sent_to_the_group_named_inside_its_namespace(
-        group, holder=group.process.pid, below=os.getpid()
+    sent = _stop_sent_to_the_group_named(
+        group,
+        namespace_id,
+        below=os.getpid(),
+        read_status=_status_naming(namespace_id, group.process.pid),
     )
 
     assert sent == [signal.SIGTERM]
 
 
 def test_a_stop_reaches_nothing_when_the_namespace_id_is_held_outside_probe_run(
-    group: _Group,
+    group: _Group, namespace_id: int
 ) -> None:
-    sent = _stop_sent_to_the_group_named_inside_its_namespace(
-        group, holder=os.getpid(), below=group.process.pid
+    sent = _stop_sent_to_the_group_named(
+        group,
+        namespace_id,
+        below=group.process.pid,
+        read_status=_status_naming(namespace_id, os.getpid()),
     )
 
     assert sent == []
+
+
+def test_a_stop_reaches_nothing_when_no_process_status_lists_its_own_id(
+    group: _Group, namespace_id: int
+) -> None:
+    sent = _stop_sent_to_the_group_named(
+        group,
+        namespace_id,
+        below=os.getpid(),
+        read_status=lambda _pid: b"Name:\tholder\n",
+    )
+
+    assert sent == []
+
+
+def _stop_sent_with_a_vanished_process_listed_first(
+    group: _Group, gone_pid: str, namespace_id: int, *holders_besides_the_group: int
+) -> list[int]:
+    return _stop_sent_to_the_group_named(
+        group,
+        namespace_id,
+        below=os.getpid(),
+        list_processes=lambda: [int(gone_pid), group.process.pid],
+        read_status=_status_naming(
+            namespace_id,
+            group.process.pid,
+            *holders_besides_the_group,
+        ),
+    )
+
+
+def test_a_stop_reaches_the_group_listed_after_a_process_whose_status_is_gone(
+    group: _Group, gone_pid: str, namespace_id: int
+) -> None:
+    sent = _stop_sent_with_a_vanished_process_listed_first(
+        group, gone_pid, namespace_id
+    )
+
+    assert sent == [signal.SIGTERM]
+
+
+def test_a_stop_reaches_the_group_listed_after_a_process_whose_stat_is_gone(
+    group: _Group, gone_pid: str, namespace_id: int
+) -> None:
+    sent = _stop_sent_with_a_vanished_process_listed_first(
+        group, gone_pid, namespace_id, int(gone_pid)
+    )
+
+    assert sent == [signal.SIGTERM]
