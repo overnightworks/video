@@ -1,7 +1,0 @@
-claim_id = "c2aa8c483ccc4ac8823d8e0f00e297bb"
-agent = "Claude 175f495e-fbb9-435f-83cc-005bcc582d61"
-role = "builder"
-base = "b14346825d67a943b5190ad522dd1bf0a3ea58b8"
-branch = "dependabot/github_actions/actions-c14a7108fa"
-scope = [".github/workflows/ci.yml", ".github/workflows/image-test.yml", ".github/workflows/release-distributions.yml"]
-opened_commit = "0c75eb9b6143482a07fded210189667b87c366b1"
