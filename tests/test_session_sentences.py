@@ -460,7 +460,7 @@ def test_a_frame_leaves_with_the_audio_the_provider_lit_it_for(
     )
 
     speech = [leave for leave in leaves if leave.speech]
-    dark = bytes(len(speech[0].frame.rgb))
+    dark = next(leave.frame.rgb for leave in leaves if not leave.speech)
     assert [leave.frame.rgb != dark for leave in speech] == [
         n == period for n in range(periods)
     ]
