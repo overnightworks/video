@@ -5,11 +5,15 @@ from __future__ import annotations
 import tracemalloc
 from dataclasses import replace
 
+import pytest
 import video_provider_fake
+from video_provider_contract.grid import ticks_before
+from video_provider_contract.protocol import BYTES_PER_SAMPLE
 from video_provider_fake import PLAIN, FakeProvider
 from video_provider_fake.worker import settings_from
 
 _RATE = 16_000
+_LOUD = 32_767
 _CHUNK_SECONDS = 0.1
 _SENTENCE_SECONDS = 20
 _UNPLAYED_CHUNKS = 10
@@ -87,3 +91,27 @@ def test_the_worker_s_environment_sets_the_picture_and_the_cost_of_its_renders()
 
 def test_an_environment_naming_no_setting_leaves_the_defaults() -> None:
     assert settings_from({}) == PLAIN
+
+
+@pytest.mark.parametrize("tick", ["first", "last"])
+def test_a_loud_sample_at_an_end_of_a_period_lights_that_period_s_frame_only(
+    tick: str,
+) -> None:
+    frame_rate = 30
+    period = 3
+    periods = 8
+    start = ticks_before(period, _RATE, frame_rate)
+    loud_at = (
+        start if tick == "first" else ticks_before(period + 1, _RATE, frame_rate) - 1
+    )
+    samples = bytearray(BYTES_PER_SAMPLE * ticks_before(periods, _RATE, frame_rate))
+    samples[BYTES_PER_SAMPLE * loud_at : BYTES_PER_SAMPLE * (loud_at + 1)] = (
+        _LOUD.to_bytes(BYTES_PER_SAMPLE, "little", signed=True)
+    )
+    provider = FakeProvider(replace(PLAIN, frame_rate=frame_rate))
+    session = provider.open_session("mozart")
+
+    frames = [*session.feed(bytes(samples), _RATE), *session.finish_sentence()]
+
+    dark = provider.open_session("mozart").idle_frame()
+    assert [frame != dark for frame in frames] == [n == period for n in range(periods)]

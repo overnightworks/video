@@ -32,6 +32,7 @@ from aiortc.mediastreams import MediaStreamError, MediaStreamTrack
 from aiortc.rtcconfiguration import RTCIceTransportPolicy
 from aiortc.sdp import SessionDescription
 from av import AudioFrame, AudioResampler, VideoFrame
+from video_provider_contract.grid import ticks_before, ticks_in
 from video_provider_contract.protocol import BYTES_PER_PIXEL
 
 from video_client.session_wire import BYTES_PER_SAMPLE
@@ -367,13 +368,15 @@ class Media:
         if not connected:
             return
         rate = self._video.frame_rate
-        first = period * _AUDIO_RATE // rate
-        samples = (period + 1) * _AUDIO_RATE // rate - first
+        first = ticks_before(period, _AUDIO_RATE, rate)
+        samples = ticks_in(period, _AUDIO_RATE, rate)
         audio = self._audio_period(speech, samples)
         for viewer in connected:
             viewer.feed(
                 _audio_frame(audio, first),
-                _video_frame(frame, self._video, period * _VIDEO_CLOCK_RATE // rate),
+                _video_frame(
+                    frame, self._video, ticks_before(period, _VIDEO_CLOCK_RATE, rate)
+                ),
             )
 
     def _audio_period(self, speech: tuple[bytes, int] | None, samples: int) -> bytes:
