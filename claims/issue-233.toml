@@ -3,6 +3,6 @@ agent = "Claude 175f495e-fbb9-435f-83cc-005bcc582d61"
 role = "builder"
 base = "a13d16e1ea1fab624bfcca3eae9df8f12daa7595"
 branch = "claude/issue-233-the-card-proof-s-group-records-a-stop-an"
-scope = ["docs/runbooks/card-proof.md", "scripts/card_drive.py", "scripts/card_record.py", "scripts/card_supervision.py", "scripts/prove_card.py", "scripts/watch_live.py", "tests/scripts/test_card_drive.py", "tests/scripts/test_card_supervision.py", "tests/scripts/test_prove_card.py", "tests/scripts/test_prove_card_kill.py", "tests/scripts/test_prove_card_memory.py", "tests/scripts/test_watch_live.py", "tests/support/kill_harness.py", "tests/support/prove_card_support.py"]
+scope = ["docs/runbooks/card-proof.md", "scripts/card_drive.py", "scripts/card_record.py", "scripts/card_stop.py", "scripts/card_supervision.py", "scripts/prove_card.py", "scripts/watch_live.py", "tests/scripts/test_card_drive.py", "tests/scripts/test_card_stop.py", "tests/scripts/test_card_supervision.py", "tests/scripts/test_prove_card.py", "tests/scripts/test_prove_card_kill.py", "tests/scripts/test_prove_card_memory.py", "tests/scripts/test_watch_live.py", "tests/support/kill_harness.py", "tests/support/prove_card_support.py"]
 opened_commit = "362aacba34c206bf6be5c010e20256299233e683"
 whole_reason = "One teardown, the group's stop from the signal to the last finally: the handler, the waits, the async runner and the record figure that reads its outcome change together."
