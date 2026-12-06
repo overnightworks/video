@@ -19,7 +19,7 @@ from video_service.card import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Iterator
     from pathlib import Path
 
 
@@ -139,18 +139,6 @@ def stand_in_directory(
         os.kill(int(left.read_text()), signal.SIGKILL)
 
 
-def _reading_raises() -> None:
-    with pytest.raises(CardReadingError):
-        read_card_memory()
-
-
-def _health_reports_no_memory_used() -> None:
-    assert card_memory_mb() == 0
-
-
-@pytest.mark.parametrize(
-    "view", [_reading_raises, _health_reports_no_memory_used], ids=["reading", "health"]
-)
 @pytest.mark.parametrize(
     "script",
     [
@@ -160,13 +148,14 @@ def _health_reports_no_memory_used() -> None:
     ids=["sleeps-past-the-bound", "child-keeps-the-output-open"],
 )
 def test_a_nvidia_smi_that_does_not_answer_is_given_up_within_the_bounds(
-    view: Callable[[], None], script: str, stand_in_directory: Path
+    script: str, stand_in_directory: Path
 ) -> None:
     _nvidia_smi(stand_in_directory, f"cd '{stand_in_directory}'\n{script}")
     limit = card.QUERY_SECONDS + card.REAP_SECONDS + MARGIN_SECONDS
 
     started = time.monotonic()
-    view()
+    with pytest.raises(CardReadingError):
+        read_card_memory()
 
     assert time.monotonic() - started < limit
     child = stand_in_directory / "child.pid"

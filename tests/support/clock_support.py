@@ -13,9 +13,9 @@ import heapq
 import itertools
 from concurrent.futures import Future
 from functools import partial
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from video_service.runtime import Pacing, ProviderThread
+from video_service.runtime import Pacing, ProviderThread, settle
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -102,15 +102,12 @@ class ClockedWorker(ProviderThread):
         """Run `work` now and complete it once the time it rendered has passed."""
         outcome: Future[Result] = Future()
         self._clock.take_rendered()
-        complete: Callable[[], None]
-        try:
-            complete = partial(_succeed, outcome, work())
-        except Exception as error:  # noqa: BLE001 - handed to the awaiting session
-            complete = partial(_fail, outcome, error)
+        result: Future[Result] = Future()
+        settle(result, work)
         rendered = self._clock.take_rendered()
         self.longest_call = max(self.longest_call, rendered)
         self._free_at = max(self._clock.now(), self._free_at) + rendered
-        self._clock.finish_at(self._free_at, complete)
+        self._clock.finish_at(self._free_at, partial(_hand_over, result, outcome))
         return outcome
 
     def stop(self) -> None:
@@ -122,11 +119,6 @@ def _resolve(waiting: asyncio.Future[None]) -> None:
         waiting.set_result(None)
 
 
-def _succeed[Result](outcome: Future[Result], result: Result) -> None:
+def _hand_over[Result](result: Future[Result], outcome: Future[Result]) -> None:
     if outcome.set_running_or_notify_cancel():
-        outcome.set_result(result)
-
-
-def _fail(outcome: Future[Any], error: Exception) -> None:
-    if outcome.set_running_or_notify_cancel():
-        outcome.set_exception(error)
+        settle(outcome, result.result)

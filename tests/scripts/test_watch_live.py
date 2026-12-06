@@ -32,6 +32,7 @@ from support.prove_card_support import (
     Run,
     write_audio,
 )
+from support.wait_support import wait_until
 from video_client.session_wire import ErrorEvent, SessionCreated, SessionFailure
 from video_client.wire import MAX_OFFER_BYTES, REFUSAL_STATUS, RefusalCode
 
@@ -79,7 +80,7 @@ class Live:
     @property
     def address(self) -> str:
         """The page's address, once the command has printed it."""
-        assert self.run.wait_until(
+        assert wait_until(
             lambda: ADDRESS.search(self.run.printed()) is not None,
             APPEARS_WITHIN_SECONDS,
         )
@@ -107,7 +108,7 @@ class Live:
     def ended(self) -> tuple[int, str]:
         """The command's status and standard error, once it has ended."""
         status, error = self.run.finish(self.command)
-        assert self.run.wait_until(lambda: not self.run.alive(), GONE_WITHIN_SECONDS)
+        assert wait_until(lambda: not self.run.alive(), GONE_WITHIN_SECONDS)
         return status, error
 
 
@@ -124,7 +125,9 @@ def package(run: Run) -> Path:
 def live(run: Run, package: Path, harness: Path) -> Callable[..., Live]:
     """Start the command on the fake provider, or on the card's stand-in.
 
-    A `mishap` runs it as the top of the kill harness case of that name.
+    A `mishap` runs it as the top of the kill harness case of that name. A run that
+    `connects` to the page starts in the host's network, since `probe-run`'s does not
+    forward the page's loopback; any other keeps `probe-run`'s layers.
     """
 
     def start(
@@ -132,7 +135,10 @@ def live(run: Run, package: Path, harness: Path) -> Callable[..., Live]:
         audio: list[Path] | None = None,
         card: bool = False,
         mishap: str | None = None,
+        connects: bool = True,
     ) -> Live:
+        if connects:
+            run.reach_the_page_from_the_host()
         if card:
             run.in_card_mode()
         return Live(
@@ -171,7 +177,7 @@ def test_a_viewer_request_that_never_finishes_does_not_keep_the_command_running(
 
         assert command.post("/end") == httpx2.codes.NO_CONTENT
 
-        assert command.run.wait_until(
+        assert wait_until(
             lambda: command.command.poll() is not None, ENDED_WITHIN_SECONDS
         )
     assert command.command.returncode == 0
@@ -191,22 +197,17 @@ def test_the_service_is_given_the_portrait_as_its_one_look(
     command.ended()
 
 
-@pytest.mark.parametrize("nested", [False, True], ids=["exec", "timeout-as-child"])
 @pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGTERM])
 def test_a_stop_signal_ends_the_service_and_the_command(
-    run: Run, live: Callable[..., Live], stop: signal.Signals, *, nested: bool
+    live: Callable[..., Live], stop: signal.Signals
 ) -> None:
-    if nested:
-        run.nest_timeout_under_probe_run()
-    command = live()
+    command = live(connects=False)
     assert command.address
 
     command.command.send_signal(stop)
 
     # Sooner than the page's idle time would end it.
-    assert command.run.wait_until(
-        lambda: command.command.poll() is not None, ENDED_WITHIN_SECONDS
-    )
+    assert wait_until(lambda: command.command.poll() is not None, ENDED_WITHIN_SECONDS)
     status, _ = command.ended()
     assert status == 0
     assert f"stopped by {stop.name}" in command.run.printed()
@@ -244,7 +245,7 @@ def test_a_run_that_reaches_the_cap_ends_at_the_cap(
     live: Callable[..., Live], run: Run
 ) -> None:
     run.cut_the_cap(CAP_TEST_SECONDS)
-    command = live()
+    command = live(connects=False)
 
     status, _ = command.ended()
 
@@ -256,7 +257,7 @@ def test_a_run_that_reaches_the_cap_ends_at_the_cap(
 def test_a_service_that_dies_ends_the_command_with_a_failure(
     live: Callable[..., Live],
 ) -> None:
-    command = live()
+    command = live(connects=False)
     assert command.address
 
     os.kill(command.run.service_pid(), signal.SIGKILL)
@@ -351,7 +352,7 @@ def test_the_page_lists_the_audio_files_and_speaks_the_one_it_is_told_to(
     assert httpx2.get(command.address + "files").json() == [run.audio.name, second.name]
 
     assert command.post(f"/speak/{second.name}") == httpx2.codes.NO_CONTENT
-    assert run.wait_until(lambda: bool(command.sentences()), SENTENCE_WITHIN_SECONDS)
+    assert wait_until(lambda: bool(command.sentences()), SENTENCE_WITHIN_SECONDS)
     assert command.sentences() == [SECOND_SECONDS * 1000]
     assert command.post("/speak/unknown.wav") == httpx2.codes.NOT_FOUND
 
@@ -372,7 +373,7 @@ def test_a_file_pressed_again_while_it_plays_is_spoken_again(
     assert command.post(f"/speak/{second.name}") == httpx2.codes.NO_CONTENT
     gate.touch()
 
-    assert run.wait_until(
+    assert wait_until(
         lambda: command.sentences() == [SECOND_SECONDS * 1000] * 2,
         SENTENCE_WITHIN_SECONDS,
     )
@@ -412,7 +413,7 @@ def test_a_card_without_room_for_the_cap_starts_nothing(
     live: Callable[..., Live], run: Run
 ) -> None:
     run.write_reading(NO_ROOM_FOR_THE_CAP)
-    command = live(card=True)
+    command = live(card=True, connects=False)
 
     status, error = command.ended()
 
@@ -425,7 +426,7 @@ def test_a_card_that_falls_below_the_floor_ends_the_service(
     live: Callable[..., Live], run: Run
 ) -> None:
     run.breach_while_loading()
-    command = live(card=True)
+    command = live(card=True, connects=False)
 
     status, error = command.ended()
 

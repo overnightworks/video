@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import tracemalloc
+from dataclasses import replace
 
+import pytest
 import video_provider_fake
-from video_provider_fake import FakeProvider
+from video_provider_fake import PLAIN, FakeProvider
 from video_provider_fake.worker import settings_from
+
+from support.pcm_support import loud_sample_at_period_end
 
 _RATE = 16_000
 _CHUNK_SECONDS = 0.1
@@ -71,7 +75,7 @@ def test_the_worker_s_environment_sets_the_picture_and_the_cost_of_its_renders()
             "FAKE_IDLE_RENDER_SECONDS": "0.25",
         }
     )
-    provider = FakeProvider(**settings, sleep=slept.append)
+    provider = FakeProvider(replace(settings, sleep=slept.append))
 
     video = provider.start().video
     session = provider.open_session("mozart")
@@ -85,4 +89,21 @@ def test_the_worker_s_environment_sets_the_picture_and_the_cost_of_its_renders()
 
 
 def test_an_environment_naming_no_setting_leaves_the_defaults() -> None:
-    assert settings_from({}) == {}
+    assert settings_from({}) == PLAIN
+
+
+@pytest.mark.parametrize("end", [0, 1], ids=["first", "last"])
+def test_a_loud_sample_at_an_end_of_a_period_lights_that_period_s_frame_only(
+    end: int,
+) -> None:
+    frame_rate = 30
+    period = 3
+    periods = 8
+    samples = loud_sample_at_period_end(period, periods, _RATE, frame_rate, end=end)
+    provider = FakeProvider(replace(PLAIN, frame_rate=frame_rate))
+    session = provider.open_session("mozart")
+
+    frames = [*session.feed(samples, _RATE), *session.finish_sentence()]
+
+    dark = provider.open_session("mozart").idle_frame()
+    assert [frame != dark for frame in frames] == [n == period for n in range(periods)]

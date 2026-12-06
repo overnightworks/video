@@ -17,7 +17,8 @@ from video_provider_contract import DecodedImage, ProviderFailedError
 from video_provider_contract.protocol import MAX_PCM_BYTES
 from video_provider_contract.worker import CARD_MEMORY_MB_ENV, MAX_IMAGE_PIXELS_ENV
 
-from support.scripted_session import played
+from support.scripted_session import SessionScenario, played
+from support.service_support import logged_field
 from support.session_support import pcm, sentence_events
 from support.worker_support import (
     CALL_SECONDS,
@@ -334,7 +335,7 @@ def test_a_child_that_fails_ends_in_the_failed_path_without_a_hang(
 
     assert provider.failed
     assert [
-        (r.reason, r.error_type)  # type: ignore[attr-defined]
+        (logged_field(r, "reason"), logged_field(r, "error_type"))
         for r in _failed_lines(caplog)
     ] == [logged]
     with pytest.raises(ProviderFailedError):
@@ -451,7 +452,9 @@ def test_a_session_ends_unavailable_when_its_child_dies(
     provider.start()
     provider.prepare(_MOZART, _IMAGE)
 
-    events = played([], 0, provider=provider, pacing=REAL_TIME, max_lag_ms=5_000)
+    events = played(
+        [], 0, SessionScenario(provider=provider, pacing=REAL_TIME, max_lag_ms=5_000)
+    )
 
     failure = events[-1]
     assert isinstance(failure, ErrorEvent)
@@ -488,9 +491,7 @@ def test_a_sentence_in_one_binary_message_of_any_length_plays_to_its_end(
     events = played(
         [start, pcm(_LONG_MESSAGE_MS), end],
         1,
-        provider=provider,
-        pacing=REAL_TIME,
-        max_lag_ms=5_000,
+        SessionScenario(provider=provider, pacing=REAL_TIME, max_lag_ms=5_000),
     )
 
     stopped = events[-1]
@@ -586,7 +587,7 @@ def test_a_worker_that_reports_its_failure_and_exits_logs_its_own_status(
         provider.start()
 
     (line,) = _failed_lines(caplog)
-    assert (line.reason, line.exit_status) == (  # type: ignore[attr-defined]
+    assert (logged_field(line, "reason"), logged_field(line, "exit_status")) == (
         ProcessFailure.REPORTED.value,
         7,
     )
@@ -605,7 +606,7 @@ def test_a_worker_that_reports_its_failure_and_hangs_is_killed_after_the_bound(
         provider.start()
 
     (line,) = _failed_lines(caplog)
-    assert line.exit_status == -signal.SIGKILL  # type: ignore[attr-defined]
+    assert logged_field(line, "exit_status") == -signal.SIGKILL
 
 
 def test_a_start_that_the_worker_rejects_kills_it_without_waiting_for_it(
@@ -620,4 +621,32 @@ def test_a_start_that_the_worker_rejects_kills_it_without_waiting_for_it(
         provider.start()
 
     (line,) = _failed_lines(caplog)
-    assert line.exit_status == -signal.SIGKILL  # type: ignore[attr-defined]
+    assert logged_field(line, "exit_status") == -signal.SIGKILL
+
+
+def test_closing_while_failing_kills_the_process_group_once(
+    make_provider: MakeProvider, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = make_provider("ready()\nhang()")
+    provider.start()
+    killed: list[int] = []
+    real_killpg = os.killpg
+    start_together = threading.Barrier(2)
+
+    def recorded_killpg(pgid: int, sig: int) -> None:
+        killed.append(pgid)
+        real_killpg(pgid, sig)
+
+    monkeypatch.setattr(os, "killpg", recorded_killpg)
+
+    def close_together() -> None:
+        start_together.wait(timeout=_WAIT_SECONDS)
+        provider.close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(close_together)
+        second = pool.submit(close_together)
+        first.result()
+        second.result()
+
+    assert len(killed) == 1

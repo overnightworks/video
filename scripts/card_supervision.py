@@ -9,12 +9,12 @@ card and ends the group when the card's memory calls for it.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import signal
 import subprocess
 import sys
-from contextlib import suppress
 from dataclasses import dataclass, field
 from threading import Timer
 from typing import TYPE_CHECKING, Final, NamedTuple
@@ -24,14 +24,12 @@ from card_drive import (
     STOP_SIGNALS,
     end_processes_below,
     exit_on_stop,
-    read_process,
-    signal_if_unchanged,
 )
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from card_drive import Kill, Lineage, Process, ProcessControl
+    from card_drive import Kill, ProcessControl
     from card_memory import Ender, GroupWatch, Stop
 
 CHILD_MARKER: Final = "PROVE_CARD_GROUP"
@@ -39,25 +37,32 @@ PROBE_RUN: Final = "probe-run"
 CAP_SECONDS: Final = 1800
 
 
-def pid_file(fragment: Path) -> Path:
-    """Where the group's process names itself to the command that started it."""
-    return fragment.with_suffix(".pid")
+def service_started_file(fragment: Path) -> Path:
+    """Where the group's process records that it has started the service."""
+    return fragment.with_suffix(".serving")
 
 
-def service_pid_file(fragment: Path) -> Path:
-    """Where the group's process records the pid of the service it started."""
-    return fragment.with_suffix(".service")
+def write_fragment(path: Path, fragment: dict[str, object]) -> None:
+    """Write `fragment` whole: to a temporary file, renamed into place."""
+    temporary = path.with_suffix(".tmp")
+    # The parent names the fragment's path in its own scratch directory.
+    temporary.write_text(json.dumps(fragment))  # NOSONAR(S8707)
+    temporary.replace(path)
+
+
+def read_fragment(path: Path) -> dict[str, object]:
+    """The fragment a group's process wrote, or none when it wrote none."""
+    return json.loads(path.read_text()) if path.exists() else {}
 
 
 def begun_child(fragment: Path) -> Path:
-    """Set up the group's process: stop handlers, pid file, the identity directory.
+    """Set up the group's process: stop handlers and the identity directory.
 
     The identity's keys live in the top's temporary directory, which the top removes
     also when it kills this process.
     """
     for stopping in STOP_SIGNALS:
         signal.signal(stopping, exit_on_stop)
-    pid_file(fragment).write_text(str(os.getpid()))  # NOSONAR(S8707)
     directory = fragment.with_suffix(".identity")
     directory.mkdir()
     return directory
@@ -127,71 +132,9 @@ def ending(stops: Stops, control: ProcessControl, spare: int | None) -> Ender:
     return end
 
 
-def named_pid(fragment: Path) -> int | None:
-    """The id the group's process wrote, or none while it has written none."""
-    return _recorded_pid(pid_file(fragment))
-
-
-def _recorded_pid(path: Path) -> int | None:
-    try:
-        return int(path.read_text())
-    except OSError, ValueError:
-        return None
-
-
-def lineage_below_probe_run(
-    group: Process, probe_run: Process, control: ProcessControl
-) -> Lineage | None:
-    """The group's process and what lies between it and `probe-run`, or none.
-
-    The group's process is `probe-run`'s own child under a stand-in that executes into
-    `timeout`, and `timeout`'s child under the real `probe-run`, which keeps running
-    beside it. A process with another ancestry is no part of the group.
-    """
-    links = [group]
-    if group.parent != probe_run.pid:
-        between = read_process(group.parent, control)
-        if between is None or between.parent != probe_run.pid:
-            return None
-        links.append(between)
-    return (*links, probe_run)
-
-
-def settled_at_group(
-    probe_run: Process | None,
-    fragment: Path,
-    signum: int,
-    control: ProcessControl,
-) -> bool:
-    """Whether the pid file names the group's process, which settles the stop there.
-
-    The stop is sent only to a process below `probe-run` with no stranger between,
-    checked by `signal_if_unchanged`; `timeout` may have reaped the group's process and
-    the kernel reused its id. An id that names no process or one outside `probe-run`,
-    and a check that cannot be made, send nothing: the stop stays recorded and the
-    end-of-group kill follows. Where the id is not yet written or holds no number, the
-    stop is not settled and goes to `probe-run`.
-    """
-    if (group_pid := named_pid(fragment)) is None:
-        return False
-    if probe_run is not None:
-        with suppress(OSError):
-            group = read_process(group_pid, control)
-            if group is not None:
-                lineage = lineage_below_probe_run(group, probe_run, control)
-                if lineage is not None:
-                    signal_if_unchanged(lineage, signum, control)
-    return True
-
-
-def service_exists(fragment: Path, control: ProcessControl) -> bool:
-    """Whether the process the service file names is alive under the group's process."""
-    group_pid = named_pid(fragment)
-    service_pid = _recorded_pid(service_pid_file(fragment))
-    if group_pid is None or service_pid is None:
-        return False
-    service = read_process(service_pid, control)
-    return service is not None and service.parent == group_pid
+def service_exists(fragment: Path) -> bool:
+    """Whether the group's process has started the service."""
+    return service_started_file(fragment).exists()
 
 
 def _killed_late(child: subprocess.Popen[bytes], control: ProcessControl) -> Timer:
@@ -215,7 +158,7 @@ def _waited_for(
         return child.wait()
     return supervision.watch.until_ended(
         child,
-        service_exists=lambda: service_exists(fragment, control),
+        service_exists=lambda: service_exists(fragment),
         end=ending(stops, control, child.pid),
     )
 
@@ -238,20 +181,20 @@ def run_child(
 ) -> int | None:
     """Run `command` as the group's process; a stop is recorded and, meanwhile, sent on.
 
-    Once the process is reaped, or the group is ending for its memory, a stop is only
-    recorded; the caller puts the handlers back. A group that has not ended
-    `KILL_GRACE_SECONDS` after the first stop sent on is killed with everything below
-    the command, as `probe-run` ends its command after a stop. A card-mode run samples
-    the card while it waits. Its status is none when the group was ended for its memory
-    and `probe-run` outlived the kill.
+    A stop goes to `probe-run`, the top's own child, which delivers one `TERM` to the
+    group's process and kills it only after its grace. Once `probe-run` is reaped, or
+    the group is ending for its memory, a stop is only recorded; the caller puts the
+    handlers back. A group that has not ended `KILL_GRACE_SECONDS` after the first stop
+    sent on is killed with everything below the command, as `probe-run` ends its
+    command after a stop. A card-mode run samples the card while it waits. Its status
+    is none when the group was ended for its memory and `probe-run` outlived the kill.
     """
     stops, control = supervision.stops, supervision.control
-    probe_run: Process | None = None
     timer_armed = False
 
     def send_on(signum: int) -> None:
-        # Once the process is reaped the group's process has ended and its id may name
-        # another process; once the group is ending the kill is about to free them.
+        # `Popen` sends nothing to a child it has reaped, whose id may name another
+        # process; once the group is ending the kill is about to free them.
         if stops.ending or child.returncode is not None:
             return
         # The group's process may not end after a stop: a thread of a library that is
@@ -262,10 +205,7 @@ def run_child(
         if not timer_armed:
             timer_armed = True
             grace.start()
-        # `timeout` kills its command at once on a signal, so the stop goes to the
-        # group's process itself, which stops the service first and then exits.
-        if not settled_at_group(probe_run, fragment, signum, control):
-            child.send_signal(signum)
+        child.send_signal(signum)
 
     def forward(signum: int, frame: object) -> None:
         stops.record(signum, frame)
@@ -273,9 +213,6 @@ def run_child(
 
     child = _started(command, group)
     grace = _killed_late(child, control)
-    # The start time that tells `probe-run` from a process that took its id.
-    with suppress(OSError):
-        probe_run = read_process(child.pid, control)
     # The group's service is cleaned up by the child, so a stop reaches it first.
     for stopping in STOP_SIGNALS:
         signal.signal(stopping, forward)

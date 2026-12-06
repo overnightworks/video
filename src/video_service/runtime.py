@@ -103,6 +103,45 @@ class Pacing:
 REAL_TIME: Final = Pacing()
 
 
+@dataclass(frozen=True, slots=True)
+class SessionTerms:
+    """What every session keeps: how many run, their bounds, clock and peers."""
+
+    max_sessions: int
+    limits: SessionLimits
+    pacing: Pacing = REAL_TIME
+    peers: PeerFactory = RTCPeerConnection
+
+
+@dataclass(frozen=True, slots=True)
+class ProviderSeat:
+    """The provider a runtime offers: its catalogue name, itself, its failure."""
+
+    name: ProviderName
+    provider: Provider
+    failed: Callable[[], bool] = lambda: False
+
+
+@dataclass(frozen=True, slots=True)
+class PlaceHooks:
+    """What a place calls back into its runtime: the drain it watches, end, release."""
+
+    draining: asyncio.Event
+    end: Callable[[], None]
+    release: Callable[[], None]
+
+
+def settle[Result](outcome: Future[Result], work: Callable[[], Result]) -> None:
+    """Run `work` and give `outcome` its result, or the error it raised.
+
+    The error goes to whoever awaits `outcome`; the thread that runs this survives it.
+    """
+    try:
+        outcome.set_result(work())
+    except Exception as error:  # noqa: BLE001 - handed to the waiting future
+        outcome.set_exception(error)
+
+
 def in_daemon_thread[Result](work: Callable[[], Result], name: str) -> Future[Result]:
     """Run `work` on a daemon thread, which never holds the process back at its exit.
 
@@ -113,13 +152,9 @@ def in_daemon_thread[Result](work: Callable[[], Result], name: str) -> Future[Re
     outcome: Future[Result] = Future()
     outcome.set_running_or_notify_cancel()
 
-    def run() -> None:
-        try:
-            outcome.set_result(work())
-        except Exception as error:  # noqa: BLE001 - handed to the waiting coroutine
-            outcome.set_exception(error)
-
-    threading.Thread(target=run, daemon=True, name=name).start()
+    threading.Thread(
+        target=settle, args=(outcome, work), daemon=True, name=name
+    ).start()
     return outcome
 
 
@@ -154,38 +189,31 @@ class ProviderThread:
     ) -> None:
         if not outcome.set_running_or_notify_cancel():
             return
-        try:
-            outcome.set_result(work())
-        except Exception as error:  # noqa: BLE001 - handed to the awaiting session
-            outcome.set_exception(error)
+        settle(outcome, work)
 
 
 class Place:
     """A session's place: its provider session, until `release`."""
 
-    def __init__(  # noqa: PLR0913 - the parts the runtime hands each session
+    def __init__(
         self,
         *,
         session: ProviderSession,
         worker: ProviderThread,
         video: VideoFormat,
-        limits: SessionLimits,
-        pacing: Pacing,
-        peers: PeerFactory,
-        draining: asyncio.Event,
-        end: Callable[[], None],
-        release: Callable[[], None],
+        terms: SessionTerms,
+        hooks: PlaceHooks,
     ) -> None:
         """Hold the open provider session, the thread that calls it, and its format."""
         self.session = session
         self.worker = worker
         self.video = video
-        self.limits = limits
-        self.pacing = pacing
-        self.peers = peers
-        self.draining = draining
-        self._end = end
-        self._release = release
+        self.limits = terms.limits
+        self.pacing = terms.pacing
+        self.peers = terms.peers
+        self.draining = hooks.draining
+        self._end = hooks.end
+        self._release = hooks.release
         self._ended = False
 
     def end(self) -> None:
@@ -203,30 +231,20 @@ class Place:
 class Runtime:
     """What the service offers now, and how far its start has come."""
 
-    def __init__(  # noqa: PLR0913 - the parts the composition root hands in
+    def __init__(
         self,
         *,
-        provider_name: ProviderName,
-        provider: Provider,
-        provider_failed: Callable[[], bool] = lambda: False,
+        seat: ProviderSeat,
         looks: Mapping[str, LookSource],
         limits: LookLimits,
-        max_sessions: int,
-        session_limits: SessionLimits,
-        pacing: Pacing = REAL_TIME,
-        peers: PeerFactory = RTCPeerConnection,
+        terms: SessionTerms,
         memory_probe: Callable[[], int] = card_memory_mb,
     ) -> None:
         """Offer the keys of `looks`, none of them ready until `load` ends."""
-        self._provider_name = provider_name
-        self._provider = provider
-        self._provider_failed = provider_failed
+        self._seat = seat
         self._looks = dict(looks)
         self._limits = limits
-        self._max_sessions = max_sessions
-        self._session_limits = session_limits
-        self._pacing = pacing
-        self._peers = peers
+        self._terms = terms
         self._memory_probe = memory_probe
         self._lock = threading.Lock()
         self._offer: Offer | None = None
@@ -247,27 +265,31 @@ class Runtime:
         )
         provider = provider_for(settings)
         return cls(
-            provider_name=settings.provider,
-            provider=provider,
-            provider_failed=lambda: provider.failed,
+            seat=ProviderSeat(
+                name=settings.provider,
+                provider=provider,
+                failed=lambda: provider.failed,
+            ),
             looks=looks,
             limits=LookLimits(
                 sources=settings.look_sources,
                 max_bytes=settings.look_max_bytes,
                 max_pixels=settings.look_max_pixels,
             ),
-            max_sessions=settings.max_sessions,
-            session_limits=SessionLimits(
-                max_queued_audio_seconds=settings.max_queued_audio_seconds,
-                max_lag_ms=settings.max_lag_ms,
-                max_viewers=settings.max_viewers,
+            terms=SessionTerms(
+                max_sessions=settings.max_sessions,
+                limits=SessionLimits(
+                    max_queued_audio_seconds=settings.max_queued_audio_seconds,
+                    max_lag_ms=settings.max_lag_ms,
+                    max_viewers=settings.max_viewers,
+                ),
             ),
         )
 
     @property
     def provider_name(self) -> str:
         """The catalogue name of the provider this instance runs."""
-        return self._provider_name.value
+        return self._seat.name.value
 
     def load(self) -> None:
         """Start the provider, then prepare each look once; return when that is over."""
@@ -280,10 +302,10 @@ class Runtime:
 
     def _start_provider(self) -> ProviderInfo | None:
         with StepTimer(
-            "provider_load.ended", logger, provider=self._provider_name.value
+            "provider_load.ended", logger, provider=self._seat.name.value
         ) as step:
             try:
-                return self._provider.start()
+                return self._seat.provider.start()
             except ProviderFailedError:
                 step.fail("provider_failed")
                 return None
@@ -293,7 +315,7 @@ class Runtime:
             step.handled()
             try:
                 image = fetch_image(source, self._limits)
-                self._provider.prepare(name, image)
+                self._seat.provider.prepare(name, image)
             except LookRefusedError as refused:
                 step.fail(refused.failure.value)
             except ProviderFailedError:
@@ -304,7 +326,7 @@ class Runtime:
 
     def close(self) -> None:
         """Release the provider."""
-        self._provider.close()
+        self._seat.provider.close()
 
     async def open_session(self, look: str) -> Place | RefusalCode:
         """A place on `look`, or the refusal, checked in the order the wire names."""
@@ -322,7 +344,7 @@ class Runtime:
         worker = ProviderThread()
         try:
             session = await asyncio.wrap_future(
-                worker.submit(partial(self._provider.open_session, look))
+                worker.submit(partial(self._seat.provider.open_session, look))
             )
         except ProviderFailedError:
             worker.stop()
@@ -333,12 +355,12 @@ class Runtime:
             session=session,
             worker=worker,
             video=admitted,
-            limits=self._session_limits,
-            pacing=self._pacing,
-            peers=self._peers,
-            draining=self._drain_begun,
-            end=self._end_session,
-            release=self._give_back,
+            terms=self._terms,
+            hooks=PlaceHooks(
+                draining=self._drain_begun,
+                end=self._end_session,
+                release=self._give_back,
+            ),
         )
 
     def enrol(self, session_id: str, session: Session) -> Callable[[], None]:
@@ -379,9 +401,9 @@ class Runtime:
             return RefusalCode.INVALID_REQUEST
         if self._draining or offer is None or look not in self._ready_looks:
             return RefusalCode.UNAVAILABLE
-        if self._open >= self._max_sessions:
+        if self._open >= self._terms.max_sessions:
             return RefusalCode.BUSY
-        if self._held >= self._max_sessions:
+        if self._held >= self._terms.max_sessions:
             return None
         self._open += 1
         self._held += 1
@@ -389,7 +411,7 @@ class Runtime:
 
     def _serving(self) -> Offer | None:
         """What the provider offers; `None` before its start and after its failure."""
-        return None if self._provider_failed() else self._offer
+        return None if self._seat.failed() else self._offer
 
     def _end_session(self) -> None:
         with self._lock:
@@ -413,7 +435,7 @@ class Runtime:
         return Health(
             ready=offer is not None and not draining,
             provider=ProviderHealth(
-                name=self._provider_name.value,
+                name=self._seat.name.value,
                 ready=offer is not None,
                 plays=[] if offer is None else list(offer.plays),
                 video=None if offer is None else offer.video,
@@ -424,6 +446,6 @@ class Runtime:
                 )
                 for name in self._looks
             },
-            sessions=SessionsHealth(open=open_sessions, limit=self._max_sessions),
+            sessions=SessionsHealth(open=open_sessions, limit=self._terms.max_sessions),
             card_memory_mb=self._memory_probe(),
         )

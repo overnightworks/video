@@ -66,6 +66,11 @@ async def speak(session: ClientConnection, sentence: str, milliseconds: int) -> 
     await session.send(json.dumps(end))
 
 
+def logged_field(record: logging.LogRecord, name: str) -> object:
+    """The field `name` a log call put on `record` through its `extra`."""
+    return vars(record)[name]
+
+
 class ReadyAnnouncement(logging.Handler):
     """Sets an event when the service logs `process.ready`, which follows the load."""
 

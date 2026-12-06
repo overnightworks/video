@@ -19,6 +19,7 @@ import pytest
 from pydantic import BaseModel, ConfigDict, Field
 from video_provider_contract.worker import CARD_MEMORY_MB_ENV
 from video_provider_flashhead_lite.renderer import NoCardError
+from video_provider_flashhead_lite.upstream import PINNED_FILES
 
 from support.image_support import (
     HEALTH,
@@ -367,10 +368,6 @@ def test_a_wheel_carries_the_licence_texts_of_the_repository(
 def test_the_weights_directory_holds_exactly_the_pinned_files_the_user_reads(
     image: str, provider_python: str
 ) -> None:
-    from video_provider_flashhead_lite.upstream import (  # noqa: PLC0415 - the pins of the provider under test
-        PINNED_FILES,
-    )
-
     found = _probe(image, provider_python, _WEIGHTS, _Weights)
 
     assert found.files == {str(pin.destination): pin.sha256 for pin in PINNED_FILES}

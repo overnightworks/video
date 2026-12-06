@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
+from support.runtime_support import session_terms
 from support.session_support import (
     ICE_SERVERS,
     connect,
@@ -48,7 +49,9 @@ def test_the_first_event_names_the_queued_audio_limit_the_service_enforces(
 ) -> None:
     """WIRE-4."""
     limit = 7.5
-    client = wire(started(provider, max_queued_audio_seconds=limit))
+    client = wire(
+        started(provider, terms=session_terms(max_queued_audio_seconds=limit))
+    )
     with connect(client) as session:
         created = receive(session)
 
@@ -194,7 +197,7 @@ def test_a_session_that_leaves_before_its_first_event_closes_its_provider_sessio
     provider: FakeProvider,
 ) -> None:
     """WIRE-4."""
-    client = wire(started(provider, max_sessions=1))
+    client = wire(started(provider, terms=session_terms(max_sessions=1)))
     with connect(client) as session:
         receive(session)
     with connect(client) as again:

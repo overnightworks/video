@@ -5,19 +5,21 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+from dataclasses import replace
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
 from aiortc import RTCPeerConnection
-from video_provider_fake import FakeProvider
+from video_provider_fake import FakeBehaviour, FakeProvider
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
 
 from support.clock_support import FakeClock
 from support.identity_support import valid_headers
 from support.images import picture
-from support.scripted_session import play, scripted
+from support.runtime_support import session_terms
+from support.scripted_session import SessionScenario, play, scripted
 from support.service_support import (
     READY_WITHIN_SECONDS,
     base_url_of,
@@ -95,12 +97,11 @@ def run_on_service(
 
     async def serve(scenario: Scenario) -> None:
         gate = threading.Event()
-        provider = FakeProvider(finish_gate=gate)
+        provider = FakeProvider(FakeBehaviour(finish_gate=gate))
         runtime = build_runtime(
             {"mozart": source.host("mozart.png", picture().data)},
             provider=provider,
-            max_sessions=1,
-            max_lag_ms=60_000,
+            terms=session_terms(max_sessions=1, max_lag_ms=60_000),
         )
         settings = Settings(provider=ProviderName.FAKE, port=free_port())
         stop = asyncio.Event()
@@ -244,10 +245,12 @@ def test_the_place_counts_open_until_the_session_has_closed_its_socket() -> None
 
     play(
         socket,
-        provider=FakeProvider(sleep=clock.advance),
-        pacing=clock.pacing,
-        max_lag_ms=_MAX_LAG_MS,
-        end=lambda: seen.append(socket.close_code),
+        SessionScenario(
+            provider=FakeProvider(FakeBehaviour(sleep=clock.advance)),
+            pacing=clock.pacing,
+            max_lag_ms=_MAX_LAG_MS,
+            end=lambda: seen.append(socket.close_code),
+        ),
     )
 
     assert seen == [socket.close_code]
@@ -281,6 +284,6 @@ def test_a_session_whose_client_left_counts_open_no_more_while_its_viewers_wind_
         finally:
             release.set()
 
-    live(scenario, peers=Winding)
+    live(scenario, terms=replace(session_terms(), peers=Winding))
 
     assert open_sessions == [0]

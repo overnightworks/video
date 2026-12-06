@@ -3,8 +3,14 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: cron
+      # Dependabot's daily skips Saturday and Sunday; the cron runs every day
+      cronjob: "0 5 * * *"
     groups:
+      # First, because Dependabot puts a dependency into the first group that matches
+      quality:
+        patterns:
+          - "overnightworks/quality*"
       actions:
         update-types: [minor, patch]
   - package-ecosystem: docker

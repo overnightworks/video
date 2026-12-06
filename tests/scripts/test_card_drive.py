@@ -251,7 +251,7 @@ with (
         directory / "service.log",
         max_lag_ms=500,
         compiler_home=directory,
-        service_pid_file=directory / "service.record",
+        service_started_file=directory / "service.record",
     ) as service,
 ):
     pids = [service.process.pid, *card_drive.worker_pids(service.process.pid)]
@@ -508,18 +508,21 @@ def test_the_kill_ends_the_spared_child_but_leaves_its_status_to_its_own_wait(
 def test_a_line_the_service_has_not_ended_is_read_on_a_later_poll(
     tmp_path: Path,
 ) -> None:
-    log = tmp_path / "service.log"
+    log = tmp_path / "own.log"
     log.write_text(
         '{"event": "session.started", "id": 1}\n{"event": "session.started", "id',
         encoding="utf-8",
     )
-    service = card_drive.Service(None, 0, log)  # type: ignore[arg-type]
+    with subprocess.Popen([sys.executable, "-c", "pass"]) as child:
+        reader = card_drive.Service(child, 0, log)
 
-    assert service.lines("session.started") == [{"event": "session.started", "id": 1}]
+        assert reader.lines("session.started") == [
+            {"event": "session.started", "id": 1}
+        ]
 
-    log.write_text(log.read_text(encoding="utf-8") + '": 2}\n', encoding="utf-8")
+        log.write_text(log.read_text(encoding="utf-8") + '": 2}\n', encoding="utf-8")
 
-    assert [record["id"] for record in service.lines("session.started")] == [1, 2]
+        assert [record["id"] for record in reader.lines("session.started")] == [1, 2]
 
 
 def service_on(
@@ -532,7 +535,7 @@ def service_on(
         tmp_path / "service.log",
         max_lag_ms=500,
         compiler_home=tmp_path,
-        service_pid_file=tmp_path / "service.record",
+        service_started_file=tmp_path / "service.record",
         provider=provider,
     )
 
@@ -575,6 +578,8 @@ def test_a_service_that_does_not_become_ready_is_a_drive_error_and_leaves_no_pro
         monkeypatch.setattr(
             card_drive, "ready_within_seconds", lambda _looks: ready_within
         )
+    marker = uuid.uuid4().hex
+    monkeypatch.setenv(MARKER, marker)
 
     with (
         card_identity.throwaway_identity(tmp_path) as identity,
@@ -583,7 +588,8 @@ def test_a_service_that_does_not_become_ready_is_a_drive_error_and_leaves_no_pro
     ):
         pytest.fail("the service started")
 
-    assert ended(int((tmp_path / "service.record").read_text()))
+    assert (tmp_path / "service.record").exists()
+    assert marked_processes(MARKER, marker) == {}
 
 
 def test_a_log_line_the_service_never_writes_is_a_drive_error(

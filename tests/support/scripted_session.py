@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from aiortc import RTCPeerConnection
-
+from support.runtime_support import session_terms
 from support.scripted_socket import ScriptedSocket
 from support.session_support import EVENT_WITHIN_SECONDS, update_event
 from video_client.wire import VideoFormat
 from video_service.callers import Opener
-from video_service.runtime import Place, ProviderThread, SessionLimits
-from video_service.session import Session
+from video_service.runtime import Place, PlaceHooks, ProviderThread
+from video_service.session import Session, SessionIdentity
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -34,40 +34,40 @@ def scripted(
     return ScriptedSocket([update_event(), *script], sentences)
 
 
-def play(  # noqa: PLR0913 - the provider, the clock and the hooks a scenario varies
-    socket: ScriptedSocket,
-    *,
-    provider: Provider,
-    pacing: Pacing,
-    max_lag_ms: int,
-    worker: ProviderThread | None = None,
-    end: Callable[[], None] = lambda: None,
-) -> list[ServerEvent]:
-    """The events a session sends over `socket` once it has run to its end.
+@dataclass(frozen=True, slots=True)
+class SessionScenario:
+    """What a scenario varies of a session: its provider, its clock and its hooks.
 
     The provider is called on `worker`, a thread of its own unless a test hands one;
     `end` is called when the session has ended.
     """
+
+    provider: Provider
+    pacing: Pacing
+    max_lag_ms: int
+    worker: ProviderThread | None = None
+    frame_rate: int = FRAME_RATE
+    end: Callable[[], None] = lambda: None
+
+
+def play(socket: ScriptedSocket, scenario: SessionScenario) -> list[ServerEvent]:
+    """The events a session sends over `socket` once it has run to its end."""
     place = Place(
-        session=provider.open_session("mozart"),
-        worker=worker or ProviderThread(),
-        video=VideoFormat(width=256, height=256, frame_rate=FRAME_RATE),
-        limits=SessionLimits(
-            max_queued_audio_seconds=30, max_lag_ms=max_lag_ms, max_viewers=1
+        session=scenario.provider.open_session("mozart"),
+        worker=scenario.worker or ProviderThread(),
+        video=VideoFormat(width=256, height=256, frame_rate=scenario.frame_rate),
+        terms=session_terms(max_lag_ms=scenario.max_lag_ms, pacing=scenario.pacing),
+        hooks=PlaceHooks(
+            draining=asyncio.Event(), end=scenario.end, release=lambda: None
         ),
-        pacing=pacing,
-        peers=RTCPeerConnection,
-        draining=asyncio.Event(),
-        end=end,
-        release=lambda: None,
     )
 
     async def run() -> None:
         async with asyncio.timeout(EVENT_WITHIN_SECONDS):
             await Session(
-                session_id="s",
-                look="mozart",
-                provider="fake",
+                identity=SessionIdentity(
+                    session_id="s", look="mozart", provider="fake"
+                ),
                 socket=cast("WebSocket", socket),
                 place=place,
                 opener=Opener("client", "subject"),
@@ -77,23 +77,13 @@ def play(  # noqa: PLR0913 - the provider, the clock and the hooks a scenario va
     return socket.sent
 
 
-def played(  # noqa: PLR0913 - the script, the provider and what a scenario varies of the session
+def played(
     script: list[dict[str, object] | bytes | Step],
     sentences: int,
-    *,
-    provider: Provider,
-    pacing: Pacing,
-    max_lag_ms: int,
-    worker: ProviderThread | None = None,
+    scenario: SessionScenario,
 ) -> list[ServerEvent]:
-    """The events a session sends while it plays `sentences` over `provider`.
+    """The events a session sends while it plays `sentences` under `scenario`.
 
     The session ends once the script is spent and `sentences` have stopped.
     """
-    return play(
-        scripted(script, sentences),
-        provider=provider,
-        pacing=pacing,
-        max_lag_ms=max_lag_ms,
-        worker=worker,
-    )
+    return play(scripted(script, sentences), scenario)

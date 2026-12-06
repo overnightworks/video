@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Final, Never, cast
 from logline import StepTimer, unit_trace
 from starlette.websockets import WebSocketDisconnect
 from video_provider_contract import ProviderFailedError
+from video_provider_contract.grid import ticks_before, ticks_in
 
 from video_client.session_wire import (
     BYTES_PER_SAMPLE,
@@ -159,9 +160,7 @@ class _Sentence:
 
     def take_period(self, frame_rate: int) -> bytes:
         """The audio of the next frame to leave, off the audio the provider heard."""
-        first = self.frames_left * self.rate // frame_rate
-        last = (self.frames_left + 1) * self.rate // frame_rate
-        size = (last - first) * BYTES_PER_SAMPLE
+        size = ticks_in(self.frames_left, self.rate, frame_rate) * BYTES_PER_SAMPLE
         period = bytes(self.heard[:size])
         del self.heard[:size]
         return period
@@ -214,26 +213,33 @@ class _Schedule:
         self.due -= self.frame_seconds
 
 
+@dataclass(frozen=True, slots=True)
+class SessionIdentity:
+    """What names a session: its id, the look it plays and the provider it runs on."""
+
+    session_id: str
+    look: str
+    provider: str
+
+
 class Session:
     """The state machine of one session; `run` accepts its upgrade and serves it."""
 
-    def __init__(  # noqa: PLR0913 - the parts the route hands each session
+    def __init__(
         self,
         *,
-        session_id: str,
-        look: str,
-        provider: str,
+        identity: SessionIdentity,
         socket: WebSocket,
         place: Place,
         opener: Opener,
     ) -> None:
-        """Serve `socket` on `place`; the session's line names `look` and `provider`.
+        """Serve `socket` on `place`; the session's line names its look and provider.
 
         Only `opener`, the caller who opened the session, may add viewers to it.
         """
-        self._id = session_id
-        self._look = look
-        self._provider = provider
+        self._id = identity.session_id
+        self._look = identity.look
+        self._provider = identity.provider
         self._socket = socket
         self._place = place
         self._frame_rate = place.video.frame_rate
@@ -511,7 +517,7 @@ class Session:
         self._woken.set()
 
     def _played_ms(self, sentence: _Sentence) -> int:
-        frames_ms = sentence.frames_left * _MS_PER_SECOND // self._frame_rate
+        frames_ms = ticks_before(sentence.frames_left, _MS_PER_SECOND, self._frame_rate)
         return min(frames_ms, sentence.audio_ms)
 
     async def _first_idle_frame(self) -> None:

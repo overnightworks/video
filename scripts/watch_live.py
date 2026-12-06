@@ -63,7 +63,7 @@ from card_supervision import (
     become_subreaper,
     begun_child,
     ended_below,
-    service_pid_file,
+    service_started_file,
     started_under_probe_run,
 )
 from prove_card import card_provider, checked_look_image, checked_record
@@ -422,7 +422,7 @@ def _child(arguments: argparse.Namespace) -> int:
             arguments.log,
             max_lag_ms=MAX_LAG_MS,
             compiler_home=arguments.fragment.parent / "compiler-home",
-            service_pid_file=service_pid_file(arguments.fragment),
+            service_started_file=service_started_file(arguments.fragment),
             provider=_provider_of(arguments),
         ) as service,
     ):
@@ -475,7 +475,8 @@ def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) ->
     )
     with tempfile.TemporaryDirectory(prefix="watch-live-") as scratch:
         (Path(scratch) / "compiler-home").mkdir()
-        # Only its names are used: the child's pid file and keys lie beside it.
+        # Only its names are used: the service-started file and the identity
+        # directory lie beside it.
         fragment = Path(scratch) / "watch.json"
         status = _under_probe_run(
             arguments, fragment, Supervision(stops, control, watch)
