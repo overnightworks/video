@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import time
 from typing import TYPE_CHECKING, Final
 
 import pytest
@@ -19,6 +20,7 @@ from support.prove_card_support import (
     DEFAULT_LAG_MS,
     GONE_WITHIN_SECONDS,
     LAG_SERVICE,
+    LOAD_SECONDS,
     Run,
     ended,
     is_cell_not_measured,
@@ -34,6 +36,8 @@ if TYPE_CHECKING:
 TEST_MARGIN_SECONDS: Final = 15
 GROUP_RUNS_THROUGH_SECONDS: Final = 240
 TOP_ENDS_WITHIN_SECONDS: Final = 60
+# A stop ends the group by its own teardown, far inside the grace the kill waits.
+STOP_ENDS_WITHIN_SECONDS: Final = 10
 GROUP_FOLLOWS_SECONDS: Final = (
     card_drive.STOP_WITHIN_SECONDS
     + card_drive.KILL_MARGIN_SECONDS
@@ -47,6 +51,25 @@ import threading
 import time
 
 threading.Thread(target=time.sleep, args=(3600,)).start()
+"""
+
+# The service's status is being read, its lock held, when the stop arrives: the lock
+# `Popen` takes to reap a child, which a handler that waits for the same child waits on
+# forever.
+POLL_HOLDING_ITS_LOCK: Final = """
+import os
+import subprocess
+import time
+from pathlib import Path
+
+
+def poll_holding_the_lock(self):
+    with self._waitpid_lock:
+        Path(os.environ["POLL_HOLDS_THE_LOCK"]).touch()
+        time.sleep(0.2)
+
+
+subprocess.Popen.poll = poll_holding_the_lock
 """
 
 
@@ -115,17 +138,45 @@ def test_a_stop_during_the_end_of_group_kill_is_held_and_leaves_nothing(
     assert run.processes() == []
 
 
+def test_a_stop_during_the_wait_for_the_service_ends_the_group_by_its_teardown(
+    run: Run, tmp_path: Path
+) -> None:
+    holding = tmp_path / "poll-holds-the-lock"
+    run.environment["POLL_HOLDS_THE_LOCK"] = str(holding)
+    run.environment["PYTHONPATH"] = with_group_hook(
+        tmp_path / "hook", POLL_HOLDING_ITS_LOCK, run.environment["PYTHONPATH"]
+    )
+    run.in_card_mode()
+    run.environment["WORKER_LOAD_SECONDS"] = str(LOAD_SECONDS)
+    command = run.start("--cells", "lag")
+    waiting = wait_until(holding.exists, APPEARS_WITHIN_SECONDS)
+    stopped_at = time.monotonic()
+    os.kill(command.pid, signal.SIGTERM)
+
+    status, error = run.finish(command)
+
+    assert waiting
+    assert time.monotonic() - stopped_at < STOP_ENDS_WITHIN_SECONDS
+    assert status != 0
+    assert error.strip() == "interrupted by SIGTERM"
+    assert not run.record.exists()
+    assert "process.stopped" in _log_text(run, LAG_SERVICE)
+    assert run.processes() == []
+
+
 def test_a_stop_while_probe_run_waits_for_the_load_goes_to_probe_run(
     run: Run, tmp_path: Path
 ) -> None:
     run.environment["PROBE_RUN_HOLD"] = str(tmp_path / "never-released")
     command = run.start("--dry-run", "--cells", "lag")
     held = wait_until(run.probe_run_log.exists, APPEARS_WITHIN_SECONDS)
+    stopped_at = time.monotonic()
     os.kill(command.pid, signal.SIGTERM)
 
     status, error = run.finish(command)
 
     assert held
+    assert time.monotonic() - stopped_at < STOP_ENDS_WITHIN_SECONDS
     assert status != 0
     assert error.strip() == "interrupted by SIGTERM"
     assert len(run.probe_run_log.read_text().splitlines()) == 1
@@ -156,11 +207,13 @@ def test_a_stop_during_a_cell_ends_the_group_through_its_own_teardown(
     serving = wait_until(
         lambda: "process.ready" in _log_text(run, LAG_SERVICE), APPEARS_WITHIN_SECONDS
     )
+    stopped_at = time.monotonic()
     os.kill(command.pid, signal.SIGTERM)
 
     status, error = run.finish(command)
 
     assert serving
+    assert time.monotonic() - stopped_at < STOP_ENDS_WITHIN_SECONDS
     assert status != 0
     assert error.strip() == "interrupted by SIGTERM"
     assert not run.record.exists()
