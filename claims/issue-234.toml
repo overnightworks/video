@@ -1,8 +1,0 @@
-claim_id = "1cd82a8cda1a45e7bfc60fc522492457"
-agent = "antigravity-e7a98c23"
-role = "builder"
-base = "a13d16e1ea1fab624bfcca3eae9df8f12daa7595"
-branch = "antigravity-e7a98c23/issue-234-gold-standard-slice-1"
-scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml", "packages/client/src/video_client/wire.py", "packages/client/tests/test_session_wire.py", "providers/flashhead-lite/src/video_provider_flashhead_lite/fetch_weights.py", "quality/config.toml", "scripts/check_release.py", "tests/scripts/test_pull_image.py", "tests/test_viewer_route_logs.py"]
-opened_commit = "64f74bde5b9397f7ed599b1caf3fc0c59c2fb747"
-whole_reason = "One non-overlapping Gold-Standard slice pinning quality v0.34.0 across video's workflows and clearing free inline suppressions."
