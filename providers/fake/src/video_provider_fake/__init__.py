@@ -25,6 +25,7 @@ from video_provider_contract import (
     ProviderVerb,
     ProviderVideoFormat,
 )
+from video_provider_contract.grid import ticks_before
 from video_provider_contract.protocol import BYTES_PER_PIXEL, BYTES_PER_SAMPLE
 
 if TYPE_CHECKING:
@@ -144,7 +145,7 @@ class FakeSession:
 
     def _take_period(self) -> bytes:
         """Take out the next period's audio, which may be short at a sentence's end."""
-        last = (self._drawn + 1) * self._rate // self._frame_rate
+        last = ticks_before(self._drawn + 1, self._rate, self._frame_rate)
         size = (last - self._taken) * BYTES_PER_SAMPLE
         period = bytes(self._audio[:size])
         self._audio = self._audio[size:]

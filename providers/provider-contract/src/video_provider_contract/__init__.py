@@ -13,7 +13,8 @@ it draws, and a provider draws nothing between calls.
 
 A provider runs in a process of its own: `protocol` is the private frame protocol
 between that process and the service, and `worker` the loop that serves a
-`Provider` over it. This package depends on no other package and runs on Python
+`Provider` over it. `grid` is the frame clock both sides cut audio and stamp
+frames by. This package depends on no other package and runs on Python
 3.11 and up, since a provider's environment may be older than the service's.
 """
 
