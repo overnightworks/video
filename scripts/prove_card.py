@@ -18,12 +18,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import logging
 import os
 import signal
 import sys
 import tempfile
-import traceback
-from contextlib import nullcontext
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -87,7 +86,7 @@ from card_supervision import (
 from card_voice import (
     add_voice_options,
     checked_voice_options,
-    running_voice,
+    voice_of_group,
     voice_options,
 )
 from video_service.card import read_card_memory
@@ -104,6 +103,8 @@ if TYPE_CHECKING:
     from card_drive import Audio, Service
     from card_identity import Identity
     from card_voice import Voice
+
+logger = logging.getLogger(__name__)
 
 
 class GroupOutcome(StrEnum):
@@ -395,18 +396,19 @@ async def _drive_cells(
     for position, name in enumerate(names):
         try:
             cells[name] = await GROUPS[group.kind][name](drive)
-        except Exception as failure:  # noqa: BLE001 - the failure is the cell's record entry
-            if isinstance(failure, NotMeasuredError):
-                print(failure, file=sys.stderr)
-                reason = failure.reason
-            else:
-                traceback.print_exception(failure)
-                reason = Reason.CELL_FAILED
-            cells[name] = not_measured(reason)
-            cells.update(completed_cells(names[position + 1 :], {}, Reason.GROUP_ENDED))
+        except NotMeasuredError as failure:
+            print(failure, file=sys.stderr)
+            reason = failure.reason
+        except Exception:
+            logger.exception("prove_card.cell_failed")
+            reason = Reason.CELL_FAILED
+        else:
             save(GroupOutcome.RUNNING)
-            return GroupOutcome.FAILED
+            continue
+        cells[name] = not_measured(reason)
+        cells.update(completed_cells(names[position + 1 :], {}, Reason.GROUP_ENDED))
         save(GroupOutcome.RUNNING)
+        return GroupOutcome.FAILED
     return GroupOutcome.DONE
 
 
@@ -430,14 +432,18 @@ def _drive_of(
     )
 
 
-def run_group(  # noqa: PLR0913 - each input and both seams are distinct
-    name: str,
-    arguments: argparse.Namespace,
-    scratch: Path,
-    compiler_home: Path,
-    start_service: Callable[..., AbstractContextManager[Service]] = running_service,
-    *,
-    voice: Voice | None = None,
+@dataclass(frozen=True)
+class GroupRun:
+    """What a group's process is given beside its name: directories, voice, service."""
+
+    scratch: Path
+    compiler_home: Path
+    voice: Voice | None = None
+    start_service: Callable[..., AbstractContextManager[Service]] = running_service
+
+
+def run_group(
+    name: str, arguments: argparse.Namespace, given: GroupRun
 ) -> GroupOutcome:
     """Drive the cells of group `name` through one service, keeping its fragment.
 
@@ -453,17 +459,17 @@ def run_group(  # noqa: PLR0913 - each input and both seams are distinct
     log = _group_log(arguments.record, group.name)
     cells: dict[str, object] = {}
     with (
-        throwaway_identity(scratch, arguments.look_image_bytes) as identity,
-        start_service(
+        throwaway_identity(given.scratch, arguments.look_image_bytes) as identity,
+        given.start_service(
             identity,
             log,
             max_lag_ms=group.lag_ms,
-            compiler_home=compiler_home,
+            compiler_home=given.compiler_home,
             service_pid_file=service_pid_file(arguments.fragment),
             provider=_provider_of(arguments, group),
         ) as service,
     ):
-        drive = _drive_of(service, identity, audio, arguments, voice)
+        drive = _drive_of(service, identity, audio, arguments, given.voice)
         figures = service_figures(service, log, group.lag_ms, dry_run=arguments.dry_run)
 
         def save(outcome: GroupOutcome) -> None:
@@ -508,21 +514,14 @@ def _child(name: str, arguments: argparse.Namespace) -> int:
     if arguments.cpus and name == "hold":
         # Inherited by the service, its provider and the busy workers started below.
         os.sched_setaffinity(0, arguments.cpus)
-    voice = (
-        running_voice(
-            arguments, beside(arguments.record, "voice-command.log"), arguments.fragment
-        )
-        if name == "voice"
-        else nullcontext()
+    voice = voice_of_group(
+        name, arguments, beside(arguments.record, "voice-command.log")
     )
     with voice as running:
-        outcome = run_group(
-            name,
-            arguments,
-            identity_directory,
-            _compiler_home(arguments.fragment.parent),
-            voice=running,
+        given = GroupRun(
+            identity_directory, _compiler_home(arguments.fragment.parent), running
         )
+        outcome = run_group(name, arguments, given)
     return 0 if outcome is GroupOutcome.DONE else 1
 
 

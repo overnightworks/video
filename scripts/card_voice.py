@@ -18,7 +18,7 @@ import shlex
 import signal
 import subprocess
 import time
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
@@ -45,6 +45,7 @@ from card_viewer import FIRST_FRAME_WITHIN_SECONDS
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Iterator
+    from contextlib import AbstractContextManager
     from pathlib import Path
 
     from card_drive import Session
@@ -53,6 +54,7 @@ SIGNAL_POLL_SECONDS: Final = 0.1
 # The session's two events and the viewer's offer each wait `EVENT_WITHIN_SECONDS`.
 EVENTS_BEFORE_THE_LINE: Final = 3
 VOICE_CELL: Final = "voice"
+VOICE_GROUP: Final = "voice"
 _TWO_HALVES: Final = "--two-halves"
 _ROUTE: Final = "--route"
 _APPENDED_FLAGS: Final = frozenset({_TWO_HALVES, _ROUTE, *VOICE_LINES})
@@ -276,6 +278,15 @@ def running_voice(
             yield voice
         finally:
             voice.end()
+
+
+def voice_of_group(
+    group: str, arguments: argparse.Namespace, log: Path
+) -> AbstractContextManager[Voice | None]:
+    """The running voice of the voice group, nothing for any other group."""
+    if group != VOICE_GROUP:
+        return nullcontext()
+    return running_voice(arguments, log, arguments.fragment)
 
 
 async def _until_closed(session: Session) -> None:
