@@ -82,26 +82,6 @@ card_stop.STACKS_AFTER_STOP_SECONDS = {seconds}
 """
 
 
-# A service that does not stop on the group's stop keeps its teardown waiting.
-SERVICE_THAT_KEEPS_RUNNING: Final = (
-    _stacks_after(1)
-    + """
-import signal
-import subprocess
-
-send_signal = subprocess.Popen.send_signal
-
-
-def send_but_the_stop(self, signum):
-    if signum != signal.SIGTERM:
-        send_signal(self, signum)
-
-
-subprocess.Popen.send_signal = send_but_the_stop
-"""
-)
-
-
 def _start_with(
     run: Run, harness: Path, mishap: str, *extra: str
 ) -> subprocess.Popen[bytes]:
@@ -199,22 +179,24 @@ STACKS_AFTER_THE_CLEANUPS: Final = (
 
 
 @pytest.mark.parametrize(
-    ("hook", "stack_of"),
+    ("hook", "service_is_stopped", "stack_of"),
     [
         pytest.param(
-            SERVICE_THAT_KEEPS_RUNNING,
+            _stacks_after(1),
+            True,
             "most recent call first",
             id="a_service_that_keeps_running",
         ),
         pytest.param(
             STACKS_AFTER_THE_CLEANUPS,
+            False,
             "in _shutdown",
             id="a_thread_after_the_cleanups",
         ),
     ],
 )
 def test_a_teardown_that_overruns_leaves_every_stack_in_the_groups_log(
-    run: Run, tmp_path: Path, hook: str, stack_of: str
+    run: Run, tmp_path: Path, hook: str, *, service_is_stopped: bool, stack_of: str
 ) -> None:
     run.environment["PYTHONPATH"] = with_group_hook(
         tmp_path / "hook", hook, run.environment["PYTHONPATH"]
@@ -223,6 +205,9 @@ def test_a_teardown_that_overruns_leaves_every_stack_in_the_groups_log(
     serving = wait_until(
         lambda: "process.ready" in _log_text(run, LAG_SERVICE), APPEARS_WITHIN_SECONDS
     )
+    if service_is_stopped:
+        # A stopped service holds the group's own stop for its whole bound.
+        os.kill(run.service_pid(), signal.SIGSTOP)
     os.kill(command.pid, signal.SIGTERM)
 
     dumped = wait_until(

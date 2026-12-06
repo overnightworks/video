@@ -13,7 +13,6 @@ import asyncio
 import faulthandler
 import os
 import signal
-import sys
 import time
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Final
@@ -33,10 +32,12 @@ STACKS_AFTER_STOP_SECONDS: Final = KILL_GRACE_SECONDS - 5
 class GroupStop:
     """The first stop the group's process has seen."""
 
+    # Set by `stacks_into`, which every stop happens inside.
+    _stacks_to: IO[bytes]
+
     def __init__(self) -> None:
         """Start with no stop."""
         self.signum = 0
-        self._stacks_to: IO[bytes] | None = None
         self._armed = False
 
     def record(self, signum: int, _frame: object = None) -> None:
@@ -67,7 +68,7 @@ class GroupStop:
         """
         if not self._armed:
             self._armed = True
-            target = os.dup(self._stacks_to.fileno()) if self._stacks_to else sys.stderr
+            target = os.dup(self._stacks_to.fileno())
             faulthandler.dump_traceback_later(STACKS_AFTER_STOP_SECONDS, file=target)
 
     def ending(self) -> SystemExit:
@@ -84,7 +85,6 @@ class GroupStop:
         finally:
             if self.recorded:
                 self.arm_stacks()
-            self._stacks_to = None
 
     async def _until_stopped[Result](
         self, work: Coroutine[object, object, Result], on_stop: Callable[[], None]
