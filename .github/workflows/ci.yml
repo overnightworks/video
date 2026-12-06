@@ -51,6 +51,13 @@ jobs:
         # runtime-install: passt is the userspace network helper the stand-in's tests drive, and the runner image does not ship it
         run: sudo apt-get install --yes --no-install-recommends passt
 
+      - name: Diagnose the card proof stand-in
+        continue-on-error: true
+        run: |
+          id; uname -r; sysctl kernel.apparmor_restrict_unprivileged_userns || true
+          pasta --version || true
+          uv run --locked --no-build pytest -p no:randomly -x -rfE --tb=long tests/scripts/test_prove_card_memory.py -k "provider_root_without_the_worker or a_stop_during_a_cell" tests/scripts/test_prove_card_kill.py 2>&1 | tail -120
+
       - name: Test
         env:
           COVERAGE_FILE: coverage-data/video
