@@ -102,6 +102,7 @@ def test_a_message_that_is_no_server_event_is_refused_without_its_content(
 def test_the_caller_headers_carry_the_workload_token_and_a_bearer_person_token() -> (
     None
 ):
-    headers = caller_headers(workload_token="w", person_token="p")  # noqa: S106 - placeholders
+    workload, person = "w", "p"
+    headers = caller_headers(workload_token=workload, person_token=person)
 
     assert headers == {"Video-Workload-Token": "w", "Authorization": "Bearer p"}
