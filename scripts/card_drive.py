@@ -289,18 +289,14 @@ def _all_processes(control: ProcessControl) -> tuple[dict[int, Process], bool]:
     return found, unreadable
 
 
-def lineage_up_to(
-    process: Process, parent_of: Callable[[int], Process | None], top: int
+def _lineage(
+    process: Process, processes: dict[int, Process], top: int
 ) -> Lineage | None:
-    """`process` and its parents up to the child of `top`, or none if cut short.
-
-    `parent_of` finds a process by its id; a missing parent or a parent already on the
-    way up (a cycle) cuts the walk short.
-    """
+    """`process` and its parents up to the child of `top`, or none if cut short."""
     chain = [process]
     while chain[-1].parent != top:
-        found = parent_of(chain[-1].parent)
-        if found is None or any(found.pid == link.pid for link in chain):
+        found = processes.get(chain[-1].parent)
+        if found is None or len(chain) > len(processes):
             return None
         chain.append(found)
     return tuple(chain)
@@ -319,7 +315,7 @@ def _below(top: int, control: ProcessControl) -> Below:
     lineages = [
         lineage
         for found in processes.values()
-        if (lineage := lineage_up_to(found, processes.get, top)) is not None
+        if (lineage := _lineage(found, processes, top)) is not None
     ]
     return Below(sorted(lineages, key=len, reverse=True), unreadable)
 

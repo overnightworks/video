@@ -89,7 +89,9 @@ that was not measured marked `not_measured` and its reason.
   video, and contact sheets of it; judge the picture by eye.
 - `record.<group>.log`: each group's service log. After a stop (INT or TERM) whose
   teardown outlasts 25 seconds it also holds every stack of the group's process.
-  `record.voice-command.log` is the voice command's standard error.
+  `record.voice-command.log` is the voice command's standard error; a slow teardown
+  of a stop before the command's signal, when no service log exists yet, leaves the
+  stacks there.
 
 A dry run's figures are the fake's (a 256x256 picture on any host, the hold's at the
 card's cost): only a run on the card shows timing, memory and the picture.

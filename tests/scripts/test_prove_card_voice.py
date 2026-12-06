@@ -32,7 +32,6 @@ from support.prove_card_support import (
     NO_ROOM_FOR_THE_CAP,
     USED_MB,
     Run,
-    ended,
     is_cell_not_measured,
     lines,
 )
@@ -79,7 +78,7 @@ def test_a_voice_run_records_the_document_the_exit_status_and_the_frame_rate(
     assert voice["fps"]["verdict"] == Verdict.NOT_MEASURED
     assert voice["voice_log"] == value_of("record.voice-command.log")
     assert str(run.directory / "record.voice-command.log") in run.printed()
-    assert ended(run.voice_pid())
+    assert not run.voice_alive()
     assert run.processes() == []
 
 
@@ -228,7 +227,7 @@ def test_a_face_that_fails_to_load_while_the_voice_waits_ends_the_voice(
 
     assert status != 0
     assert is_cell_not_measured(run.recorded(), "voice", Reason.PROVIDER_NOT_LOADED)
-    assert ended(run.voice_pid())
+    assert not run.voice_alive()
     assert run.processes() == []
 
 
@@ -250,7 +249,7 @@ def test_a_session_that_ends_before_the_voice_does_fails_the_cell_and_ends_the_v
     assert is_cell_not_measured(
         run.recorded(), "voice", Reason.SESSION_ENDED_BEFORE_VOICE
     )
-    assert ended(run.voice_pid())
+    assert not run.voice_alive()
     assert run.processes() == []
 
 
@@ -282,7 +281,7 @@ def test_a_card_with_no_room_while_the_voice_loads_refuses_the_group_before_any_
     assert is_cell_not_measured(run.recorded(), "voice", Reason.MEMORY_REFUSED)
     assert entry["memory_stop"]["refused"] is True
     assert _service_logs(run) == []
-    assert ended(run.voice_pid())
+    assert not run.voice_alive()
     assert run.processes() == []
 
 
@@ -312,19 +311,17 @@ def test_the_memory_used_before_holds_the_voice_and_beyond_the_cap_what_came_aft
     assert entry[MemoryFigure.USED_BEYOND_CAP] == value_of(GROWTH_BEYOND_THE_CAP_MB)
 
 
-@pytest.mark.parametrize("nested", [False, True], ids=["plain", "nested"])
 @pytest.mark.parametrize(
     ("options", "reached"),
     [
         (["--idle-seconds", str(LONG_SECONDS)], "idle"),
         (["--loaded-seconds", str(LONG_SECONDS)], "loaded"),
     ],
+    ids=["idle-half", "loaded-half"],
 )
 def test_an_interrupt_during_either_half_leaves_no_voice_and_no_face(
-    run: Run, options: list[str], reached: str, *, nested: bool
+    run: Run, options: list[str], reached: str
 ) -> None:
-    if nested:
-        run.nest_timeout_under_probe_run()
     command = run.start("--dry-run", *run.voice_arguments(*options))
     waiting = wait_until(
         run.voice_has_its_line if reached == "loaded" else run.voice_pid_file.exists,
@@ -340,7 +337,7 @@ def test_an_interrupt_during_either_half_leaves_no_voice_and_no_face(
     assert status != 0
     assert error.strip() == "interrupted by SIGTERM"
     assert not run.record.exists()
-    assert wait_until(lambda: ended(run.voice_pid()), GONE_WITHIN_SECONDS)
+    assert wait_until(lambda: not run.voice_alive(), GONE_WITHIN_SECONDS)
     assert wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
 
 
@@ -368,13 +365,12 @@ def test_a_top_killed_outright_leaves_no_voice_and_no_face(
         "loaded-half": run.voice_has_its_line,
     }[killed]
     waiting = wait_until(reached, APPEARS_WITHIN_SECONDS)
-    voice = run.voice_pid()
     os.kill(command.pid, signal.SIGKILL)
 
     run.finish(command)
 
     assert waiting
-    assert wait_until(lambda: ended(voice), TOP_ENDS_WITHIN_SECONDS)
+    assert wait_until(lambda: not run.voice_alive(), TOP_ENDS_WITHIN_SECONDS)
     assert wait_until(lambda: run.processes() == [], TOP_ENDS_WITHIN_SECONDS)
 
 

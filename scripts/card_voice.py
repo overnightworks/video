@@ -17,7 +17,6 @@ import os
 import shlex
 import signal
 import subprocess
-import time
 from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
@@ -26,7 +25,6 @@ from websockets.exceptions import ConnectionClosed
 
 from card_drive import (
     EVENT_WITHIN_SECONDS,
-    KILL_GRACE_SECONDS,
     POLL_SECONDS,
     parent_death_command,
     ready_within_seconds,
@@ -39,6 +37,7 @@ from card_record import (
     Reason,
     completed_cells,
 )
+from card_stop import KILL_GRACE_SECONDS, STOP
 from card_supervision import write_fragment
 from card_viewer import FIRST_FRAME_WITHIN_SECONDS
 
@@ -210,7 +209,10 @@ class Voice:
 
 
 def _wait_for_signal(voice: Voice, token: str) -> None:
-    """Wait until the token stands alone on a line of the log, or the command ends."""
+    """Wait until the token stands alone on a line of the log, or the command ends.
+
+    A recorded stop ends the group's process through the teardown of its caller.
+    """
     while True:
         text = voice.log.read_text(encoding="utf-8", errors="replace")
         if token in (line.strip() for line in text.splitlines()):
@@ -221,7 +223,8 @@ def _wait_for_signal(voice: Voice, token: str) -> None:
                 f"before its signal: {voice.last_log_line()}"
             )
             raise NotMeasuredError(Reason.VOICE_EXITED_BEFORE_SIGNAL, message)
-        time.sleep(SIGNAL_POLL_SECONDS)
+        if STOP.wait(SIGNAL_POLL_SECONDS):
+            raise STOP.ending()
 
 
 def _signalled(voice: Voice, token: str, fragment: Path) -> None:
@@ -274,7 +277,8 @@ def running_voice(
         )
         voice = Voice(process, log, output)
         try:
-            _signalled(voice, arguments.voice_signal, fragment)
+            with STOP.stacks_into(errors):
+                _signalled(voice, arguments.voice_signal, fragment)
             yield voice
         finally:
             voice.end()

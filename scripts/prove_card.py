@@ -373,11 +373,10 @@ def _groups(arguments: argparse.Namespace) -> list[_Group]:
     ]
     if set(GROUPS["wire"]) & set(arguments.cells):
         groups.append(_Group("wire", "wire", lags[-1]))
-    groups += [
-        _Group(kind, kind, lags[-1])
-        for kind in ("hold", VOICE_GROUP)
-        if kind in arguments.cells
-    ]
+    if "hold" in arguments.cells:
+        groups.append(_Group("hold", "hold", lags[-1]))
+    if VOICE_CELL in arguments.cells:
+        groups.append(_Group(VOICE_GROUP, VOICE_GROUP, lags[-1]))
     return groups
 
 
@@ -446,18 +445,12 @@ def _drive_of(
     )
 
 
-@dataclass(frozen=True)
-class GroupRun:
-    """What a group's process is given beside its name: directories, voice, service."""
-
-    scratch: Path
-    compiler_home: Path
-    voice: Voice | None = None
-    start_service: Callable[..., AbstractContextManager[Service]] = running_service
-
-
 def run_group(
-    name: str, arguments: argparse.Namespace, given: GroupRun
+    name: str,
+    arguments: argparse.Namespace,
+    scratch: Path,
+    compiler_home: Path,
+    start_service: Callable[..., AbstractContextManager[Service]] = running_service,
 ) -> GroupOutcome:
     """Drive the cells of group `name` through one service, keeping its fragment.
 
@@ -474,8 +467,11 @@ def run_group(
     log = _group_log(arguments.record, group.name)
     cells: dict[str, object] = {}
     with (
-        throwaway_identity(given.scratch, arguments.look_image_bytes) as identity,
-        given.start_service(
+        voice_of_group(
+            name, arguments, beside(arguments.record, "voice-command.log")
+        ) as voice,
+        throwaway_identity(scratch, arguments.look_image_bytes) as identity,
+        start_service(
             identity,
             log,
             max_lag_ms=group.lag_ms,
@@ -484,7 +480,7 @@ def run_group(
             provider=_provider_of(arguments, group),
         ) as service,
     ):
-        drive = _drive_of(service, identity, audio, arguments, given.voice)
+        drive = _drive_of(service, identity, audio, arguments, voice)
         figures = service_figures(service, log, group.lag_ms, dry_run=arguments.dry_run)
 
         def save(outcome: GroupOutcome) -> None:
@@ -529,14 +525,9 @@ def _child(name: str, arguments: argparse.Namespace) -> int:
     if arguments.cpus and name == "hold":
         # Inherited by the service, its provider and the busy workers started below.
         os.sched_setaffinity(0, arguments.cpus)
-    voice = voice_of_group(
-        name, arguments, beside(arguments.record, "voice-command.log")
+    outcome = run_group(
+        name, arguments, identity_directory, _compiler_home(arguments.fragment.parent)
     )
-    with voice as running:
-        given = GroupRun(
-            identity_directory, _compiler_home(arguments.fragment.parent), running
-        )
-        outcome = run_group(name, arguments, given)
     return 0 if outcome is GroupOutcome.DONE else 1
 
 

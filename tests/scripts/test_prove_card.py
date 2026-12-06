@@ -686,11 +686,9 @@ def test_a_failed_cells_reasons_are_in_the_fragment_before_the_service_stops(
     outcome = prove_card.run_group(
         "wire",
         arguments,
-        prove_card.GroupRun(
-            tmp_path / "identity",
-            tmp_path,
-            start_service=service_read_at_its_stop,
-        ),
+        tmp_path / "identity",
+        tmp_path,
+        service_read_at_its_stop,
     )
 
     assert outcome is prove_card.GroupOutcome.FAILED

@@ -456,13 +456,23 @@ class Run:
             *("--voice-wait-seconds", str(VOICE_WAIT_SECONDS)),
         ]
 
-    def voice_pid(self) -> int | None:
-        """The process id the stand-in voice wrote, once it has written it."""
-        return (
-            int(self.voice_pid_file.read_text())
-            if self.voice_pid_file.exists()
-            else None
-        )
+    def voice_alive(self) -> bool:
+        """Whether the stand-in voice is alive, found by its command line.
+
+        `probe-run` starts the group in a pid namespace, so the id the stand-in wrote
+        is the namespace's; its command line names this run's files.
+        """
+        name = str(self.voice_pid_file).encode()
+        for entry in Path("/proc").iterdir():
+            if not entry.name.isdigit() or process_state(int(entry.name)) in {
+                None,
+                "Z",
+            }:
+                continue
+            with contextlib.suppress(OSError):
+                if name in (entry / "cmdline").read_bytes():
+                    return True
+        return False
 
     def voice_has_its_line(self) -> bool:
         """Whether the stand-in voice has the line that starts its loaded half."""
