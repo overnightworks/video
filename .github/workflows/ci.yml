@@ -18,7 +18,9 @@ permissions:
 jobs:
   video:
     name: "Video: lint, tests"
-    runs-on: ubuntu-24.04
+    # The card proof's stand-in forms a user namespace through pasta; the passt of Ubuntu 24.04
+    # has no AppArmor profile that allows it under the runner's restriction of user namespaces.
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - name: Check out the event commit
