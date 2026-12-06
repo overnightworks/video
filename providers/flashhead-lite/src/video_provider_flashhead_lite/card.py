@@ -1,4 +1,4 @@
-"""The calls that need a card: its memory, the allocator and upstream's load.
+"""The calls that need a card: its memory, the allocator, its waits and upstream's load.
 
 This module holds nothing else, and the card proof drives it; the renderer is
 handed these calls and imports neither this module nor torch's card API.
@@ -23,6 +23,22 @@ def memory() -> CardMemory | None:
 def limit_allocator(fraction: float) -> None:
     """Cap torch's allocator on the visible card at `fraction` of its total memory."""
     torch.cuda.set_per_process_memory_fraction(fraction)
+
+
+def sleep_while_waiting() -> None:
+    """Make every wait for the card's queued work in this process block instead of spin.
+
+    Upstream's `generate` calls `torch.cuda.synchronize()`, which spins the CPU in
+    CUDA's default wait. A blocking event records on the current stream, the only one
+    upstream uses, and sleeps until it completes.
+    """
+    torch.cuda.synchronize = _synchronize_asleep
+
+
+def _synchronize_asleep(device: torch.types.Device = None) -> None:
+    event = torch.cuda.Event(blocking=True)
+    event.record(torch.cuda.current_stream(device))
+    event.synchronize()
 
 
 def load(weights: Weights, *, model_type: str, world_size: int) -> LoadedUpstream:
