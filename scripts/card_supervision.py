@@ -15,8 +15,10 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 from contextlib import suppress
 from dataclasses import dataclass, field
+from pathlib import Path
 from threading import Timer
 from typing import TYPE_CHECKING, Final, NamedTuple
 
@@ -31,8 +33,6 @@ from card_drive import (
 )
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from card_drive import Kill, Lineage, Process, ProcessControl
     from card_memory import Ender, GroupWatch, Stop
 
@@ -51,12 +51,25 @@ def service_pid_file(fragment: Path) -> Path:
     return fragment.with_suffix(".service")
 
 
+def _below_scratch(path: Path) -> Path:
+    """`path` resolved, once it lies below the system's temporary directory."""
+    resolved = path.resolve()
+    if not resolved.is_relative_to(Path(tempfile.gettempdir()).resolve()):
+        message = f"the fragment {path} lies outside the scratch directory"
+        raise ValueError(message)
+    return resolved
+
+
 def write_fragment(path: Path, fragment: dict[str, object]) -> None:
-    """Write `fragment` whole: to a temporary file, renamed into place."""
-    temporary = path.with_suffix(".tmp")
-    # The parent names the fragment's path in its own scratch directory.
-    temporary.write_text(json.dumps(fragment))  # NOSONAR(S8707)
-    temporary.replace(path)
+    """Write `fragment` whole: to a temporary file, renamed into place.
+
+    The parent names the fragment's path in its own scratch directory; a path outside
+    the system's temporary directory is refused.
+    """
+    destination = _below_scratch(path)
+    temporary = destination.with_suffix(".tmp")
+    temporary.write_text(json.dumps(fragment))
+    temporary.replace(destination)
 
 
 def read_fragment(path: Path) -> dict[str, object]:

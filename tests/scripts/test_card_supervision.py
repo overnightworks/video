@@ -8,6 +8,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -125,6 +126,21 @@ def test_a_fragment_is_whole_or_absent_when_its_rename_is_interrupted(
 
     monkeypatch.setattr(Path, "replace", interrupted)
     with pytest.raises(KeyboardInterrupt):
+def test_a_fragment_outside_the_scratch_directory_is_refused_and_written_nowhere(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(scratch))
+    outside = tmp_path / "outside.json"
+
+    with pytest.raises(ValueError, match="outside the scratch directory"):
+        write_fragment(outside, {"cells": {}})
+
+    assert not outside.exists()
+    assert not outside.with_suffix(".tmp").exists()
+
+
         write_fragment(fragment, {"cells": {"first": 1, "second": 2}})
 
     assert json.loads(fragment.read_text()) == {"cells": {"first": 1}}
