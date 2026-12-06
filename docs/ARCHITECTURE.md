@@ -157,6 +157,9 @@ proves what only a browser shows. The image test starts the built image as the d
 does, with no network and no card; a card-only module starts it with the card, which only the
 operator's free card runs. The card proof drives the same service on the card and
 records figures; the calls that need a card live in one module that coverage excludes.
+That module also makes the provider sleep while it waits for the card: upstream
+synchronises the card inside each render, so it replaces `torch.cuda.synchronize` with a
+blocking event, and a render does not spin a CPU the service shares.
 
 ## Constraints and reasons
 
