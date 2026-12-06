@@ -1,0 +1,128 @@
+"""The stop of the group's process: a signal records it, the group ends on the record.
+
+A handler that raised, waited or took a lock would run inside whatever the stopped
+code was doing, in the middle of a lock the handler's own work needs. The handler
+only records; the waits and the async drive read the record and end through their
+ordinary `finally` chain. A teardown that still overruns leaves every stack in the
+log before `probe-run` kills the group's process.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import faulthandler
+import signal
+import sys
+import time
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Final
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Coroutine, Iterator
+    from typing import IO
+
+STOP_SIGNALS: Final = (signal.SIGINT, signal.SIGTERM)
+SIGNAL_EXIT_BASE: Final = 128
+# How long `probe-run` leaves the group's process after a stop before it kills it.
+KILL_GRACE_SECONDS: Final = 30
+# Early enough that the stacks are written before the kill.
+STACKS_AFTER_STOP_SECONDS: Final = KILL_GRACE_SECONDS - 5
+
+
+class Stop:
+    """The first stop the group's process has seen."""
+
+    def __init__(self) -> None:
+        """Start with no stop."""
+        self.signum = 0
+        self._stacks_to: IO[bytes] | None = None
+        self._armed = False
+
+    def record(self, signum: int, _frame: object = None) -> None:
+        """Remember the first stop. It never raises, waits or takes a lock."""
+        if not self.signum:
+            self.signum = signum
+
+    @property
+    def recorded(self) -> bool:
+        """Whether a stop has arrived; its signal is the `signum`, else 0."""
+        return bool(self.signum)
+
+    def wait(self, seconds: float) -> bool:
+        """Wait `seconds`; whether a stop is recorded by then.
+
+        A flag the handler sets and the wait reads, not a `threading.Event`: its lock
+        could be held by the very code the signal interrupted.
+        """
+        time.sleep(seconds)
+        return self.recorded
+
+    def begin_ending(self) -> None:
+        """Arm, once, the dump of every stack should the teardown overrun the grace."""
+        if not self._armed:
+            self._armed = True
+            faulthandler.dump_traceback_later(
+                STACKS_AFTER_STOP_SECONDS, file=self._stacks_to or sys.stderr
+            )
+
+    def ending(self) -> SystemExit:
+        """The exit that ends the group on the recorded stop, as a signal's status."""
+        self.begin_ending()
+        return SystemExit(SIGNAL_EXIT_BASE + self.signum)
+
+    @contextmanager
+    def stacks_into(self, file: IO[bytes]) -> Iterator[None]:
+        """Dump the stacks into `file`, which stays open until the block ends."""
+        self._stacks_to = file
+        try:
+            yield
+        finally:
+            faulthandler.cancel_dump_traceback_later()
+            self._armed = False
+            self._stacks_to = None
+
+
+STOP: Final = Stop()
+
+
+async def _until_stopped[Result](
+    work: Coroutine[object, object, Result], on_stop: Callable[[], None]
+) -> Result:
+    loop = asyncio.get_running_loop()
+    task = loop.create_task(work)
+
+    def end(signum: int) -> None:
+        STOP.record(signum)
+        STOP.begin_ending()
+        on_stop()
+        task.cancel()
+
+    before = [signal.getsignal(stopping) for stopping in STOP_SIGNALS]
+    for stopping in STOP_SIGNALS:
+        loop.add_signal_handler(stopping, end, stopping)
+    try:
+        if STOP.recorded:
+            end(STOP.signum)
+        return await task
+    finally:
+        for stopping, handler in zip(STOP_SIGNALS, before, strict=True):
+            loop.remove_signal_handler(stopping)
+            signal.signal(stopping, handler)
+
+
+def run_until_stopped[Result](
+    work: Coroutine[object, object, Result], on_stop: Callable[[], None]
+) -> Result:
+    """Run `work` in an event loop of its own; a stop cancels it and ends the group.
+
+    The stop first calls `on_stop`, which ends what the drive's teardown would wait
+    on, the service whose connections it closes, and then cancels `work`, so its
+    `finally` blocks run in the loop. The handlers the loop took are the caller's
+    again when the run ends.
+    """
+    with asyncio.Runner() as runner:
+        try:
+            return runner.run(_until_stopped(work, on_stop))
+        except asyncio.CancelledError:
+            # Only a recorded stop cancels `work`.
+            raise STOP.ending() from None

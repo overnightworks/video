@@ -46,7 +46,6 @@ from card_drive import (
     EVENT_WITHIN_SECONDS,
     FAKE_PROVIDER,
     KERNEL,
-    STOP_SIGNALS,
     DriveError,
     ProcessControl,
     opened_session,
@@ -56,6 +55,7 @@ from card_drive import (
 from card_identity import LOOK_NAMES, throwaway_identity
 from card_memory import GroupWatch
 from card_record import FREE_MEMORY_LINE
+from card_stop import STOP_SIGNALS, run_until_stopped
 from card_supervision import (
     CHILD_MARKER,
     Stops,
@@ -426,7 +426,9 @@ def _child(arguments: argparse.Namespace) -> int:
             provider=_provider_of(arguments),
         ) as service,
     ):
-        ended = asyncio.run(_show(service, identity, audio, arguments))
+        ended = run_until_stopped(
+            _show(service, identity, audio, arguments), service.stop
+        )
     print(f"ended: {ended.reason}")
     return 1 if ended.failed else 0
 

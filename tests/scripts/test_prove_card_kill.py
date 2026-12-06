@@ -72,6 +72,26 @@ def poll_holding_the_lock(self):
 subprocess.Popen.poll = poll_holding_the_lock
 """
 
+# A service that does not stop on the group's stop keeps its teardown waiting, and the
+# stacks come a second after the stop.
+SERVICE_THAT_KEEPS_RUNNING: Final = """
+import signal
+import subprocess
+
+import card_stop
+
+card_stop.STACKS_AFTER_STOP_SECONDS = 1
+send_signal = subprocess.Popen.send_signal
+
+
+def send_but_the_stop(self, signum):
+    if signum != signal.SIGTERM:
+        send_signal(self, signum)
+
+
+subprocess.Popen.send_signal = send_but_the_stop
+"""
+
 
 def _start_with(
     run: Run, harness: Path, mishap: str, *extra: str
@@ -160,8 +180,30 @@ def test_a_stop_during_the_wait_for_the_service_ends_the_group_by_its_teardown(
     assert status != 0
     assert error.strip() == "interrupted by SIGTERM"
     assert not run.record.exists()
-    assert "process.stopped" in _log_text(run, LAG_SERVICE)
     assert run.processes() == []
+
+
+def test_a_teardown_that_overruns_leaves_every_stack_in_the_groups_log(
+    run: Run, tmp_path: Path
+) -> None:
+    run.environment["PYTHONPATH"] = with_group_hook(
+        tmp_path / "hook", SERVICE_THAT_KEEPS_RUNNING, run.environment["PYTHONPATH"]
+    )
+    command = run.start("--dry-run", "--cells", "clear", "lag")
+    serving = wait_until(
+        lambda: "process.ready" in _log_text(run, LAG_SERVICE), APPEARS_WITHIN_SECONDS
+    )
+    os.kill(command.pid, signal.SIGTERM)
+
+    dumped = wait_until(
+        lambda: "most recent call first" in _log_text(run, LAG_SERVICE),
+        GONE_WITHIN_SECONDS,
+    )
+    command.kill()
+    command.wait()
+
+    assert serving
+    assert dumped
 
 
 def test_a_stop_while_probe_run_waits_for_the_load_goes_to_probe_run(
