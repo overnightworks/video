@@ -1,7 +1,0 @@
-claim_id = "fa63b05680994219837f9e418b00d562"
-agent = "Claude 175f495e-fbb9-435f-83cc-005bcc582d61"
-role = "builder"
-base = "c99a4b85dfeefff1bd3dec801e9461c4697e4139"
-branch = "claude/issue-223-one-loud-sample-builder"
-scope = ["providers/fake/tests/test_video_provider_fake.py", "tests/support/pcm_support.py", "tests/test_session_sentences.py"]
-opened_commit = "a40ffd16fd92ea4a754cf800b287ccf4de561503"
