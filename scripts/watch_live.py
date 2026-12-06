@@ -342,12 +342,16 @@ async def _show(
                     end_when_unwatched(service, page, arguments.idle_seconds, over)
                 ),
             ]
-            print(f"watch at http://{HOST}:{bound.getsockname()[1]}/", flush=True)
-            result = await ended.get()
-            for watcher in watchers:
-                watcher.cancel()
-            server.should_exit = True
-            await serving
+            try:
+                print(f"watch at http://{HOST}:{bound.getsockname()[1]}/", flush=True)
+                result = await ended.get()
+            finally:
+                # A stop cancels this task here too: the server still ends through
+                # its own shutdown, never by the runner's cancel at the loop's close.
+                for watcher in watchers:
+                    watcher.cancel()
+                server.should_exit = True
+                await serving
     return result
 
 
