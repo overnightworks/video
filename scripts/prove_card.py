@@ -37,7 +37,6 @@ from card_cells import (
     HOLD_SECONDS,
     Drive,
     Hold,
-    beside,
 )
 from card_contention import cpu_set
 from card_drive import (
@@ -59,6 +58,7 @@ from card_record import (
     CompilerHome,
     NotMeasuredError,
     Reason,
+    beside,
     closed_record,
     completed_cells,
     completed_service,
@@ -467,9 +467,7 @@ def run_group(
     log = _group_log(arguments.record, group.name)
     cells: dict[str, object] = {}
     with (
-        voice_of_group(
-            name, arguments, beside(arguments.record, "voice-command.log")
-        ) as voice,
+        voice_of_group(name, arguments) as voice,
         throwaway_identity(scratch, arguments.look_image_bytes) as identity,
         start_service(
             identity,

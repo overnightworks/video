@@ -29,6 +29,7 @@ from card_record import (
     ENCODER_CORES_LINE,
     FIRST_OUTPUT_LINE,
     FRAMES_PER_SECOND_LINE,
+    beside,
     judged,
     value_of,
 )
@@ -88,11 +89,6 @@ class Drive:
     def session(self, look: str) -> AbstractAsyncContextManager[Session]:
         """An opened session on `look`."""
         return opened_session(self.service, self.identity, look)
-
-
-def beside(record: Path, suffix: str) -> Path:
-    """A path beside `record`, named after it."""
-    return record.with_name(f"{record.stem}.{suffix}")
 
 
 def _sentence_figures(

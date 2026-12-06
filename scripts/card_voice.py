@@ -35,6 +35,7 @@ from card_record import (
     VOICE_ROUTE,
     NotMeasuredError,
     Reason,
+    beside,
     completed_cells,
 )
 from card_stop import KILL_GRACE_SECONDS, STOP
@@ -285,11 +286,12 @@ def running_voice(
 
 
 def voice_of_group(
-    group: str, arguments: argparse.Namespace, log: Path
+    group: str, arguments: argparse.Namespace
 ) -> AbstractContextManager[Voice | None]:
     """The running voice of the voice group, nothing for any other group."""
     if group != VOICE_GROUP:
         return nullcontext()
+    log = beside(arguments.record, "voice-command.log")
     return running_voice(arguments, log, arguments.fragment)
 
 

@@ -167,6 +167,11 @@ SERVICE_FIGURES: Final = (
 )
 
 
+def beside(record: Path, suffix: str) -> Path:
+    """A path beside `record`, named after it."""
+    return record.with_name(f"{record.stem}.{suffix}")
+
+
 def value_of(value: object) -> Figure:
     """A figure with no line to judge it by."""
     return {"value": value}
