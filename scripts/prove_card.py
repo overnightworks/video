@@ -67,7 +67,7 @@ from card_record import (
     service_figures,
     value_of,
 )
-from card_stop import STOP_SIGNALS, run_until_stopped
+from card_stop import STOP, STOP_SIGNALS
 from card_supervision import (
     CHILD_MARKER,
     Probed,
@@ -397,7 +397,7 @@ def _drive_cells(
     save: Callable[[GroupOutcome], None],
 ) -> GroupOutcome:
     """Drive `names` in turn; a stop ends the group, the service stopped first."""
-    return run_until_stopped(
+    return STOP.run_until_stopped(
         _cells_in_turn(group, names, drive, cells, save), drive.service.stop
     )
 

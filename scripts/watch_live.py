@@ -55,7 +55,7 @@ from card_drive import (
 from card_identity import LOOK_NAMES, throwaway_identity
 from card_memory import GroupWatch
 from card_record import FREE_MEMORY_LINE
-from card_stop import STOP_SIGNALS, run_until_stopped
+from card_stop import STOP, STOP_SIGNALS
 from card_supervision import (
     CHILD_MARKER,
     Stops,
@@ -426,7 +426,7 @@ def _child(arguments: argparse.Namespace) -> int:
             provider=_provider_of(arguments),
         ) as service,
     ):
-        ended = run_until_stopped(
+        ended = STOP.run_until_stopped(
             _show(service, identity, audio, arguments), service.stop
         )
     print(f"ended: {ended.reason}")
