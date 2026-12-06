@@ -185,7 +185,7 @@ STACKS_AFTER_THE_CLEANUPS: Final = (
             _stacks_after(1),
             True,
             "most recent call first",
-            id="a_service_that_keeps_running",
+            id="a_stopped_service_that_holds_the_stop",
         ),
         pytest.param(
             STACKS_AFTER_THE_CLEANUPS,
