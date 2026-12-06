@@ -134,6 +134,7 @@ def live(run: Run, package: Path, harness: Path) -> Callable[..., Live]:
         card: bool = False,
         mishap: str | None = None,
     ) -> Live:
+        run.reach_the_page_from_the_host()
         if card:
             run.in_card_mode()
         return Live(

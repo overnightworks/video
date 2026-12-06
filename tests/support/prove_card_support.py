@@ -17,6 +17,7 @@ from video_provider_fake import worker as fake_worker
 
 import card_cells
 from card_record import FREE_MEMORY_LINE, LagFigure, Verdict
+from card_supervision import CHILD_MARKER
 from video_service.config import Settings
 
 if TYPE_CHECKING:
@@ -47,9 +48,9 @@ SERVICE_COMMAND: Final = "video_service"
 # A stand-in for the fleet's `probe-run`, which waits on the machine's load and then
 # starts the command inside a pid, network and user namespace of its own, as the real
 # one does: `pasta`, then `unshare` with the caller's uid and gid, then `timeout`. Its
-# parent-death signal and its relay of a stop to `timeout` through the namespace's
-# first process are the real one's, and it keeps running beside `pasta` until the
-# command's status has come out of the namespace.
+# parent-death signal and its relay of a stop (INT, HUP or TERM, as one TERM) to
+# `timeout` through the namespace's first process are the real one's, and it keeps
+# running beside `pasta` until the command's status has come out of the namespace.
 PROBE_RUN_STAND_IN: Final = r"""#!/usr/bin/env bash
 armed=--armed
 [[ ${1-} == "$armed" ]] || exec setpriv --pdeathsig TERM "$0" "$armed" "$@"
@@ -58,11 +59,12 @@ echo "$*" >> "$PROBE_RUN_LOG"
 while [ -n "$PROBE_RUN_HOLD" ] && [ ! -e "$PROBE_RUN_HOLD" ]; do sleep 0.05; done
 # The command line is `-k GRACE CAP command...`: a test may cut the cap.
 if [ -n "$PROBE_RUN_CAP" ]; then set -- "$1" "$2" "$PROBE_RUN_CAP" "${@:4}"; fi
-status_directory=$(mktemp -d)
+# Beside the log, not in the command's scratch: a kill of the stand-in leaves it.
+status_directory=$(mktemp -d "$(dirname "$PROBE_RUN_LOG")/status.XXXXXX")
 trap 'rm -rf "$status_directory"' EXIT
 stopped=""
 relay_stop() { stopped=1; }
-trap relay_stop TERM
+trap relay_stop INT HUP TERM
 pasta --ipv4-only --config-net -- /bin/bash -c '
     status=$1 uid=$2 gid=$3; shift 3
     unshare --user --map-user="$uid" --map-group="$gid" timeout "$@"
@@ -86,6 +88,15 @@ while kill -0 "$pasta" 2>/dev/null; do
 done
 wait "$pasta" 2>/dev/null
 exit "$(cat "$status_directory/status" 2>/dev/null || echo 1)"
+"""
+# The stand-in of a run that drives the live page from the host: `timeout` without the
+# namespaces, since the page listens on the loopback of its own network, which
+# `probe-run`'s namespace does not forward to the host.
+HOST_NETWORK_PROBE_RUN_STAND_IN: Final = """#!/usr/bin/env bash
+echo "$*" >> "$PROBE_RUN_LOG"
+# The command line is `-k GRACE CAP command...`: a test may cut the cap.
+if [ -n "$PROBE_RUN_CAP" ]; then set -- "$1" "$2" "$PROBE_RUN_CAP" "${@:4}"; fi
+exec setpriv --pdeathsig TERM timeout "$@"
 """
 # A stand-in for `nvidia-smi` that answers with what the test wrote to the reading file:
 # a line `used, free, total`, `fail` or `hang`, after the delay the test sets; every
@@ -224,17 +235,21 @@ def process_state(pid: int) -> str | None:
         return None
 
 
+def environment_entries(pid: int) -> list[bytes]:
+    """The `name=value` entries of the process's environment, none once unreadable."""
+    try:
+        return Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+    except OSError:
+        return []
+
+
 def marked_processes(name: str, value: str) -> dict[int, str]:
     """The live processes whose environment holds `name=value`, by pid, with state."""
     found = {}
     for entry in Path("/proc").iterdir():
         if not entry.name.isdigit():
             continue
-        try:
-            environment = (entry / "environ").read_bytes().split(b"\0")
-        except OSError:
-            continue
-        if f"{name}={value}".encode() in environment:
+        if f"{name}={value}".encode() in environment_entries(int(entry.name)):
             state = process_state(int(entry.name))
             if state not in {None, "Z"}:
                 found[int(entry.name)] = state
@@ -368,6 +383,12 @@ class Run:
         """Have the `probe-run` stand-in end the command after `seconds`."""
         self.environment = self.environment | {"PROBE_RUN_CAP": str(seconds)}
 
+    def reach_the_page_from_the_host(self) -> None:
+        """Have the `probe-run` stand-in start the command in the host's network."""
+        (self.directory / "bin" / "probe-run").write_text(
+            HOST_NETWORK_PROBE_RUN_STAND_IN
+        )
+
     def in_card_mode(self, *, cap_mb: int = CAP_MB) -> None:
         """Set the operator's two provider settings, for a run without `--dry-run`."""
         self.environment = self.environment | {
@@ -429,9 +450,21 @@ class Run:
         return pid
 
     def group_pid(self) -> int:
-        """The process id of the group's process, as it names itself."""
-        (pid_file,) = self.scratch.glob("prove-card-record-*/*.pid")
-        return int(pid_file.read_text())
+        """The process id of the group's process: the command that carries the group.
+
+        Its id is the host's, which the command's own `getpid` does not give inside
+        `probe-run`'s namespace.
+        """
+        (pid,) = (
+            pid
+            for pid, line in self.alive().items()
+            if line.split("\0")[1:2] == [str(COMMAND)]
+            and any(
+                entry.startswith(f"{CHILD_MARKER}=".encode())
+                for entry in environment_entries(pid)
+            )
+        )
+        return pid
 
     def logs(self) -> list[Path]:
         """The service logs beside the record."""

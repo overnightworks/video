@@ -251,7 +251,7 @@ with (
         directory / "service.log",
         max_lag_ms=500,
         compiler_home=directory,
-        service_pid_file=directory / "service.record",
+        service_started_file=directory / "service.record",
     ) as service,
 ):
     pids = [service.process.pid, *card_drive.worker_pids(service.process.pid)]
@@ -535,7 +535,7 @@ def service_on(
         tmp_path / "service.log",
         max_lag_ms=500,
         compiler_home=tmp_path,
-        service_pid_file=tmp_path / "service.record",
+        service_started_file=tmp_path / "service.record",
         provider=provider,
     )
 
@@ -578,6 +578,8 @@ def test_a_service_that_does_not_become_ready_is_a_drive_error_and_leaves_no_pro
         monkeypatch.setattr(
             card_drive, "ready_within_seconds", lambda _looks: ready_within
         )
+    marker = uuid.uuid4().hex
+    monkeypatch.setenv(MARKER, marker)
 
     with (
         card_identity.throwaway_identity(tmp_path) as identity,
@@ -586,7 +588,8 @@ def test_a_service_that_does_not_become_ready_is_a_drive_error_and_leaves_no_pro
     ):
         pytest.fail("the service started")
 
-    assert ended(int((tmp_path / "service.record").read_text()))
+    assert (tmp_path / "service.record").exists()
+    assert marked_processes(MARKER, marker) == {}
 
 
 def test_a_log_line_the_service_never_writes_is_a_drive_error(
