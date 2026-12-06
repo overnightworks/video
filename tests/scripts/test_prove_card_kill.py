@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import signal
-import subprocess
+import time
 from typing import TYPE_CHECKING, Final
 
 import pytest
@@ -20,6 +20,7 @@ from support.prove_card_support import (
     DEFAULT_LAG_MS,
     GONE_WITHIN_SECONDS,
     LAG_SERVICE,
+    LOAD_SECONDS,
     Run,
     ended,
     is_cell_not_measured,
@@ -29,11 +30,14 @@ from support.prove_card_support import (
 from support.wait_support import wait_until
 
 if TYPE_CHECKING:
+    import subprocess
     from pathlib import Path
 
 TEST_MARGIN_SECONDS: Final = 15
 GROUP_RUNS_THROUGH_SECONDS: Final = 240
 TOP_ENDS_WITHIN_SECONDS: Final = 60
+# A stop ends the group by its own teardown, far inside the grace the kill waits.
+STOP_ENDS_WITHIN_SECONDS: Final = 10
 GROUP_FOLLOWS_SECONDS: Final = (
     card_drive.STOP_WITHIN_SECONDS
     + card_drive.KILL_MARGIN_SECONDS
@@ -49,6 +53,34 @@ import time
 threading.Thread(target=time.sleep, args=(3600,)).start()
 """
 
+# The service's status is being read, its lock held, when the stop arrives: the lock
+# `Popen` takes to reap a child, which a handler that waits for the same child waits on
+# forever.
+POLL_HOLDING_ITS_LOCK: Final = """
+import os
+import subprocess
+import time
+from pathlib import Path
+
+
+def poll_holding_the_lock(self):
+    with self._waitpid_lock:
+        Path(os.environ["POLL_HOLDS_THE_LOCK"]).touch()
+        time.sleep(0.2)
+
+
+subprocess.Popen.poll = poll_holding_the_lock
+"""
+
+
+def _stacks_after(seconds: int) -> str:
+    """A group hook that has the stacks come `seconds` after the stop."""
+    return f"""
+import card_stop
+
+card_stop.STACKS_AFTER_STOP_SECONDS = {seconds}
+"""
+
 
 def _start_with(
     run: Run, harness: Path, mishap: str, *extra: str
@@ -59,7 +91,7 @@ def _start_with(
     )
 
 
-def test_a_worker_that_outlives_its_service_is_counted_and_ended_by_the_top(
+def test_a_worker_that_outlives_its_service_ends_with_the_namespace_of_the_group(
     run: Run,
 ) -> None:
     command = run.start("--dry-run", "--cells", "viewer")
@@ -78,7 +110,9 @@ def test_a_worker_that_outlives_its_service_is_counted_and_ended_by_the_top(
     assert serving
     assert workers
     assert status != 0
-    assert entry["processes_left_after_stop"] == value_of(len(workers))
+    # The namespace's first process ends with the group's command, which takes every
+    # process of the namespace with it before the top's kill counts any.
+    assert entry["processes_left_after_stop"] == value_of(0)
     assert entry["processes_alive_after_kill"] == value_of(0)
     assert is_not_measured(entry["stop_to_exit_ms"], Reason.EXITED_BEFORE_STOP)
     assert is_not_measured(record["cells"]["viewer"], Reason.CELL_FAILED)
@@ -98,68 +132,92 @@ def test_a_subreaper_that_cannot_be_set_ends_the_command_before_any_group_starts
     assert run.processes() == []
 
 
-def test_a_stop_during_the_end_of_group_kill_is_held_and_sent_to_no_process(
+def test_a_stop_during_the_end_of_group_kill_is_held_and_leaves_nothing(
     run: Run, harness: Path
 ) -> None:
-    bystander = subprocess.Popen(["sleep", "60"])  # noqa: S607 - the test's own bystander
-    run.environment["BYSTANDER_PID"] = str(bystander.pid)
-    try:
-        status, error = run.finish(
-            _start_with(run, harness, "stop", "--dry-run", "--cells", "clear", "lag")
-        )
+    status, error = run.finish(
+        _start_with(run, harness, "stop", "--dry-run", "--cells", "clear", "lag")
+    )
 
-        assert status != 0
-        assert error.strip() == "interrupted by SIGTERM"
-        assert not run.record.exists()
-        assert len(run.probe_run_log.read_text().splitlines()) == 1
-        # The process the stand-in left below the top is the kill's to end.
-        assert run.processes() == []
-        assert bystander.poll() is None
-    finally:
-        bystander.kill()
-        bystander.wait()
+    assert status != 0
+    assert error.strip() == "interrupted by SIGTERM"
+    assert not run.record.exists()
+    assert len(run.probe_run_log.read_text().splitlines()) == 1
+    # The process the stand-in left below the top is the kill's to end.
+    assert run.processes() == []
+
+
+def test_a_stop_during_the_wait_for_the_service_ends_the_group_by_its_teardown(
+    run: Run, tmp_path: Path
+) -> None:
+    holding = tmp_path / "poll-holds-the-lock"
+    run.environment["POLL_HOLDS_THE_LOCK"] = str(holding)
+    run.environment["PYTHONPATH"] = with_group_hook(
+        tmp_path / "hook", POLL_HOLDING_ITS_LOCK, run.environment["PYTHONPATH"]
+    )
+    run.in_card_mode()
+    run.environment["WORKER_LOAD_SECONDS"] = str(LOAD_SECONDS)
+    command = run.start("--cells", "lag")
+    waiting = wait_until(holding.exists, APPEARS_WITHIN_SECONDS)
+    stopped_at = time.monotonic()
+    os.kill(command.pid, signal.SIGTERM)
+
+    status, error = run.finish(command)
+
+    assert waiting
+    assert time.monotonic() - stopped_at < STOP_ENDS_WITHIN_SECONDS
+    assert status != 0
+    assert error.strip() == "interrupted by SIGTERM"
+    assert not run.record.exists()
+    assert run.processes() == []
+
+
+# The stacks come after the cleanups, while the group's process joins a thread.
+STACKS_AFTER_THE_CLEANUPS: Final = (
+    _stacks_after(STOP_ENDS_WITHIN_SECONDS) + LINGERING_THREAD
+)
 
 
 @pytest.mark.parametrize(
-    "gone", [False, True], ids=["a_process_probe_run_did_not_start", "a_gone_process"]
+    ("hook", "service_is_stopped", "stack_of"),
+    [
+        pytest.param(
+            _stacks_after(1),
+            True,
+            "most recent call first",
+            id="a_stopped_service_that_holds_the_stop",
+        ),
+        pytest.param(
+            STACKS_AFTER_THE_CLEANUPS,
+            False,
+            "in _shutdown",
+            id="a_thread_after_the_cleanups",
+        ),
+    ],
 )
-def test_a_stop_is_not_forwarded_to_a_process_that_is_no_child_of_probe_run(
-    run: Run, harness: Path, *, gone: bool
+def test_a_teardown_that_overruns_leaves_every_stack_in_the_groups_log(
+    run: Run, tmp_path: Path, hook: str, *, service_is_stopped: bool, stack_of: str
 ) -> None:
-    bystander = subprocess.Popen(["sleep", "60"])  # noqa: S607 - the test's own bystander
-    signals = run.directory / "signals.log"
-    run.environment["SIGNALS_LOG"] = str(signals)
-    try:
-        command = _start_with(
-            run, harness, "record", "--dry-run", "--cells", "clear", "lag"
-        )
-        serving = wait_until(
-            lambda: "process.ready" in _log_text(run, LAG_SERVICE),
-            APPEARS_WITHIN_SECONDS,
-        )
-        if gone:
-            bystander.kill()
-            bystander.wait()
-        # The id the group's process wrote now names a process probe-run did not start,
-        # or none.
-        (pid_file,) = run.scratch.glob("prove-card-record-*/*.pid")
-        pid_file.write_text(str(bystander.pid))
-        os.kill(command.pid, signal.SIGTERM)
+    run.environment["PYTHONPATH"] = with_group_hook(
+        tmp_path / "hook", hook, run.environment["PYTHONPATH"]
+    )
+    command = run.start("--dry-run", "--cells", "clear", "lag")
+    serving = wait_until(
+        lambda: "process.ready" in _log_text(run, LAG_SERVICE), APPEARS_WITHIN_SECONDS
+    )
+    if service_is_stopped:
+        # A stopped service holds the group's own stop for its whole bound.
+        os.kill(run.service_pid(), signal.SIGSTOP)
+    os.kill(command.pid, signal.SIGTERM)
 
-        status, error = run.finish(command)
+    dumped = wait_until(
+        lambda: stack_of in _log_text(run, LAG_SERVICE), GONE_WITHIN_SECONDS
+    )
+    command.kill()
+    command.wait()
 
-        assert serving
-        assert status != 0
-        assert error.strip() == "interrupted by SIGTERM"
-        assert not run.record.exists()
-        assert len(run.probe_run_log.read_text().splitlines()) == 1
-        assert run.has_spoken()
-        assert signal.SIGTERM.value not in _signals_sent(signals)
-        assert run.processes() == []
-        assert (bystander.poll() is None) is not gone
-    finally:
-        bystander.kill()
-        bystander.wait()
+    assert serving
+    assert dumped
 
 
 def test_a_stop_while_probe_run_waits_for_the_load_goes_to_probe_run(
@@ -168,11 +226,13 @@ def test_a_stop_while_probe_run_waits_for_the_load_goes_to_probe_run(
     run.environment["PROBE_RUN_HOLD"] = str(tmp_path / "never-released")
     command = run.start("--dry-run", "--cells", "lag")
     held = wait_until(run.probe_run_log.exists, APPEARS_WITHIN_SECONDS)
+    stopped_at = time.monotonic()
     os.kill(command.pid, signal.SIGTERM)
 
     status, error = run.finish(command)
 
     assert held
+    assert time.monotonic() - stopped_at < STOP_ENDS_WITHIN_SECONDS
     assert status != 0
     assert error.strip() == "interrupted by SIGTERM"
     assert len(run.probe_run_log.read_text().splitlines()) == 1
@@ -196,48 +256,25 @@ def test_a_stop_that_arrives_before_the_top_forwards_stops_goes_to_probe_run(
     assert run.processes() == []
 
 
-def test_a_stop_is_forwarded_through_the_checked_send_to_the_child_of_probe_run(
-    run: Run, harness: Path
+def test_a_stop_during_a_cell_ends_the_group_through_its_own_teardown(
+    run: Run,
 ) -> None:
-    signals = run.directory / "signals.log"
-    run.environment["SIGNALS_LOG"] = str(signals)
-    command = _start_with(
-        run, harness, "record", "--dry-run", "--cells", "clear", "lag"
-    )
+    command = run.start("--dry-run", "--cells", "clear", "lag")
     serving = wait_until(
         lambda: "process.ready" in _log_text(run, LAG_SERVICE), APPEARS_WITHIN_SECONDS
     )
+    stopped_at = time.monotonic()
     os.kill(command.pid, signal.SIGTERM)
 
     status, error = run.finish(command)
 
     assert serving
+    assert time.monotonic() - stopped_at < STOP_ENDS_WITHIN_SECONDS
     assert status != 0
     assert error.strip() == "interrupted by SIGTERM"
     assert not run.record.exists()
     assert len(run.probe_run_log.read_text().splitlines()) == 1
-    assert signal.SIGTERM.value in _signals_sent(signals)
-    assert not run.has_spoken()
-    assert run.processes() == []
-
-
-def test_a_stop_is_sent_to_no_process_when_the_check_of_its_child_cannot_be_made(
-    run: Run, harness: Path
-) -> None:
-    command = _start_with(run, harness, "blind", "--dry-run", "--cells", "clear", "lag")
-    serving = wait_until(
-        lambda: "process.ready" in _log_text(run, LAG_SERVICE), APPEARS_WITHIN_SECONDS
-    )
-    os.kill(command.pid, signal.SIGTERM)
-
-    status, error = run.finish(command)
-
-    assert serving
-    assert status != 0
-    assert error.strip() == "interrupted by SIGTERM"
-    assert not run.record.exists()
-    assert len(run.probe_run_log.read_text().splitlines()) == 1
-    assert run.has_spoken()
+    assert "process.stopped" in _log_text(run, LAG_SERVICE)
     assert run.processes() == []
 
 

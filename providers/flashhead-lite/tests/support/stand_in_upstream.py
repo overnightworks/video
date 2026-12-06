@@ -249,6 +249,7 @@ class StandInCard:
         return CardCalls(
             memory=self._memory,
             limit_allocator=self._limit_allocator,
+            sleep_while_waiting=self._sleep_while_waiting,
             load=self._load,
         )
 
@@ -261,6 +262,9 @@ class StandInCard:
     def _limit_allocator(self, fraction: float) -> None:
         self.events.append("limit")
         self.fraction = fraction
+
+    def _sleep_while_waiting(self) -> None:
+        self.events.append("sleep")
 
     def _load(
         self, weights: Weights, *, model_type: str, world_size: int

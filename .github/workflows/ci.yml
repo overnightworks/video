@@ -18,7 +18,9 @@ permissions:
 jobs:
   video:
     name: "Video: lint, tests"
-    runs-on: ubuntu-24.04
+    # The card proof's stand-in forms a user namespace through pasta; the passt of Ubuntu 24.04
+    # has no AppArmor profile that allows it under the runner's restriction of user namespaces.
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - name: Check out the event commit
@@ -27,7 +29,7 @@ jobs:
           persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
@@ -44,6 +46,12 @@ jobs:
 
       - name: Check formatting
         run: uv run --locked --no-build ruff format --check
+
+      # The card proof's probe-run stand-in runs its command in a network namespace that
+      # pasta forms, as the real probe-run does.
+      - name: Install passt
+        # runtime-install: passt is the userspace network helper the stand-in's tests drive, and installing it keeps them independent of the image's package set
+        run: sudo apt-get install --yes --no-install-recommends passt
 
       - name: Test
         env:
@@ -86,7 +94,7 @@ jobs:
           submodules: true
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: |
@@ -152,7 +160,7 @@ jobs:
           package_json_file: packages/browser/package.json
 
       - name: Install Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: packages/browser/package.json
           check-latest: true
@@ -191,7 +199,7 @@ jobs:
           persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
@@ -206,7 +214,7 @@ jobs:
           package_json_file: packages/browser/package.json
 
       - name: Install Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: packages/browser/package.json
           check-latest: true
@@ -305,7 +313,7 @@ jobs:
           persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: uv.lock
@@ -363,7 +371,7 @@ jobs:
       - image
       - coverage
     if: always()
-    uses: overnightworks/quality/.github/workflows/gate.yml@4a710ae22fe86de793fd3b528f010b5edc76f403 # v0.33.0
+    uses: overnightworks/quality/.github/workflows/gate.yml@04127d6b24a4a4ab550fba475faaf831d5253be9 # v0.34.0
     with:
       coverage-artifact: coverage
     permissions:

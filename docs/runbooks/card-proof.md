@@ -41,7 +41,8 @@ VIDEO_PROVIDER_ROOT=$PWD/providers VIDEO_CARD_MEMORY_MB=7168 \
   pins the group to those CPUs and `--busy-workers` (which needs `--cpus`) starts that
   many spinning processes on them, all ended with the group. It records fps, `ended_by`, `max_behind_ms`,
   `max_idle_call_ms`, the group's thread count, the busy workers per CPU and the
-  service's and the provider's run-queue delay over the hold, each its own figure. A
+  service's and the provider's CPU seconds (`service_cpu_seconds`, `provider_cpu_seconds`:
+  the time on a CPU) and run-queue delay over the hold, each its own figure. A
   dry run's hold drives the fake at the card's cost (512x512, 24 frames and 0.6 s a
   render), so give it a lag above one render. A session that ends early (`late_frame`
   after a few seconds) is the hold's measured figure in the record (`ended_by`,
@@ -86,8 +87,9 @@ that was not measured marked `not_measured` and its reason.
 - `record.json`: the figures.
 - `record.viewer.mp4` and `record.viewer-sheet-<n>.png`: one viewer's audio and
   video, and contact sheets of it; judge the picture by eye.
-- `record.<group>.log`: each group's service log; `record.voice-command.log` is the voice
-  command's standard error.
+- `record.<group>.log`: each group's service log. After a stop (INT or TERM) whose
+  teardown outlasts 25 seconds it also holds every stack of the group's process.
+  `record.voice-command.log` is the voice command's standard error.
 
 A dry run's figures are the fake's (a 256x256 picture on any host, the hold's at the
 card's cost): only a run on the card shows timing, memory and the picture.

@@ -185,6 +185,16 @@ def test_start_caps_the_allocator_before_it_loads_anything(
     assert rig.card.fraction is not None
 
 
+def test_start_makes_the_card_waits_sleep_before_upstream_can_wait(
+    make_rig: Callable[..., _Rig],
+) -> None:
+    rig = make_rig()
+
+    rig.start()
+
+    assert rig.card.events.index("sleep") < rig.card.events.index("load")
+
+
 def test_start_loads_from_the_weights_the_provider_owns(
     make_rig: Callable[..., _Rig], tmp_path: Path
 ) -> None:
@@ -256,6 +266,7 @@ def test_start_refuses_before_it_caps_or_loads_when_the_card_cannot_serve(
         rig.start()
 
     assert "limit" not in rig.card.events
+    assert "sleep" not in rig.card.events
     assert "load" not in rig.card.events
 
 

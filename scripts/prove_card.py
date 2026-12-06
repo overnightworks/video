@@ -16,7 +16,6 @@ and each service's log is written there from the service's start.
 from __future__ import annotations
 
 import argparse
-import asyncio
 import json
 import logging
 import os
@@ -46,7 +45,6 @@ from card_drive import (
     FAKE_PROVIDER,
     KERNEL,
     PROVIDER_VARIABLE,
-    STOP_SIGNALS,
     Kill,
     ProcessControl,
     read_audio,
@@ -70,6 +68,7 @@ from card_record import (
     service_figures,
     value_of,
 )
+from card_stop import STOP, STOP_SIGNALS
 from card_supervision import (
     CHILD_MARKER,
     Probed,
@@ -79,7 +78,7 @@ from card_supervision import (
     begun_child,
     ended_below,
     read_fragment,
-    service_pid_file,
+    service_started_file,
     started_under_probe_run,
     write_fragment,
 )
@@ -387,7 +386,7 @@ def _chosen(group: _Group, arguments: argparse.Namespace) -> list[str]:
     return [name for name in GROUPS[group.kind] if name in arguments.cells]
 
 
-async def _drive_cells(
+async def _cells_in_turn(
     group: _Group,
     names: list[str],
     drive: Drive,
@@ -412,6 +411,19 @@ async def _drive_cells(
         save(GroupOutcome.RUNNING)
         return GroupOutcome.FAILED
     return GroupOutcome.DONE
+
+
+def _drive_cells(
+    group: _Group,
+    names: list[str],
+    drive: Drive,
+    cells: dict[str, object],
+    save: Callable[[GroupOutcome], None],
+) -> GroupOutcome:
+    """Drive `names` in turn; a stop ends the group, the service stopped first."""
+    return STOP.run_until_stopped(
+        _cells_in_turn(group, names, drive, cells, save), drive.service.stop
+    )
 
 
 def _drive_of(
@@ -449,11 +461,12 @@ def run_group(
 ) -> GroupOutcome:
     """Drive the cells of group `name` through one service, keeping its fragment.
 
-    The fragment is rewritten after each cell and when the group ends. A cell that
-    raises an `Exception` ends the group: it is `cell_failed`, the cells after it
-    `group_ended`, and the fragment holds both before the service stops. Anything else,
-    an interrupt's `SystemExit` included, is not caught. A service whose provider did
-    not load or whose look was not prepared runs no cell: each is not measured for it.
+    The fragment is rewritten after each cell and once more when the group ends. A cell
+    that raises an `Exception` ends the group: it is `cell_failed`, the cells after it
+    `group_ended`, and the fragment holds both before the service stops. A stop ends the
+    group through its teardown, uncaught. A service whose provider did not load or whose
+    look was not prepared runs no cell: every cell is not measured for that, and one
+    line on standard error says which step failed.
     """
     (group,) = (group for group in _groups(arguments) if group.name == name)
     audio = read_audio(arguments.audio)
@@ -466,8 +479,8 @@ def run_group(
             identity,
             log,
             max_lag_ms=group.lag_ms,
-            compiler_home=given.compiler_home,
-            service_pid_file=service_pid_file(arguments.fragment),
+            compiler_home=compiler_home,
+            service_started_file=service_started_file(arguments.fragment),
             provider=_provider_of(arguments, group),
         ) as service,
     ):
@@ -486,7 +499,7 @@ def run_group(
             )
 
         if (failure := failed_load(service)) is None:
-            outcome = asyncio.run(_drive_cells(group, names, drive, cells, save))
+            outcome = _drive_cells(group, names, drive, cells, save)
         else:
             reason, message = failure
             cells.update(completed_cells(names, {}, reason))

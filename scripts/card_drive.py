@@ -32,6 +32,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
 from card_identity import LOOK_NAMES
+from card_stop import KILL_GRACE_SECONDS, SIGNAL_EXIT_BASE, STOP, STOP_SIGNALS
 from video_client.session_wire import (
     BYTES_PER_SAMPLE,
     ClientEvent,
@@ -68,7 +69,6 @@ if TYPE_CHECKING:
 # On top of the service's own bounds for the provider's start and each preparation.
 READY_SLACK_SECONDS: Final = 30.0
 STOP_WITHIN_SECONDS: Final = 20.0
-KILL_GRACE_SECONDS: Final = 30
 # What the unwinding of the drive may take after the kill of a service that stayed.
 KILL_MARGIN_SECONDS: Final = 10.0
 # How long the kill below the caller passes until nothing below it is alive.
@@ -79,8 +79,6 @@ DRAIN_SECONDS: Final = 5
 POLL_SECONDS: Final = 0.02
 CHUNK_BYTES: Final = 8192
 MINIMUM_AUDIO_SECONDS: Final = 1
-STOP_SIGNALS: Final = (signal.SIGINT, signal.SIGTERM)
-_SIGNAL_EXIT_BASE: Final = 128
 _HOST: Final = "127.0.0.1"
 # The service's own settings name the variables that configure it.
 ENVIRONMENT_PREFIX: Final[str] = Settings.model_config["env_prefix"]
@@ -467,6 +465,30 @@ class Service:
         ticks = int(fields[_USER_TICKS_FIELD]) + int(fields[_SYSTEM_TICKS_FIELD])
         return ticks / os.sysconf("SC_CLK_TCK")
 
+    def stop(self) -> bool:
+        """Stop the service and time its exit; whether it exited within the bound.
+
+        The stop comes first and reaps the worker. A service that stays is killed
+        together with the worker groups that are its children at that moment. One that
+        had exited before the stop has no exit to time.
+        """
+        process = self.process
+        if process.poll() is not None:
+            return True
+        stopping = time.monotonic()
+        process.send_signal(signal.SIGTERM)
+        in_time = True
+        try:
+            process.wait(STOP_WITHIN_SECONDS)
+        except subprocess.TimeoutExpired:
+            in_time = False
+        elapsed_seconds = time.monotonic() - stopping
+        self.stop_to_exit_ms = round(elapsed_seconds * 1000)
+        if not in_time:
+            _kill(process.pid)
+            process.wait()
+        return in_time
+
     @property
     def base_url(self) -> str:
         """The service's HTTP origin."""
@@ -497,7 +519,8 @@ def _wait_until_ready(service: Service, started: float) -> None:
         if service.lines(_READY_EVENT):
             service.start_to_ready_ms = round((time.monotonic() - started) * 1000)
             return
-        time.sleep(POLL_SECONDS)
+        if STOP.wait(POLL_SECONDS):
+            raise STOP.ending()
     message = "the service was not ready in time"
     raise DriveError(message)
 
@@ -511,31 +534,6 @@ def _kill(service_pid: int) -> None:
         os.killpg(service_pid, signal.SIGKILL)
 
 
-def _stop(service: Service) -> bool:
-    """Stop the service and time its exit; whether it exited within the bound.
-
-    The stop comes first and reaps the worker. A service that stays is killed
-    together with the worker groups that are its children at that moment. One that
-    had exited before the stop has no exit to time.
-    """
-    process = service.process
-    if process.poll() is not None:
-        return True
-    stopping = time.monotonic()
-    process.send_signal(signal.SIGTERM)
-    in_time = True
-    try:
-        process.wait(STOP_WITHIN_SECONDS)
-    except subprocess.TimeoutExpired:
-        in_time = False
-    elapsed_seconds = time.monotonic() - stopping
-    service.stop_to_exit_ms = round(elapsed_seconds * 1000)
-    if not in_time:
-        _kill(process.pid)
-        process.wait()
-    return in_time
-
-
 def exit_on_stop(signum: int, _frame: object) -> None:
     """Turn the first stop into an exit that runs the cleanups; ignore a second.
 
@@ -546,23 +544,7 @@ def exit_on_stop(signum: int, _frame: object) -> None:
         signal.signal(stopping, signal.SIG_IGN)
     with Path(os.devnull).open("w", encoding="utf-8") as silence:
         os.dup2(silence.fileno(), sys.stderr.fileno())
-    sys.exit(_SIGNAL_EXIT_BASE + signum)
-
-
-def _stop_first(service: Service) -> Callable[[int, object], None]:
-    """A signal handler that stops the service before the exit unwinds the drive.
-
-    The drive's teardown waits on connections the service holds, so it hangs while
-    the service lives.
-    """
-
-    def stop(signum: int, frame: object) -> None:
-        for stopping in STOP_SIGNALS:
-            signal.signal(stopping, signal.SIG_IGN)
-        _stop(service)
-        exit_on_stop(signum, frame)
-
-    return stop
+    sys.exit(SIGNAL_EXIT_BASE + signum)
 
 
 def _service_environment(
@@ -599,13 +581,13 @@ def running_service(  # noqa: PLR0913 - each argument is a distinct input of the
     *,
     max_lag_ms: int,
     compiler_home: Path,
-    service_pid_file: Path,
+    service_started_file: Path,
     provider: Mapping[str, str] = FAKE_PROVIDER,
 ) -> Iterator[Service]:
     """Start the service, logging to `log`; the block's end stops it.
 
-    Its pid goes to `service_pid_file` right after the start, before the wait for
-    readiness, so the group's supervisor knows the service from any other child.
+    `service_started_file` is created right after the start, before the wait for
+    readiness: the group's supervisor learns from it that the service is started.
 
     `provider` holds the `VIDEO_` variables that choose the provider and its settings:
     the `fake` provider unless the caller gives the operator's. `compiler_home` is both
@@ -618,7 +600,7 @@ def running_service(  # noqa: PLR0913 - each argument is a distinct input of the
     environment = _service_environment(
         identity, port := _free_port(), max_lag_ms, compiler_home, provider
     )
-    with log.open("wb") as output:
+    with log.open("wb") as output, STOP.stacks_into(output):
         started = time.monotonic()
         process = subprocess.Popen(  # noqa: S603 - fixed tools and this interpreter
             [*parent_death_command("KILL"), sys.executable, "-m", "video_service"],
@@ -627,18 +609,13 @@ def running_service(  # noqa: PLR0913 - each argument is a distinct input of the
             stderr=subprocess.STDOUT,
             start_new_session=True,
         )
-        service_pid_file.write_text(str(process.pid))
+        service_started_file.touch()
         service = Service(process, port, log)
-        previous = [
-            signal.signal(stopping, _stop_first(service)) for stopping in STOP_SIGNALS
-        ]
         try:
             _wait_until_ready(service, started)
             yield service
         finally:
-            stopped_in_time = _stop(service)
-            for stopping, handler in zip(STOP_SIGNALS, previous, strict=True):
-                signal.signal(stopping, handler)
+            stopped_in_time = service.stop()
     if not stopped_in_time:
         message = "the service did not exit after its stop and was killed"
         raise DriveError(message)

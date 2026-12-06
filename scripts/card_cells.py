@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING, Final, NamedTuple
 
 from card_contention import (
     busy_workers,
-    run_queue_delay_seconds,
+    on_cpu,
+    seconds_between,
     thread_count,
     waits,
 )
@@ -308,11 +309,11 @@ async def _hold(drive: Drive) -> object:
             provider_pids = worker_pids(service_pids[0])
             pids = [*service_pids, *provider_pids]
             service_before, provider_before = waits(service_pids), waits(provider_pids)
+            provider_cpu_before = on_cpu(provider_pids)
             window, _ = await timed(drive.service, _speaking_and_idle(drive, session))
-            service_delay = run_queue_delay_seconds(service_before, waits(service_pids))
-            provider_delay = run_queue_delay_seconds(
-                provider_before, waits(provider_pids)
-            )
+            service_delay = seconds_between(service_before, waits(service_pids))
+            provider_delay = seconds_between(provider_before, waits(provider_pids))
+            provider_cpu = seconds_between(provider_cpu_before, on_cpu(provider_pids))
             threads = thread_count(pids)
             frames = viewer.video_frames_in(window)
     line = await drive.service.line("session.ended")
@@ -326,6 +327,8 @@ async def _hold(drive: Drive) -> object:
         "threads": value_of(threads),
         "cpus": value_of(cpus),
         "busy_workers_per_cpu": value_of(drive.hold.busy_workers / len(cpus)),
+        "service_cpu_seconds": value_of(window.cores * window.seconds),
+        "provider_cpu_seconds": value_of(provider_cpu),
         "service_run_queue_delay_seconds": value_of(service_delay),
         "provider_run_queue_delay_seconds": value_of(provider_delay),
     }
