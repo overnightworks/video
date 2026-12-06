@@ -45,25 +45,32 @@ CELLS_BY_GROUP: Final = {
     kind: list(card_cells.GROUPS[kind]) for kind in ("lag", "wire")
 }
 SERVICE_COMMAND: Final = "video_service"
-# What both `probe-run` stand-ins do with their command line `-k GRACE CAP command...`:
-# log it, and cut the cap where a test asks for it.
-PROBE_RUN_COMMAND_LINE: Final = r"""echo "$*" >> "$PROBE_RUN_LOG"
-if [ -n "$PROBE_RUN_CAP" ]; then set -- "$1" "$2" "$PROBE_RUN_CAP" "${@:4}"; fi
-"""
 # A stand-in for the fleet's `probe-run`, which waits on the machine's load and then
 # starts the command inside a pid, network and user namespace of its own, as the real
 # one does: `pasta`, then `unshare` with the caller's uid and gid, then `timeout`. Its
 # parent-death signal and its relay of a stop (INT, HUP or TERM, as one TERM) to
 # `timeout` through the namespace's first process are the real one's, and it keeps
 # running beside `pasta` until the command's status has come out of the namespace.
-PROBE_RUN_STAND_IN: Final = (
-    r"""#!/usr/bin/env bash
+# Of its command line `-k GRACE CAP [-p PORT]... command...` it logs the whole, cuts
+# the cap where a test asks for it and, as the real one, forwards inbound only each
+# `-p` port, from the host's loopback to the namespace's.
+PROBE_RUN_STAND_IN: Final = r"""#!/usr/bin/env bash
 armed=--armed
 [[ ${1-} == "$armed" ]] || exec setpriv --pdeathsig TERM "$0" "$armed" "$@"
 shift
-"""
-    + PROBE_RUN_COMMAND_LINE
-    + r"""while [ -n "$PROBE_RUN_HOLD" ] && [ ! -e "$PROBE_RUN_HOLD" ]; do
+echo "$*" >> "$PROBE_RUN_LOG"
+if [ -n "$PROBE_RUN_CAP" ]; then set -- "$1" "$2" "$PROBE_RUN_CAP" "${@:4}"; fi
+timeout_options=("${@:1:3}")
+shift 3
+forwarded=""
+while [ "${1-}" = -p ]; do
+    forwarded=${forwarded:+$forwarded,}$2
+    shift 2
+done
+set -- "${timeout_options[@]}" "$@"
+inbound=(-t none -u none)
+[ -z "$forwarded" ] || inbound=(--host-lo-to-ns-lo -t "127.0.0.1/$forwarded" -u none)
+while [ -n "$PROBE_RUN_HOLD" ] && [ ! -e "$PROBE_RUN_HOLD" ]; do
     sleep 0.05
 done
 # Beside the log, not in the command's scratch: a kill of the stand-in leaves it.
@@ -75,7 +82,7 @@ trap relay_stop INT HUP TERM
 # As the real one does, pasta's INT and HUP and the namespace's signals are reset to
 # defaults for the command, and the command has the stand-in's standard input.
 env --default-signal=QUIT --ignore-signal=INT,HUP \
-    pasta --ipv4-only --config-net -- /bin/bash -c '
+    pasta --ipv4-only --config-net "${inbound[@]}" -- /bin/bash -c '
     status=$1 uid=$2 gid=$3; shift 3
     env --default-signal=INT,HUP,QUIT unshare --user --map-user="$uid" \
         --map-group="$gid" timeout "$@"
@@ -100,15 +107,6 @@ done
 wait "$pasta" 2>/dev/null
 exit "$(cat "$status_directory/status" 2>/dev/null || echo 1)"
 """
-)
-# The stand-in of a run that drives the live page from the host: `timeout` without the
-# namespaces, since the page listens on the loopback of its own network, which
-# `probe-run`'s namespace does not forward to the host.
-HOST_NETWORK_PROBE_RUN_STAND_IN: Final = (
-    "#!/usr/bin/env bash\n"
-    + PROBE_RUN_COMMAND_LINE
-    + 'exec setpriv --pdeathsig TERM timeout "$@"\n'
-)
 # A stand-in for `nvidia-smi` that answers with what the test wrote to the reading file:
 # a line `used, free, total`, `fail` or `hang`, after the delay the test sets; every
 # answer it gives is logged, so a test can tell which starts came after a reading.
@@ -393,12 +391,6 @@ class Run:
     def cut_the_cap(self, seconds: int) -> None:
         """Have the `probe-run` stand-in end the command after `seconds`."""
         self.environment = self.environment | {"PROBE_RUN_CAP": str(seconds)}
-
-    def reach_the_page_from_the_host(self) -> None:
-        """Have the `probe-run` stand-in start the command in the host's network."""
-        (self.directory / "bin" / "probe-run").write_text(
-            HOST_NETWORK_PROBE_RUN_STAND_IN
-        )
 
     def in_card_mode(self, *, cap_mb: int = CAP_MB) -> None:
         """Set the operator's two provider settings, for a run without `--dry-run`."""

@@ -38,6 +38,11 @@ def service_started_file(fragment: Path) -> Path:
     return fragment.with_suffix(".serving")
 
 
+def identity_directory(fragment: Path) -> Path:
+    """Where the group's process keeps its identity's keys; it exists once it began."""
+    return fragment.with_suffix(".identity")
+
+
 def write_fragment(path: Path, fragment: dict[str, object]) -> None:
     """Write `fragment` whole: to a temporary file, renamed into place."""
     temporary = path.with_suffix(".tmp")
@@ -59,9 +64,14 @@ def begun_child(fragment: Path) -> Path:
     """
     for stopping in STOP_SIGNALS:
         signal.signal(stopping, STOP.record)
-    directory = fragment.with_suffix(".identity")
+    directory = identity_directory(fragment)
     directory.mkdir()
     return directory
+
+
+def child_began(fragment: Path) -> bool:
+    """Whether the group's process began: `probe-run` started its command."""
+    return identity_directory(fragment).exists()
 
 
 def become_subreaper(control: ProcessControl) -> None:
@@ -229,9 +239,16 @@ class Probed(NamedTuple):
 
 
 def started_under_probe_run(
-    tail: list[str], group: str, fragment: Path, supervision: Supervision
+    tail: list[str],
+    group: str,
+    fragment: Path,
+    supervision: Supervision,
+    forwarded_port: int | None = None,
 ) -> Probed:
     """Run `tail` as the group's process under `probe-run`: its start and status.
+
+    `forwarded_port` is the loopback port that `probe-run` forwards from the host to
+    the group's process, which binds it.
 
     A card-mode group the card has no room for is refused before `probe-run` starts, and
     so is a group after a stop that arrived before it: nothing would forward that stop,
@@ -249,7 +266,15 @@ def started_under_probe_run(
         return Probed(started=False, status=None)
     if supervision.stops.recorded:
         return Probed(started=False, status=None)
-    command = [PROBE_RUN, "-k", str(KILL_GRACE_SECONDS), str(CAP_SECONDS), *tail]
+    forwarding = [] if forwarded_port is None else ["-p", str(forwarded_port)]
+    command = [
+        PROBE_RUN,
+        "-k",
+        str(KILL_GRACE_SECONDS),
+        str(CAP_SECONDS),
+        *forwarding,
+        *tail,
+    ]
     return Probed(started=True, status=run_child(command, group, fragment, supervision))
 
 

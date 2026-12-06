@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import os
 import re
@@ -18,7 +19,8 @@ import pytest
 from websockets.exceptions import ConcurrencyError, ConnectionClosedOK
 
 import watch_live
-from card_drive import Session
+from card_drive import KERNEL, Session
+from card_stop import STOP_SIGNALS
 from card_supervision import CAP_SECONDS, KILL_GRACE_SECONDS
 from support.browser_support import PACKAGE_BUILD, opened
 from support.kill_harness import top_command
@@ -37,7 +39,7 @@ from video_client.session_wire import ErrorEvent, SessionCreated, SessionFailure
 from video_client.wire import MAX_OFFER_BYTES, REFUSAL_STATUS, RefusalCode
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
     from card_identity import Identity
@@ -125,9 +127,7 @@ def package(run: Run) -> Path:
 def live(run: Run, package: Path, harness: Path) -> Callable[..., Live]:
     """Start the command on the fake provider, or on the card's stand-in.
 
-    A `mishap` runs it as the top of the kill harness case of that name. A run that
-    `connects` to the page starts in the host's network, since `probe-run`'s does not
-    forward the page's loopback; any other keeps `probe-run`'s layers.
+    A `mishap` runs it as the top of the kill harness case of that name.
     """
 
     def start(
@@ -135,10 +135,7 @@ def live(run: Run, package: Path, harness: Path) -> Callable[..., Live]:
         audio: list[Path] | None = None,
         card: bool = False,
         mishap: str | None = None,
-        connects: bool = True,
     ) -> Live:
-        if connects:
-            run.reach_the_page_from_the_host()
         if card:
             run.in_card_mode()
         return Live(
@@ -201,7 +198,7 @@ def test_the_service_is_given_the_portrait_as_its_one_look(
 def test_a_stop_signal_ends_the_service_and_the_command_quietly(
     live: Callable[..., Live], stop: signal.Signals
 ) -> None:
-    command = live(connects=False)
+    command = live()
     assert command.address
 
     command.command.send_signal(stop)
@@ -246,7 +243,7 @@ def test_a_run_that_reaches_the_cap_ends_at_the_cap(
     live: Callable[..., Live], run: Run
 ) -> None:
     run.cut_the_cap(CAP_TEST_SECONDS)
-    command = live(connects=False)
+    command = live()
 
     status, _ = command.ended()
 
@@ -258,7 +255,7 @@ def test_a_run_that_reaches_the_cap_ends_at_the_cap(
 def test_a_service_that_dies_ends_the_command_with_a_failure(
     live: Callable[..., Live],
 ) -> None:
-    command = live(connects=False)
+    command = live()
     assert command.address
 
     os.kill(command.run.service_pid(), signal.SIGKILL)
@@ -414,7 +411,7 @@ def test_a_card_without_room_for_the_cap_starts_nothing(
     live: Callable[..., Live], run: Run
 ) -> None:
     run.write_reading(NO_ROOM_FOR_THE_CAP)
-    command = live(card=True, connects=False)
+    command = live(card=True)
 
     status, error = command.ended()
 
@@ -427,12 +424,44 @@ def test_a_card_that_falls_below_the_floor_ends_the_service(
     live: Callable[..., Live], run: Run
 ) -> None:
     run.breach_while_loading()
-    command = live(card=True, connects=False)
+    command = live(card=True)
 
     status, error = command.ended()
 
     assert status != 0
     assert "watchdog breach" in error
+
+
+@pytest.fixture
+def stops_kept() -> Iterator[None]:
+    """Put the stop handlers back after a command that ran in this process."""
+    kept = {stopping: signal.getsignal(stopping) for stopping in STOP_SIGNALS}
+    yield
+    for stopping, handler in kept.items():
+        signal.signal(stopping, handler)
+
+
+@pytest.mark.usefixtures("stops_kept")
+def test_a_forwarded_port_another_process_holds_ends_the_command_with_a_failure(
+    run: Run,
+    given: Callable[..., list[str]],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for name, value in run.environment.items():
+        monkeypatch.setenv(name, value)
+    this_process = dataclasses.replace(
+        KERNEL, become_subreaper=lambda: None, list_processes=list
+    )
+    with socket.create_server(("127.0.0.1", 0)) as holder:
+        held = holder.getsockname()[1]
+        monkeypatch.setattr(watch_live, "free_loopback_port", lambda: held)
+
+        status = watch_live.main(given(), this_process)
+
+    assert status != 0
+    assert "probe-run did not start the page" in capsys.readouterr().err
+    assert run.processes() == []
 
 
 @pytest.fixture

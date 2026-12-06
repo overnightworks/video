@@ -4,7 +4,10 @@ The command starts the service from the checkout under `probe-run`, with the pro
 and the card settings of a live test, and opens one session on the look `alpha`, which
 `--look-image` sets. It serves, on 127.0.0.1 only, a page that shows the session through
 the browser package's `watch`, and a route that relays the viewers to the service with
-the session's tokens: the browser holds none. The page's buttons speak the chosen
+the session's tokens: the browser holds none. `probe-run` runs the page in a network
+namespace of its own: the command picks a free loopback port and has `probe-run` forward
+the host's 127.0.0.1 at that port to the page's at the same port, which reaches nothing
+else of the namespace. The page's buttons speak the chosen
 `--audio` file as one sentence, cut the sentence off and end the command. Without
 `--dry-run` the card is guarded as the card proof guards it. The command ends the
 service when the end button is pressed, when no viewer has been attached for a minute,
@@ -62,6 +65,7 @@ from card_supervision import (
     Supervision,
     become_subreaper,
     begun_child,
+    child_began,
     ended_below,
     service_started_file,
     started_under_probe_run,
@@ -334,7 +338,7 @@ async def _show(
             )
         )
         # Bound and listening first: a connection never waits for the server to start.
-        with socket.create_server((HOST, 0)) as bound:
+        with socket.create_server((HOST, arguments.port)) as bound:
             serving = asyncio.create_task(server.serve([bound]))
             watchers = [
                 asyncio.create_task(end_with_session(session, over)),
@@ -395,6 +399,7 @@ def _arguments(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--idle-seconds", type=float, default=IDLE_SECONDS)
     parser.add_argument("--package", type=Path, default=PACKAGE_BUILD)
     parser.add_argument("--fragment", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--port", type=int, default=0, help=argparse.SUPPRESS)
     return parser.parse_args(argv)
 
 
@@ -437,12 +442,24 @@ def _child(arguments: argparse.Namespace) -> int:
     return 1 if ended.failed else 0
 
 
+def free_loopback_port() -> int:
+    """A loopback port nothing listens on now; another process may take it later."""
+    with socket.create_server((HOST, 0)) as probe:
+        return probe.getsockname()[1]
+
+
 def _under_probe_run(
     arguments: argparse.Namespace,
     fragment: Path,
     supervision: Supervision,
 ) -> int | None:
-    """Run the child under `probe-run`; its status, none when it did not start."""
+    """Run the child under `probe-run`; its status, none when it did not start.
+
+    A child that never began, with no stop to explain it, was refused by `probe-run`,
+    most likely because another process took the forwarded port since it was picked.
+    That is reported and not retried.
+    """
+    port = free_loopback_port()
     tail = [
         sys.executable,
         str(Path(__file__).resolve()),
@@ -454,12 +471,25 @@ def _under_probe_run(
         str(arguments.idle_seconds),
         "--package",
         str(arguments.package),
+        "--port",
+        str(port),
         "--audio",
         *map(str, arguments.audio),
         *(["--look-image", str(arguments.look_image)] if arguments.look_image else []),
         *(["--dry-run"] if arguments.dry_run else []),
     ]
-    return started_under_probe_run(tail, GROUP_NAME, fragment, supervision).status
+    status = started_under_probe_run(
+        tail, GROUP_NAME, fragment, supervision, forwarded_port=port
+    ).status
+    if status not in {0, None} and not (
+        child_began(fragment) or supervision.stops.recorded
+    ):
+        print(
+            f"probe-run did not start the page (status {status}); "
+            f"another process may hold the port {port} it forwards",
+            file=sys.stderr,
+        )
+    return status
 
 
 def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) -> int:
