@@ -51,8 +51,9 @@ if TYPE_CHECKING:
     from card_drive import Session
 
 SIGNAL_POLL_SECONDS: Final = 0.1
-# The session's two events and the viewer's offer each wait `EVENT_WITHIN_SECONDS`.
-EVENTS_BEFORE_THE_LINE: Final = 3
+# The session's handshake and two events and the viewer's offer each wait
+# `EVENT_WITHIN_SECONDS`.
+EVENTS_BEFORE_THE_LINE: Final = 4
 VOICE_CELL: Final = "voice"
 VOICE_GROUP: Final = "voice"
 _TWO_HALVES: Final = "--two-halves"
@@ -201,12 +202,12 @@ class Voice:
             message += self.last_log_line()
             raise NotMeasuredError(Reason.VOICE_FAILED, message) from None
 
-    def end(self, *, grace_seconds: float = KILL_GRACE_SECONDS) -> None:
+    def end(self) -> None:
         """End the command: its TERM runs its teardown; one that stays is killed."""
         if not self.exited:
             self.process.send_signal(signal.SIGTERM)
             try:
-                self.process.wait(grace_seconds)
+                self.process.wait(KILL_GRACE_SECONDS)
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait()
@@ -217,20 +218,22 @@ class Voice:
 def _wait_for_signal(voice: Voice, token: str) -> None:
     """Wait until the token stands alone on a line of the log, or the command ends.
 
-    A recorded stop ends the group's process through the teardown of its caller.
+    A recorded stop ends the group's process through the teardown of its caller; it is
+    read before the command's end, which the stop itself may have caused.
     """
     while True:
         text = voice.log.read_text(encoding="utf-8", errors="replace")
         if token in (line.strip() for line in text.splitlines()):
             return
+        if STOP.recorded:
+            raise STOP.ending()
         if voice.exited:
             message = (
                 f"the voice command ended with status {voice.process.returncode} "
                 f"before its signal: {voice.last_log_line()}"
             )
             raise NotMeasuredError(Reason.VOICE_EXITED_BEFORE_SIGNAL, message)
-        if STOP.wait(SIGNAL_POLL_SECONDS):
-            raise STOP.ending()
+        STOP.wait(SIGNAL_POLL_SECONDS)
 
 
 def _signalled(voice: Voice, token: str, fragment: Path) -> None:

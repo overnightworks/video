@@ -744,7 +744,9 @@ async def opened_session(
     """A session past `session.updated`, with the time that took."""
     opening = time.monotonic()
     async with connect(
-        service.url(look), additional_headers=identity.headers()
+        service.url(look),
+        additional_headers=identity.headers(),
+        open_timeout=EVENT_WITHIN_SECONDS,
     ) as socket_:
         first = parse_server_event(
             await asyncio.wait_for(socket_.recv(), EVENT_WITHIN_SECONDS)

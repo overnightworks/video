@@ -455,11 +455,11 @@ def run_group(
     """Drive the cells of group `name` through one service, keeping its fragment.
 
     The fragment is rewritten after each cell and once more when the group ends. A cell
-    that raises an `Exception` ends the group: it is `cell_failed`, the cells after it
-    `group_ended`, and the fragment holds both before the service stops. A stop ends the
-    group through its teardown, uncaught. A service whose provider did not load or whose
-    look was not prepared runs no cell: every cell is not measured for that, and one
-    line on standard error says which step failed.
+    that raises ends the group: a `NotMeasuredError` gives its own reason, any other
+    `Exception` is `cell_failed`, the cells after it `group_ended`, and the fragment
+    holds both before the service stops. A stop ends the group through its teardown,
+    uncaught. A service that did not load or prepare its look runs no cell: each is not
+    measured for that, and one line on standard error says which step failed.
     """
     (group,) = (group for group in _groups(arguments) if group.name == name)
     audio = read_audio(arguments.audio)

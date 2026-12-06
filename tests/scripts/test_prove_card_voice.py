@@ -385,11 +385,15 @@ def test_a_top_killed_outright_leaves_no_voice_and_no_face(
     run.finish(command)
 
     assert waiting
+    assert wait_until(run.voice_was_told_to_end, TOP_ENDS_WITHIN_SECONDS)
     assert wait_until(lambda: not run.voice_alive(), TOP_ENDS_WITHIN_SECONDS)
     assert wait_until(lambda: run.processes() == [], TOP_ENDS_WITHIN_SECONDS)
 
 
-def test_a_voice_that_ignores_term_is_killed_after_its_grace(run: Run) -> None:
+def test_a_voice_that_ignores_term_is_killed_after_its_grace(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(card_voice, "KILL_GRACE_SECONDS", 1)
     deaf = subprocess.Popen(
         [
             sys.executable,
@@ -404,10 +408,12 @@ def test_a_voice_that_ignores_term_is_killed_after_its_grace(run: Run) -> None:
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
     )
-    deaf.stdout.readline()
+    try:
+        deaf.stdout.readline()
 
-    card_voice.Voice(deaf, run.directory / "log", run.directory / "output").end(
-        grace_seconds=1
-    )
+        card_voice.Voice(deaf, run.directory / "log", run.directory / "output").end()
 
-    assert deaf.returncode == -signal.SIGKILL
+        assert deaf.returncode == -signal.SIGKILL
+    finally:
+        deaf.kill()
+        deaf.wait()
