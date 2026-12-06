@@ -3,6 +3,6 @@ agent = "Claude 175f495e-fbb9-435f-83cc-005bcc582d61"
 role = "builder"
 base = "d052e5ff0745a2fe0c882a183fcb3a16b53d76fc"
 branch = "claude/issue-230-card-supervision-ids"
-scope = [".github/workflows/ci.yml", "scripts/card_drive.py", "scripts/card_supervision.py", "scripts/prove_card.py", "scripts/watch_live.py", "tests/scripts/test_card_supervision.py", "tests/scripts/test_prove_card.py", "tests/scripts/test_prove_card_kill.py", "tests/scripts/test_prove_card_memory.py", "tests/scripts/test_watch_live.py", "tests/support/kill_harness.py", "tests/support/prove_card_support.py"]
+scope = [".github/workflows/ci.yml", "scripts/card_drive.py", "scripts/card_supervision.py", "scripts/prove_card.py", "scripts/watch_live.py", "tests/scripts/test_card_drive.py", "tests/scripts/test_card_supervision.py", "tests/scripts/test_prove_card.py", "tests/scripts/test_prove_card_kill.py", "tests/scripts/test_prove_card_memory.py", "tests/scripts/test_watch_live.py", "tests/support/kill_harness.py", "tests/support/prove_card_support.py"]
 opened_commit = "acc13cb5f1603db191ec9b14a77ae3ba33204ba5"
 whole_reason = "One boundary, the ids between the top and the group: the stop and the serving fact cross it in the same files, and the stand-in that proves both is one."
