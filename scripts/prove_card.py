@@ -467,7 +467,7 @@ def run_group(
     log = _group_log(arguments.record, group.name)
     cells: dict[str, object] = {}
     with (
-        voice_of_group(name, arguments) as voice,
+        voice_of_group(group.kind, arguments) as voice,
         throwaway_identity(scratch, arguments.look_image_bytes) as identity,
         start_service(
             identity,
@@ -560,7 +560,7 @@ def _under_probe_run(
         ),
         *(["--dry-run"] if arguments.dry_run else []),
         *(["--look-image", str(arguments.look_image)] if arguments.look_image else []),
-        *(voice_options(arguments) if group.kind == VOICE_GROUP else []),
+        *voice_options(group.kind, arguments),
     ]
     try:
         return started_under_probe_run(tail, group.name, fragment, supervision)

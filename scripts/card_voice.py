@@ -85,8 +85,13 @@ def add_voice_options(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def voice_options(arguments: argparse.Namespace) -> list[str]:
-    """The three options that name the command, as the group's process takes them."""
+def voice_options(kind: str, arguments: argparse.Namespace) -> list[str]:
+    """The three options that name the command, as the voice group's process takes them.
+
+    A group of any other kind takes none.
+    """
+    if kind != VOICE_GROUP:
+        return []
     return [
         "--voice-command",
         arguments.voice_command,
@@ -286,10 +291,10 @@ def running_voice(
 
 
 def voice_of_group(
-    group: str, arguments: argparse.Namespace
+    kind: str, arguments: argparse.Namespace
 ) -> AbstractContextManager[Voice | None]:
-    """The running voice of the voice group, nothing for any other group."""
-    if group != VOICE_GROUP:
+    """The running voice of the voice group, nothing for any other kind of group."""
+    if kind != VOICE_GROUP:
         return nullcontext()
     log = beside(arguments.record, "voice-command.log")
     return running_voice(arguments, log, arguments.fragment)
