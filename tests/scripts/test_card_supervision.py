@@ -26,28 +26,23 @@ from card_supervision import (
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-# A process that names itself, then starts the next layer, the last one sleeping.
-_LAYERS = (
-    "import os, subprocess, sys, time\n"
-    "print(os.getpid(), flush=True)\n"
-    "left = int(sys.argv[1])\n"
-    "if left:\n"
-    "    script = sys.argv[2]\n"
-    "    subprocess.run([sys.executable, '-c', script, str(left - 1), script])\n"
-    "else:\n"
-    "    time.sleep(60)\n"
-)
-
 
 class _Group:
-    """A group's process with the layers of children below it, none the service."""
+    """A group's process with one sleeping child below it, neither the service."""
 
-    def __init__(self, fragment: Path, layers: int) -> None:
+    def __init__(self, fragment: Path) -> None:
         self.fragment = fragment
-        command = [sys.executable, "-c", _LAYERS, str(layers - 1), _LAYERS]
+        sleeper = "import time; time.sleep(60)"
+        script = (
+            "import os, subprocess, sys\n"
+            f"child = subprocess.Popen([sys.executable, '-c', {sleeper!r}])\n"
+            "print(os.getpid(), child.pid, flush=True)\n"
+            "child.wait()\n"
+        )
+        command = [sys.executable, "-c", script]
         self.process = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)  # noqa: S603
         assert self.process.stdout is not None
-        self.pids = [int(self.process.stdout.readline()) for _ in range(layers)]
+        self.pids = [int(pid) for pid in self.process.stdout.readline().split()]
         pid_file(fragment).write_text(str(self.process.pid))
 
     @property
@@ -66,7 +61,7 @@ class _Group:
 
 @pytest.fixture
 def group(tmp_path: Path) -> Iterator[_Group]:
-    started = _Group(tmp_path / "group.json", layers=2)
+    started = _Group(tmp_path / "group.json")
     yield started
     started.end()
 
@@ -126,6 +121,11 @@ def test_a_fragment_is_whole_or_absent_when_its_rename_is_interrupted(
 
     monkeypatch.setattr(Path, "replace", interrupted)
     with pytest.raises(KeyboardInterrupt):
+        write_fragment(fragment, {"cells": {"first": 1, "second": 2}})
+
+    assert json.loads(fragment.read_text()) == {"cells": {"first": 1}}
+
+
 def test_a_fragment_outside_the_scratch_directory_is_refused_and_written_nowhere(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -139,11 +139,6 @@ def test_a_fragment_outside_the_scratch_directory_is_refused_and_written_nowhere
 
     assert not outside.exists()
     assert not outside.with_suffix(".tmp").exists()
-
-
-        write_fragment(fragment, {"cells": {"first": 1, "second": 2}})
-
-    assert json.loads(fragment.read_text()) == {"cells": {"first": 1}}
 
 
 def test_a_process_outside_probe_runs_ancestry_has_no_lineage_below_it(
