@@ -25,6 +25,7 @@ from card_drive import (
     STOP_SIGNALS,
     end_processes_below,
     exit_on_stop,
+    lineage_up_to,
     read_process,
     signal_if_unchanged,
 )
@@ -163,13 +164,8 @@ def lineage_below_probe_run(
     process through its parents until it reaches `probe-run`. A process whose
     ancestry does not reach `probe-run` is no part of the group.
     """
-    links = [group]
-    while links[-1].parent != probe_run.pid:
-        above = read_process(links[-1].parent, control)
-        if above is None:
-            return None
-        links.append(above)
-    return (*links, probe_run)
+    below = lineage_up_to(group, lambda pid: read_process(pid, control), probe_run.pid)
+    return None if below is None else (*below, probe_run)
 
 
 def settled_at_group(
