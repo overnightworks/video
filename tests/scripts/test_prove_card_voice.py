@@ -199,6 +199,21 @@ def test_a_voice_that_ends_before_its_signal_fails_the_cell_and_no_face_starts(
     assert run.processes() == []
 
 
+def test_a_voice_whose_group_process_is_not_its_parent_never_starts(run: Run) -> None:
+    run.with_voice_started_below_another_parent()
+
+    status, error = _voice_run(run, "--loaded-seconds", str(LOADED_SECONDS))
+
+    assert status != 0
+    assert "before its signal" in error
+    assert not run.voice_pid_file.exists()
+    assert is_cell_not_measured(
+        run.recorded(), "voice", Reason.VOICE_EXITED_BEFORE_SIGNAL
+    )
+    assert _service_logs(run) == []
+    assert run.processes() == []
+
+
 def test_a_voice_that_gives_up_before_its_line_fails_the_cell(run: Run) -> None:
     status, error = _voice_run(run, "--exit-after-signal")
 

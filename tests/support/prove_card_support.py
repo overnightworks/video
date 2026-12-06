@@ -6,6 +6,7 @@ import contextlib
 import json
 import os
 import shlex
+import shutil
 import struct
 import subprocess
 import sys
@@ -115,6 +116,18 @@ HOST_NETWORK_PROBE_RUN_STAND_IN: Final = (
     + PROBE_RUN_COMMAND_LINE
     + 'exec setpriv --pdeathsig TERM timeout "$@"\n'
 )
+# A stand-in for `setpriv` that holds the group's process between the kernel's arming
+# of the signal and the shell the voice's start runs: it runs the real one as its child
+# instead of replacing itself, so the shell's parent is the stand-in, not the group's
+# process. Every other call replaces itself with the real `setpriv`.
+SETPRIV_STAND_IN: Final = """#!/usr/bin/env bash
+real=%s
+if [[ "$*" == "--pdeathsig TERM sh -c "* ]]; then
+    "$real" "$@"
+    exit $?
+fi
+exec "$real" "$@"
+"""
 # A stand-in for `nvidia-smi` that answers with what the test wrote to the reading file:
 # a line `used, free, total`, `fail` or `hang`, after the delay the test sets; every
 # answer it gives is logged, so a test can tell which starts came after a reading.
@@ -410,6 +423,12 @@ class Run:
         (self.directory / "bin" / "probe-run").write_text(
             HOST_NETWORK_PROBE_RUN_STAND_IN
         )
+
+    def with_voice_started_below_another_parent(self) -> None:
+        """Have the shell that starts the voice find its parent is not the group's."""
+        stand_in = self.directory / "bin" / "setpriv"
+        stand_in.write_text(SETPRIV_STAND_IN % shutil.which("setpriv"))
+        stand_in.chmod(0o755)
 
     def in_card_mode(self, *, cap_mb: int = CAP_MB) -> None:
         """Set the operator's two provider settings, for a run without `--dry-run`."""
