@@ -50,7 +50,7 @@ jobs:
       # The card proof's probe-run stand-in runs its command in a network namespace that
       # pasta forms, as the real probe-run does.
       - name: Install passt
-        # runtime-install: passt is the userspace network helper the stand-in's tests drive, and the runner image does not ship it
+        # runtime-install: passt is the userspace network helper the stand-in's tests drive, and installing it keeps them independent of the image's package set
         run: sudo apt-get install --yes --no-install-recommends passt
 
       - name: Test
