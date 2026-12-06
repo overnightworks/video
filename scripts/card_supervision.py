@@ -156,18 +156,19 @@ def _recorded_pid(path: Path) -> int | None:
 def lineage_below_probe_run(
     group: Process, probe_run: Process, control: ProcessControl
 ) -> Lineage | None:
-    """The group's process and what lies between it and `probe-run`, or none.
+    """The group's process and every process between it and `probe-run`, or none.
 
-    The group's process is `probe-run`'s own child under a stand-in that executes into
-    `timeout`, and `timeout`'s child under the real `probe-run`, which keeps running
-    beside it. A process with another ancestry is no part of the group.
+    `probe-run` starts the group's process under as many layers as it needs (its
+    relay, the network namespace, `timeout`), so the walk goes up from the group's
+    process through its parents until it reaches `probe-run`. A process whose
+    ancestry does not reach `probe-run` is no part of the group.
     """
     links = [group]
-    if group.parent != probe_run.pid:
-        between = read_process(group.parent, control)
-        if between is None or between.parent != probe_run.pid:
+    while links[-1].parent != probe_run.pid:
+        above = read_process(links[-1].parent, control)
+        if above is None:
             return None
-        links.append(between)
+        links.append(above)
     return (*links, probe_run)
 
 

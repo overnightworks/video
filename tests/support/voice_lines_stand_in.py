@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
 import sys
 import time
 from pathlib import Path
@@ -31,6 +32,7 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--signal-file", type=Path)
     parser.add_argument("--argv-file", type=Path)
     parser.add_argument("--line-file", type=Path)
+    parser.add_argument("--term-file", type=Path)
     parser.add_argument("--reading-file", type=Path)
     parser.add_argument("--reading")
     parser.add_argument("--stderr-bytes", type=int, default=0)
@@ -90,9 +92,22 @@ def _document(arguments: argparse.Namespace) -> dict[str, object]:
     }
 
 
+def _ends_on_term(path: Path | None) -> None:
+    """Write `path`, if given, when TERM comes, as a teardown does, and end."""
+    if path is None:
+        return
+
+    def teardown(signum: int, _frame: object) -> None:
+        _written_whole(path, "")
+        sys.exit(128 + signum)
+
+    signal.signal(signal.SIGTERM, teardown)
+
+
 def main() -> int:
     """Run the handshake as the case's options script it."""
     arguments = _arguments()
+    _ends_on_term(arguments.term_file)
     if arguments.pid_file:
         _written_whole(arguments.pid_file, str(os.getpid()))
     if arguments.argv_file:

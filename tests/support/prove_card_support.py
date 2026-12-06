@@ -59,11 +59,13 @@ while [ -n "$PROBE_RUN_HOLD" ] && [ ! -e "$PROBE_RUN_HOLD" ]; do sleep 0.05; don
 if [ -n "$PROBE_RUN_CAP" ]; then set -- "$1" "$2" "$PROBE_RUN_CAP" "${@:4}"; fi
 exec setpriv --pdeathsig TERM timeout "$@"
 """
-# The real `probe-run` keeps its script running and starts `timeout` as its child, so
-# the group's process has `timeout` as its parent and `probe-run` above that.
+# The real `probe-run` keeps its script running and starts `timeout` under a relay and
+# a namespace shell, so the group's process has `timeout` as its parent, a shell above
+# that and `probe-run` above them.
 NESTED_PROBE_RUN_STAND_IN: Final = PROBE_RUN_STAND_IN.replace(
     'exec setpriv --pdeathsig TERM timeout "$@"',
-    'setpriv --pdeathsig TERM timeout "$@" &\nwait $!',
+    'setpriv --pdeathsig TERM bash -c \'timeout "$@"; exit $?\' probe-run "$@" &\n'
+    "wait $!",
 )
 assert NESTED_PROBE_RUN_STAND_IN != PROBE_RUN_STAND_IN
 # A stand-in for `nvidia-smi` that answers with what the test wrote to the reading file:
@@ -270,6 +272,7 @@ class Run:
         self.voice_signal_file = directory / "voice.signal"
         self.voice_argv_file = directory / "voice.argv"
         self.voice_line_file = directory / "voice.line"
+        self.voice_term_file = directory / "voice.term"
         self.nvidia_smi_log = directory / "nvidia-smi.log"
         self.nvidia_smi_answers = directory / "nvidia-smi.answers"
         self.provider_root = directory / "providers"
@@ -389,6 +392,7 @@ class Run:
                 *("--signal-file", str(self.voice_signal_file)),
                 *("--argv-file", str(self.voice_argv_file)),
                 *("--line-file", str(self.voice_line_file)),
+                *("--term-file", str(self.voice_term_file)),
                 *stand_in_options,
             ]
         )
@@ -410,6 +414,10 @@ class Run:
     def voice_has_its_line(self) -> bool:
         """Whether the stand-in voice has the line that starts its loaded half."""
         return self.voice_line_file.exists()
+
+    def voice_was_told_to_end(self) -> bool:
+        """Whether the stand-in voice's teardown ran on TERM."""
+        return self.voice_term_file.exists()
 
     def voice_arguments_received(self) -> list[str]:
         """The arguments the stand-in voice was started with."""

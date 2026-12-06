@@ -13,8 +13,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from card_drive import KERNEL
+from card_drive import KERNEL, read_process
 from card_supervision import (
+    lineage_below_probe_run,
     pid_file,
     service_exists,
     service_pid_file,
@@ -35,6 +36,17 @@ _GROUP = [
         "time.sleep(60)\n"
     ),
 ]
+# A process that names itself, then starts the next of three layers, the last sleeping.
+_LAYERS = (
+    "import os, subprocess, sys, time\n"
+    "print(os.getpid(), flush=True)\n"
+    "left = int(sys.argv[1])\n"
+    "if left:\n"
+    "    script = sys.argv[2]\n"
+    "    subprocess.run([sys.executable, '-c', script, str(left - 1), script])\n"
+    "else:\n"
+    "    time.sleep(60)\n"
+)
 
 
 class _Group:
@@ -119,3 +131,40 @@ def test_a_fragment_is_whole_or_absent_when_its_rename_is_interrupted(
         write_fragment(fragment, {"cells": {"first": 1, "second": 2}})
 
     assert json.loads(fragment.read_text()) == {"cells": {"first": 1}}
+
+
+def test_the_lineage_below_probe_run_holds_every_layer_between_it_and_the_group() -> (
+    None
+):
+    outermost = subprocess.Popen(  # noqa: S603
+        [sys.executable, "-c", _LAYERS, "2", _LAYERS], stdout=subprocess.PIPE, text=True
+    )
+    assert outermost.stdout is not None
+    pids = [int(outermost.stdout.readline()) for _ in range(3)]
+    try:
+        this_process = read_process(os.getpid())
+        innermost, middle, first = (read_process(pid) for pid in reversed(pids))
+        assert this_process is not None
+        assert innermost is not None
+        assert middle is not None
+        assert first is not None
+
+        lineage = lineage_below_probe_run(innermost, this_process, KERNEL)
+
+        assert lineage == (innermost, middle, first, this_process)
+    finally:
+        for pid in pids:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+        outermost.wait()
+
+
+def test_a_process_outside_probe_runs_ancestry_has_no_lineage_below_it(
+    group: _Group,
+) -> None:
+    stranger = read_process(group.child)
+    other = read_process(group.process.pid)
+    assert stranger is not None
+    assert other is not None
+
+    assert lineage_below_probe_run(other, stranger, KERNEL) is None

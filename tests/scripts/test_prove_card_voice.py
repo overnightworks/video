@@ -339,6 +339,28 @@ def test_an_interrupt_during_either_half_leaves_no_voice_and_no_face(
     assert wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
 
 
+def test_an_interrupt_during_the_loaded_half_reaches_the_voice_under_the_real_probe_run(
+    run: Run,
+) -> None:
+    run.nest_timeout_under_probe_run()
+    command = run.start(
+        "--dry-run",
+        *run.voice_arguments("--loaded-seconds", str(LONG_SECONDS)),
+    )
+    waiting = wait_until(run.voice_has_its_line, APPEARS_WITHIN_SECONDS)
+    voice = run.voice_pid()
+    os.kill(command.pid, signal.SIGTERM)
+
+    told_in_time = wait_until(run.voice_was_told_to_end, card_drive.STOP_WITHIN_SECONDS)
+    status, _ = run.finish(command)
+
+    assert waiting
+    assert told_in_time
+    assert status != 0
+    assert wait_until(lambda: ended(voice), GONE_WITHIN_SECONDS)
+    assert wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
+
+
 @pytest.mark.parametrize("killed", ["before-the-signal", "face-loading", "loaded-half"])
 def test_a_top_killed_outright_leaves_no_voice_and_no_face(
     run: Run, killed: str
