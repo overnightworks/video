@@ -144,3 +144,30 @@ convention = "google"
 precision = 2
 fail_under = 100
 exclude_also = ["if __name__ == .__main__.:"]
+
+[tool.importlinter]
+root_packages = ["video_service", "video_client", "video_provider_contract", "video_provider_fake", "video_provider_flashhead_lite"]
+
+[[tool.importlinter.contracts]]
+name = "The client imports no other video package"
+type = "forbidden"
+source_modules = ["video_client"]
+forbidden_modules = ["video_service", "video_provider_contract", "video_provider_fake", "video_provider_flashhead_lite"]
+
+[[tool.importlinter.contracts]]
+name = "The provider contract imports no other video package"
+type = "forbidden"
+source_modules = ["video_provider_contract"]
+forbidden_modules = ["video_service", "video_client", "video_provider_fake", "video_provider_flashhead_lite"]
+
+[[tool.importlinter.contracts]]
+name = "The service imports no provider"
+type = "forbidden"
+source_modules = ["video_service"]
+forbidden_modules = ["video_provider_fake", "video_provider_flashhead_lite"]
+
+[[tool.importlinter.contracts]]
+name = "The providers import neither the service nor the client"
+type = "forbidden"
+source_modules = ["video_provider_fake", "video_provider_flashhead_lite"]
+forbidden_modules = ["video_service", "video_client"]
