@@ -108,13 +108,17 @@ class GroupStop:
                 end(self.signum)
             return await task
         finally:
-            # A stop between the loop's handler going and the record's coming back
-            # would end the process by the default action, with no teardown.
-            signal.pthread_sigmask(signal.SIG_BLOCK, STOP_SIGNALS)
+            # Narrows the window in which a stop would end the process by the default
+            # action, between the loop's handler going and the record's coming back:
+            # the mask holds only this thread. A stop delivered to another thread, the
+            # loop's executor or aiortc's, in that window still ends the process with
+            # no teardown; the service then ends by its parent-death signal and the
+            # group's fragment is not written.
+            masked = signal.pthread_sigmask(signal.SIG_BLOCK, STOP_SIGNALS)
             for stopping, handler in zip(STOP_SIGNALS, before, strict=True):
                 loop.remove_signal_handler(stopping)
                 signal.signal(stopping, handler)
-            signal.pthread_sigmask(signal.SIG_UNBLOCK, STOP_SIGNALS)
+            signal.pthread_sigmask(signal.SIG_SETMASK, masked)
 
     def run_until_stopped[Result](
         self, work: Coroutine[object, object, Result], on_stop: Callable[[], None]

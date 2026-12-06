@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import faulthandler
+import os
 import signal
 from typing import TYPE_CHECKING
 
@@ -55,3 +57,28 @@ def test_a_stop_recorded_before_the_drive_ends_it_unrun_with_the_signals_status(
     assert ended == ["service"]
     assert ran == []
     assert [signal.getsignal(stopping) for stopping in STOP_SIGNALS] == handlers
+
+
+def test_a_second_stop_leaves_the_teardown_the_first_one_started_to_end(
+    tmp_path: Path,
+) -> None:
+    stop = GroupStop()
+    steps: list[str] = []
+
+    async def drive() -> None:
+        try:
+            os.kill(os.getpid(), signal.SIGTERM)
+            await asyncio.sleep(3600)
+        finally:
+            os.kill(os.getpid(), signal.SIGTERM)
+            await asyncio.sleep(0.2)
+            steps.append("teardown ended")
+
+    with (
+        (tmp_path / "stacks").open("wb") as stacks,
+        stop.stacks_into(stacks),
+        pytest.raises(SystemExit),
+    ):
+        stop.run_until_stopped(drive(), lambda: steps.append("service stopped"))
+
+    assert steps == ["service stopped", "teardown ended"]

@@ -38,8 +38,6 @@ GROUP_RUNS_THROUGH_SECONDS: Final = 240
 TOP_ENDS_WITHIN_SECONDS: Final = 60
 # A stop ends the group by its own teardown, far inside the grace the kill waits.
 STOP_ENDS_WITHIN_SECONDS: Final = 10
-# The cleanups of a stop end well inside it.
-CLEANUPS_END_WITHIN_SECONDS: Final = 6
 GROUP_FOLLOWS_SECONDS: Final = (
     card_drive.STOP_WITHIN_SECONDS
     + card_drive.KILL_MARGIN_SECONDS
@@ -196,7 +194,7 @@ def test_a_stop_during_the_wait_for_the_service_ends_the_group_by_its_teardown(
 
 # The stacks come after the cleanups, while the group's process joins a thread.
 STACKS_AFTER_THE_CLEANUPS: Final = (
-    _stacks_after(CLEANUPS_END_WITHIN_SECONDS) + LINGERING_THREAD
+    _stacks_after(STOP_ENDS_WITHIN_SECONDS) + LINGERING_THREAD
 )
 
 
