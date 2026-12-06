@@ -15,8 +15,10 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 from contextlib import suppress
 from dataclasses import dataclass, field
+from pathlib import Path
 from threading import Timer
 from typing import TYPE_CHECKING, Final, NamedTuple
 
@@ -25,13 +27,12 @@ from card_drive import (
     STOP_SIGNALS,
     end_processes_below,
     exit_on_stop,
+    lineage_up_to,
     read_process,
     signal_if_unchanged,
 )
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from card_drive import Kill, Lineage, Process, ProcessControl
     from card_memory import Ender, GroupWatch, Stop
 
@@ -41,7 +42,11 @@ CAP_SECONDS: Final = 1800
 
 
 def pid_file(fragment: Path) -> Path:
-    """Where the group's process names itself to the command that started it."""
+    """Where the group's process names itself to the command that started it.
+
+    It writes the id it reads from its own pid namespace, which `probe-run`'s
+    namespace numbers from one; the command reads `/proc` from outside.
+    """
     return fragment.with_suffix(".pid")
 
 
@@ -50,12 +55,25 @@ def service_pid_file(fragment: Path) -> Path:
     return fragment.with_suffix(".service")
 
 
+def _below_scratch(path: Path) -> Path:
+    """`path` resolved, once it lies below the system's temporary directory."""
+    resolved = path.resolve()
+    if not resolved.is_relative_to(Path(tempfile.gettempdir()).resolve()):
+        message = f"the fragment {path} lies outside the scratch directory"
+        raise ValueError(message)
+    return resolved
+
+
 def write_fragment(path: Path, fragment: dict[str, object]) -> None:
-    """Write `fragment` whole: to a temporary file, renamed into place."""
-    temporary = path.with_suffix(".tmp")
-    # The parent names the fragment's path in its own scratch directory.
-    temporary.write_text(json.dumps(fragment))  # NOSONAR(S8707)
-    temporary.replace(path)
+    """Write `fragment` whole: to a temporary file, renamed into place.
+
+    The parent names the fragment's path in its own scratch directory; a path outside
+    the system's temporary directory is refused.
+    """
+    destination = _below_scratch(path)
+    temporary = destination.with_suffix(".tmp")
+    temporary.write_text(json.dumps(fragment))
+    temporary.replace(destination)
 
 
 def read_fragment(path: Path) -> dict[str, object]:
@@ -156,19 +174,49 @@ def _recorded_pid(path: Path) -> int | None:
 def lineage_below_probe_run(
     group: Process, probe_run: Process, control: ProcessControl
 ) -> Lineage | None:
-    """The group's process and what lies between it and `probe-run`, or none.
+    """The group's process and every process between it and `probe-run`, or none.
 
-    The group's process is `probe-run`'s own child under a stand-in that executes into
-    `timeout`, and `timeout`'s child under the real `probe-run`, which keeps running
-    beside it. A process with another ancestry is no part of the group.
+    `probe-run` starts the group's process under as many layers as it needs (its
+    relay, the network namespace, `timeout`), so the walk goes up from the group's
+    process through its parents until it reaches `probe-run`. A process whose
+    ancestry does not reach `probe-run` is no part of the group.
     """
-    links = [group]
-    if group.parent != probe_run.pid:
-        between = read_process(group.parent, control)
-        if between is None or between.parent != probe_run.pid:
-            return None
-        links.append(between)
-    return (*links, probe_run)
+    below = lineage_up_to(group, lambda pid: read_process(pid, control), probe_run.pid)
+    return None if below is None else (*below, probe_run)
+
+
+def own_namespace_pid(status: bytes) -> int | None:
+    """The id a process has inside its own pid namespace, from its `status`.
+
+    The `NSpid` line lists the process's ids from the reader's namespace down to its
+    own, so the last one is the id the process itself reads from `os.getpid()`.
+    """
+    for line in status.splitlines():
+        if line.startswith(b"NSpid:"):
+            return int(line.split()[-1])
+    return None
+
+
+def lineage_of_named_group(
+    named: int, probe_run: Process, control: ProcessControl
+) -> Lineage | None:
+    """The lineage of the process below `probe-run` that calls itself `named`, or none.
+
+    A process outside the namespace that holds the same number lies outside
+    `probe-run`'s ancestry, so the walk up from it ends in none.
+    """
+    for pid in control.list_processes():
+        try:
+            if own_namespace_pid(control.read_status(pid)) != named:
+                continue
+            found = read_process(pid, control)
+        except OSError:
+            continue
+        if found is not None and (
+            lineage := lineage_below_probe_run(found, probe_run, control)
+        ):
+            return lineage
+    return None
 
 
 def settled_at_group(
@@ -181,20 +229,18 @@ def settled_at_group(
 
     The stop is sent only to a process below `probe-run` with no stranger between,
     checked by `signal_if_unchanged`; `timeout` may have reaped the group's process and
-    the kernel reused its id. An id that names no process or one outside `probe-run`,
-    and a check that cannot be made, send nothing: the stop stays recorded and the
-    end-of-group kill follows. Where the id is not yet written or holds no number, the
-    stop is not settled and goes to `probe-run`.
+    the kernel reused its id. An id that no process below `probe-run` holds in its own
+    pid namespace, and a check that cannot be made, send nothing: the stop stays
+    recorded and the end-of-group kill follows. Where the id is not yet written or
+    holds no number, the stop is not settled and goes to `probe-run`.
     """
     if (group_pid := named_pid(fragment)) is None:
         return False
     if probe_run is not None:
         with suppress(OSError):
-            group = read_process(group_pid, control)
-            if group is not None:
-                lineage = lineage_below_probe_run(group, probe_run, control)
-                if lineage is not None:
-                    signal_if_unchanged(lineage, signum, control)
+            lineage = lineage_of_named_group(group_pid, probe_run, control)
+            if lineage is not None:
+                signal_if_unchanged(lineage, signum, control)
     return True
 
 

@@ -27,10 +27,12 @@ from card_identity import LOOK_NAMES
 from card_record import (
     ENCODER_CORES_LINE,
     FIRST_OUTPUT_LINE,
+    FRAMES_PER_SECOND_LINE,
     judged,
     value_of,
 )
 from card_viewer import Recording, attached, clear_figure, figures
+from card_voice import VOICE_CELL, VOICE_GROUP, exited_while_rendering
 from video_client.session_wire import (
     OutputAudioBufferCleared,
     OutputAudioBufferStarted,
@@ -44,6 +46,7 @@ if TYPE_CHECKING:
 
     from card_drive import Service, Session
     from card_identity import Identity
+    from card_voice import Voice
 
 IDLE_SECONDS: Final = 0.5
 # After a sentence ends its last frames still reach the peer.
@@ -74,6 +77,7 @@ class Drive:
     dry_run: bool
     record: Path
     hold: Hold
+    voice: Voice | None = None
     written: list[Path] = field(default_factory=list)
 
     def beside(self, suffix: str) -> Path:
@@ -327,6 +331,36 @@ async def _hold(drive: Drive) -> object:
     }
 
 
+async def _voice(drive: Drive) -> object:
+    """One idle session and viewer through the voice command's loaded half.
+
+    The line that starts the half is written once the viewer has its first frame; the
+    session stays open until the command has ended. The frame rate is the viewer's
+    over that span; the command's document and exit status are recorded as it left
+    them, and what they judge is the command's.
+    """
+    voice = drive.voice
+    async with (
+        drive.session(LOOK_NAMES[0]) as session,
+        attached(drive.service, drive.identity, session.created) as viewer,
+    ):
+        voice.start_loaded_half()
+        window, _ = await timed(drive.service, exited_while_rendering(voice, session))
+        frames = viewer.video_frames_in(window)
+        frame_rate = session.created.session.video.frame_rate
+    return {
+        "look": LOOK_NAMES[0],
+        "frame_rate": value_of(frame_rate),
+        "rendered_seconds": value_of(window.seconds),
+        "fps": judged(
+            frames / window.seconds, FRAMES_PER_SECOND_LINE, dry_run=drive.dry_run
+        ),
+        "voice_exit_status": value_of(voice.process.returncode),
+        "voice_document": value_of(voice.document()),
+        "voice_log": value_of(voice.log.name),
+    }
+
+
 # A group is one service; each value of the lag sweep runs in a service of its own.
 GROUPS: Final = {
     "wire": {
@@ -338,7 +372,8 @@ GROUPS: Final = {
     },
     "lag": {"lag": _lag},
     "hold": {"hold": _hold},
+    VOICE_GROUP: {VOICE_CELL: _voice},
 }
 CELLS: Final = tuple(cell for group in GROUPS.values() for cell in group)
-# The hold runs for minutes, so a run names it.
-DEFAULT_CELLS: Final = tuple(cell for cell in CELLS if cell != "hold")
+# The hold runs for minutes and the voice needs speech's command, so a run names them.
+DEFAULT_CELLS: Final = tuple(cell for cell in CELLS if cell not in {"hold", VOICE_CELL})

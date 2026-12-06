@@ -82,7 +82,6 @@ MINIMUM_AUDIO_SECONDS: Final = 1
 STOP_SIGNALS: Final = (signal.SIGINT, signal.SIGTERM)
 _SIGNAL_EXIT_BASE: Final = 128
 _HOST: Final = "127.0.0.1"
-_PARENT_DEATH_COMMAND: Final = ("setpriv", "--pdeathsig", "KILL")
 # The service's own settings name the variables that configure it.
 ENVIRONMENT_PREFIX: Final[str] = Settings.model_config["env_prefix"]
 PROVIDER_VARIABLE: Final = f"{ENVIRONMENT_PREFIX}PROVIDER"
@@ -159,6 +158,10 @@ def _read_stat(pid: int) -> bytes:
     return Path(f"/proc/{pid}/stat").read_bytes()
 
 
+def _read_status(pid: int) -> bytes:
+    return Path(f"/proc/{pid}/status").read_bytes()
+
+
 def _stat_fields(stat: bytes) -> list[str]:
     """The fields of a `stat` after the command name: state first.
 
@@ -230,6 +233,7 @@ class ProcessControl:
     open: Callable[[int], int]
     send_signal: Callable[[int, int], None]
     read_stat: Callable[[int], bytes]
+    read_status: Callable[[int], bytes]
     kill_grace_seconds: int
 
 
@@ -243,6 +247,7 @@ KERNEL: Final = ProcessControl(
     open=_pidfd_open,
     send_signal=_pidfd_send_signal,
     read_stat=_read_stat,
+    read_status=_read_status,
     kill_grace_seconds=KILL_GRACE_SECONDS,
 )
 
@@ -292,14 +297,18 @@ def _all_processes(control: ProcessControl) -> tuple[dict[int, Process], bool]:
     return found, unreadable
 
 
-def _lineage(
-    process: Process, processes: dict[int, Process], top: int
+def lineage_up_to(
+    process: Process, parent_of: Callable[[int], Process | None], top: int
 ) -> Lineage | None:
-    """`process` and its parents up to the child of `top`, or none if cut short."""
+    """`process` and its parents up to the child of `top`, or none if cut short.
+
+    `parent_of` finds a process by its id; a missing parent or a parent already on the
+    way up (a cycle) cuts the walk short.
+    """
     chain = [process]
     while chain[-1].parent != top:
-        found = processes.get(chain[-1].parent)
-        if found is None or len(chain) > len(processes):
+        found = parent_of(chain[-1].parent)
+        if found is None or any(found.pid == link.pid for link in chain):
             return None
         chain.append(found)
     return tuple(chain)
@@ -318,7 +327,7 @@ def _below(top: int, control: ProcessControl) -> Below:
     lineages = [
         lineage
         for found in processes.values()
-        if (lineage := _lineage(found, processes, top)) is not None
+        if (lineage := lineage_up_to(found, processes.get, top)) is not None
     ]
     return Below(sorted(lineages, key=len, reverse=True), unreadable)
 
@@ -413,6 +422,11 @@ def end_processes_below(
         for lineage in alive:
             failed |= not signal_if_unchanged(lineage, signal.SIGKILL, control)
         time.sleep(POLL_SECONDS)
+
+
+def parent_death_command(signal_name: str) -> tuple[str, ...]:
+    """The prefix that has the kernel send `signal_name` when the parent ends."""
+    return ("setpriv", "--pdeathsig", signal_name)
 
 
 def _free_port() -> int:
@@ -613,7 +627,7 @@ def running_service(  # noqa: PLR0913 - each argument is a distinct input of the
     with log.open("wb") as output:
         started = time.monotonic()
         process = subprocess.Popen(  # noqa: S603 - fixed tools and this interpreter
-            [*_PARENT_DEATH_COMMAND, sys.executable, "-m", "video_service"],
+            [*parent_death_command("KILL"), sys.executable, "-m", "video_service"],
             env=environment,
             stdout=output,
             stderr=subprocess.STDOUT,

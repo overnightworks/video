@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import shlex
 import struct
 import subprocess
 import sys
@@ -16,6 +17,7 @@ from typing import TYPE_CHECKING, Final
 from video_provider_fake import worker as fake_worker
 
 import card_cells
+import card_voice
 from card_record import FREE_MEMORY_LINE, LagFigure, Verdict
 from video_service.config import Settings
 
@@ -44,6 +46,10 @@ CELLS_BY_GROUP: Final = {
     kind: list(card_cells.GROUPS[kind]) for kind in ("lag", "wire")
 }
 SERVICE_COMMAND: Final = "video_service"
+VOICE_STAND_IN: Final = Path(__file__).with_name("voice_lines_stand_in.py")
+VOICE_SIGNAL: Final = "STAND_IN_IDLE_HALF_MEASURED"
+# Above the face's bounds, as the command's own refusal needs.
+VOICE_WAIT_SECONDS: Final = card_voice.face_ready_and_rendering_seconds() + 1
 # A stand-in for the fleet's `probe-run`, which waits on the machine's load and then
 # starts the command on this line.
 PROBE_RUN_STAND_IN: Final = """#!/usr/bin/env bash
@@ -53,11 +59,13 @@ while [ -n "$PROBE_RUN_HOLD" ] && [ ! -e "$PROBE_RUN_HOLD" ]; do sleep 0.05; don
 if [ -n "$PROBE_RUN_CAP" ]; then set -- "$1" "$2" "$PROBE_RUN_CAP" "${@:4}"; fi
 exec setpriv --pdeathsig TERM timeout "$@"
 """
-# The real `probe-run` keeps its script running and starts `timeout` as its child, so
-# the group's process has `timeout` as its parent and `probe-run` above that.
+# The real `probe-run` keeps its script running and starts `timeout` under a relay and
+# a namespace shell, so the group's process has `timeout` as its parent, a shell above
+# that and `probe-run` above them.
 NESTED_PROBE_RUN_STAND_IN: Final = PROBE_RUN_STAND_IN.replace(
     'exec setpriv --pdeathsig TERM timeout "$@"',
-    'setpriv --pdeathsig TERM timeout "$@" &\nwait $!',
+    'setpriv --pdeathsig TERM bash -c \'timeout "$@"; exit $?\' probe-run "$@" &\n'
+    "wait $!",
 )
 assert NESTED_PROBE_RUN_STAND_IN != PROBE_RUN_STAND_IN
 # A stand-in for `nvidia-smi` that answers with what the test wrote to the reading file:
@@ -260,6 +268,11 @@ class Run:
         self.reading = directory / "nvidia-smi.reading"
         self.write_reading(ROOMY)
         self.workers_saw_file = directory / "workers-saw.jsonl"
+        self.voice_pid_file = directory / "voice.pid"
+        self.voice_signal_file = directory / "voice.signal"
+        self.voice_argv_file = directory / "voice.argv"
+        self.voice_line_file = directory / "voice.line"
+        self.voice_term_file = directory / "voice.term"
         self.nvidia_smi_log = directory / "nvidia-smi.log"
         self.nvidia_smi_answers = directory / "nvidia-smi.answers"
         self.provider_root = directory / "providers"
@@ -342,7 +355,7 @@ class Run:
         self.environment = self.environment | {"PROBE_RUN_CAP": str(seconds)}
 
     def nest_timeout_under_probe_run(self) -> None:
-        """Have the `probe-run` stand-in keep running with `timeout` as its child."""
+        """Have the `probe-run` stand-in nest a shell and `timeout` below itself."""
         (self.directory / "bin" / "probe-run").write_text(NESTED_PROBE_RUN_STAND_IN)
 
     def in_card_mode(self, *, cap_mb: int = CAP_MB) -> None:
@@ -363,6 +376,52 @@ class Run:
             str(self.audio),
             *extra,
         ]
+
+    def voice_arguments(self, *stand_in_options: str) -> list[str]:
+        """The options of a voice run: the cell, a stand-in command and its handshake.
+
+        The stand-in writes its process id and the arguments it received beside the
+        record, and `stand_in_options` script what else it does.
+        """
+        command = shlex.join(
+            [
+                sys.executable,
+                str(VOICE_STAND_IN),
+                *("--signal", VOICE_SIGNAL),
+                *("--pid-file", str(self.voice_pid_file)),
+                *("--signal-file", str(self.voice_signal_file)),
+                *("--argv-file", str(self.voice_argv_file)),
+                *("--line-file", str(self.voice_line_file)),
+                *("--term-file", str(self.voice_term_file)),
+                *stand_in_options,
+            ]
+        )
+        return [
+            *("--cells", "voice"),
+            *("--voice-command", command),
+            *("--voice-signal", VOICE_SIGNAL),
+            *("--voice-wait-seconds", str(VOICE_WAIT_SECONDS)),
+        ]
+
+    def voice_pid(self) -> int | None:
+        """The process id the stand-in voice wrote, once it has written it."""
+        return (
+            int(self.voice_pid_file.read_text())
+            if self.voice_pid_file.exists()
+            else None
+        )
+
+    def voice_has_its_line(self) -> bool:
+        """Whether the stand-in voice has the line that starts its loaded half."""
+        return self.voice_line_file.exists()
+
+    def voice_was_told_to_end(self) -> bool:
+        """Whether the stand-in voice's teardown ran on TERM."""
+        return self.voice_term_file.exists()
+
+    def voice_arguments_received(self) -> list[str]:
+        """The arguments the stand-in voice was started with."""
+        return json.loads(self.voice_argv_file.read_text())
 
     def start(self, *extra: str) -> subprocess.Popen[bytes]:
         """Start the command in a process group of its own."""
@@ -413,6 +472,10 @@ class Run:
     def logs(self) -> list[Path]:
         """The service logs beside the record."""
         return sorted(self.directory.glob(f"{self.record.stem}.*.log"))
+
+    def recorded(self) -> dict:
+        """The record the command wrote."""
+        return json.loads(self.record.read_text())
 
     def printed(self) -> str:
         """What the command wrote to standard output."""
