@@ -1,0 +1,8 @@
+claim_id = "b21b4e76ac1c4de9850984a822c58f19"
+agent = "Claude 175f495e-fbb9-435f-83cc-005bcc582d61"
+role = "builder"
+base = "006d10161adb48cd4272a80e37ec505e1d0a7e51"
+branch = "claude/issue-221-one-frame-grid"
+scope = ["providers/fake/src/video_provider_fake/__init__.py", "providers/fake/tests/test_video_provider_fake.py", "providers/provider-contract/src/video_provider_contract/__init__.py", "providers/provider-contract/src/video_provider_contract/grid.py", "providers/provider-contract/tests/test_grid.py", "src/video_service/media.py", "src/video_service/session.py", "tests/support/chunk_support.py", "tests/test_session_sentences.py"]
+opened_commit = "a916781af0121e3a189eb501e14ad1e3679dfe18"
+whole_reason = "One decision moved to one owner and its three callers with the tests that prove them; split, the callers would keep two formulas that must agree."
