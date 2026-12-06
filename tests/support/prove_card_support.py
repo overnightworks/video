@@ -355,7 +355,7 @@ class Run:
         self.environment = self.environment | {"PROBE_RUN_CAP": str(seconds)}
 
     def nest_timeout_under_probe_run(self) -> None:
-        """Have the `probe-run` stand-in keep running with `timeout` as its child."""
+        """Have the `probe-run` stand-in nest a shell and `timeout` below itself."""
         (self.directory / "bin" / "probe-run").write_text(NESTED_PROBE_RUN_STAND_IN)
 
     def in_card_mode(self, *, cap_mb: int = CAP_MB) -> None:

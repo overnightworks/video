@@ -84,6 +84,8 @@ from card_supervision import (
     write_fragment,
 )
 from card_voice import (
+    VOICE_CELL,
+    VOICE_GROUP,
     add_voice_options,
     checked_voice_options,
     voice_of_group,
@@ -224,7 +226,7 @@ def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
     add_voice_options(parser)
     parser.add_argument("--fragment", type=Path, help=argparse.SUPPRESS)
     arguments = parser.parse_args(argv)
-    if "voice" in arguments.cells:
+    if VOICE_CELL in arguments.cells:
         checked_voice_options(arguments)
     if arguments.busy_workers and not arguments.cpus:
         parser.error("--busy-workers needs --cpus, or the workers spin on every CPU")
@@ -374,7 +376,7 @@ def _groups(arguments: argparse.Namespace) -> list[_Group]:
         groups.append(_Group("wire", "wire", lags[-1]))
     groups += [
         _Group(kind, kind, lags[-1])
-        for kind in ("hold", "voice")
+        for kind in ("hold", VOICE_GROUP)
         if kind in arguments.cells
     ]
     return groups
@@ -556,7 +558,7 @@ def _under_probe_run(
         ),
         *(["--dry-run"] if arguments.dry_run else []),
         *(["--look-image", str(arguments.look_image)] if arguments.look_image else []),
-        *(voice_options(arguments) if group.kind == "voice" else []),
+        *(voice_options(arguments) if group.kind == VOICE_GROUP else []),
     ]
     try:
         return started_under_probe_run(tail, group.name, fragment, supervision)

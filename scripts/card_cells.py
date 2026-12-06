@@ -32,7 +32,7 @@ from card_record import (
     value_of,
 )
 from card_viewer import Recording, attached, clear_figure, figures
-from card_voice import VOICE_CELL, exited_while_rendering
+from card_voice import VOICE_CELL, VOICE_GROUP, exited_while_rendering
 from video_client.session_wire import (
     OutputAudioBufferCleared,
     OutputAudioBufferStarted,
@@ -372,8 +372,8 @@ GROUPS: Final = {
     },
     "lag": {"lag": _lag},
     "hold": {"hold": _hold},
-    "voice": {VOICE_CELL: _voice},
+    VOICE_GROUP: {VOICE_CELL: _voice},
 }
 CELLS: Final = tuple(cell for group in GROUPS.values() for cell in group)
 # The hold runs for minutes and the voice needs speech's command, so a run names them.
-DEFAULT_CELLS: Final = tuple(cell for cell in CELLS if cell not in {"hold", "voice"})
+DEFAULT_CELLS: Final = tuple(cell for cell in CELLS if cell not in {"hold", VOICE_CELL})
