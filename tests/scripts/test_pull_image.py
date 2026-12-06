@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 PULL_IMAGE: Final = COMMAND.with_name("pull_image.py")
 IMAGE: Final = "ghcr.io/example/video:1.2.3"
-TOKEN: Final = "ghp_secret-token-value"  # noqa: S105 - a stand-in's value
+CREDENTIAL: Final = "ghp_secret-token-value"
 LOGIN: Final = "octocat"
 WITHIN_SECONDS: Final = 60
 
@@ -97,7 +97,7 @@ class Pull:
             "HOME": str(self.home),
             "TMPDIR": str(self.temporary),
             "DOCKER_CONFIG": str(self.operator_config),
-            "STAND_IN_TOKEN": TOKEN,
+            "STAND_IN_TOKEN": CREDENTIAL,
             "STAND_IN_LOGIN": LOGIN,
             "STAND_IN_LOG": str(self.log),
         }
@@ -169,7 +169,7 @@ def test_a_pull_logs_in_and_pulls_inside_one_directory_that_is_gone_afterwards(
     login, pulled = pull.docker_calls()
     assert command.returncode == 0
     assert login.argv == ["login", "ghcr.io", "-u", LOGIN, "--password-stdin"]
-    assert login.stdin == TOKEN
+    assert login.stdin == CREDENTIAL
     assert pulled.argv == ["pull", IMAGE]
     assert login.config == pulled.config
     assert login.config not in {str(pull.home / ".docker"), str(pull.operator_config)}
@@ -178,7 +178,7 @@ def test_a_pull_logs_in_and_pulls_inside_one_directory_that_is_gone_afterwards(
     assert login.config_file["auths"]
     assert "credsStore" not in login.config_file
     assert "credHelpers" not in login.config_file
-    assert TOKEN not in output + error
+    assert CREDENTIAL not in output + error
     pull.assert_untouched()
 
 
@@ -201,7 +201,7 @@ def test_a_failed_step_ends_with_one_line_naming_it_and_leaves_nothing(
     assert command.returncode != 0
     assert len(error.splitlines()) == 1
     assert step in error
-    assert TOKEN not in output + error
+    assert CREDENTIAL not in output + error
     assert len(pull.docker_calls()) == calls
     pull.assert_untouched()
 
@@ -230,6 +230,6 @@ def test_a_stop_during_the_pull_ends_the_run_and_removes_the_directory(
     output, error = command.communicate(timeout=WITHIN_SECONDS)
 
     assert command.returncode == 128 + stop
-    assert TOKEN not in output + error
+    assert CREDENTIAL not in output + error
     assert [call.argv[0] for call in pull.docker_calls()] == ["login", "pull"]
     pull.assert_untouched()

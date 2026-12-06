@@ -61,7 +61,8 @@ def test_each_post_writes_one_viewer_line_in_its_own_trace_and_the_session_count
     assert viewers[_REFUSED_TRACE]["outcome"] == Outcome.REFUSED
     assert viewers[_REFUSED_TRACE]["reason"] == RefusalCode.INVALID_REQUEST
     (session_line,) = written(out, "session.ended")
-    assert session_line["viewer_count"] == 2  # noqa: PLR2004 - the two admitted POSTs
+    admitted_viewers = 2
+    assert session_line["viewer_count"] == admitted_viewers
 
 
 class _ClientAbortedError(Exception):
