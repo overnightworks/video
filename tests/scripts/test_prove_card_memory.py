@@ -49,6 +49,8 @@ from support.wait_support import wait_until
 
 FLOOR_ARGUMENT: Final = 3000
 FIRST_SAMPLE_SECONDS: Final = 1
+# Several sample intervals of the card watch.
+LOADING_SECONDS: Final = 3
 KILL_BOUND_SECONDS: Final = card_drive.KILL_WITHIN_SECONDS + 1
 
 
@@ -90,6 +92,27 @@ def test_a_card_run_with_room_records_the_cards_memory_and_judges_its_lines(
     assert entry["processes_alive_after_kill"] == value_of(0)
     assert MEMORY_STOP not in entry
     assert run.processes() == []
+
+
+def test_a_card_run_records_the_use_before_its_service_started_and_the_peak_after(
+    run: Run,
+) -> None:
+    run.in_card_mode()
+    # The provider's load, which the service begins, takes the card's memory.
+    loaded_used_mb, loaded_free_mb = USED_MB + 700, 19000
+    run.environment |= {
+        "WORKER_READING_AT_LOAD": f"{loaded_used_mb}, {loaded_free_mb}, 24576",
+        "WORKER_LOAD_SECONDS": str(LOADING_SECONDS),
+    }
+
+    status, error = run.finish(run.start("--cells", "lag"))
+    entry = _record(run)["services"][LAG_SERVICE]
+
+    assert status == 0, error
+    assert entry[MemoryFigure.USED_BEFORE] == value_of(USED_MB)
+    assert entry[MemoryFigure.USED_MOST] == value_of(loaded_used_mb)
+    assert entry[MemoryFigure.FREE_LEAST]["value"] == loaded_free_mb
+    assert MEMORY_STOP not in entry
 
 
 def test_a_card_run_starts_its_services_on_one_compiler_home_that_is_gone_after_it(

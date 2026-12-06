@@ -192,13 +192,10 @@ def test_the_service_is_given_the_portrait_as_its_one_look(
     command.ended()
 
 
-@pytest.mark.parametrize("nested", [False, True], ids=["exec", "timeout-as-child"])
 @pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGTERM])
 def test_a_stop_signal_ends_the_service_and_the_command(
-    run: Run, live: Callable[..., Live], stop: signal.Signals, *, nested: bool
+    live: Callable[..., Live], stop: signal.Signals
 ) -> None:
-    if nested:
-        run.nest_timeout_under_probe_run()
     command = live()
     assert command.address
 

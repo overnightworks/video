@@ -45,21 +45,48 @@ CELLS_BY_GROUP: Final = {
 }
 SERVICE_COMMAND: Final = "video_service"
 # A stand-in for the fleet's `probe-run`, which waits on the machine's load and then
-# starts the command on this line.
-PROBE_RUN_STAND_IN: Final = """#!/usr/bin/env bash
+# starts the command inside a pid, network and user namespace of its own, as the real
+# one does: `pasta`, then `unshare` with the caller's uid and gid, then `timeout`. Its
+# parent-death signal and its relay of a stop to `timeout` through the namespace's
+# first process are the real one's, and it keeps running beside `pasta` until the
+# command's status has come out of the namespace.
+PROBE_RUN_STAND_IN: Final = r"""#!/usr/bin/env bash
+armed=--armed
+[[ ${1-} == "$armed" ]] || exec setpriv --pdeathsig TERM "$0" "$armed" "$@"
+shift
 echo "$*" >> "$PROBE_RUN_LOG"
 while [ -n "$PROBE_RUN_HOLD" ] && [ ! -e "$PROBE_RUN_HOLD" ]; do sleep 0.05; done
 # The command line is `-k GRACE CAP command...`: a test may cut the cap.
 if [ -n "$PROBE_RUN_CAP" ]; then set -- "$1" "$2" "$PROBE_RUN_CAP" "${@:4}"; fi
-exec setpriv --pdeathsig TERM timeout "$@"
+status_directory=$(mktemp -d)
+trap 'rm -rf "$status_directory"' EXIT
+stopped=""
+relay_stop() { stopped=1; }
+trap relay_stop TERM
+pasta --ipv4-only --config-net -- /bin/bash -c '
+    status=$1 uid=$2 gid=$3; shift 3
+    unshare --user --map-user="$uid" --map-group="$gid" timeout "$@"
+    echo "$?" >"$status"' probe-run \
+    "$status_directory/status" "$(id -u)" "$(id -g)" "$@" &
+pasta=$!
+sent="" grace=0
+while kill -0 "$pasta" 2>/dev/null; do
+    if [ -n "$stopped" ] && [ -z "$sent" ]; then
+        # pasta ends at once on TERM and leaves its child running, so the stop goes to
+        # `timeout`, the namespace's first process's child.
+        namespace_init=$(pgrep -P "$pasta") &&
+            timeout_pid=$(pgrep -P "$namespace_init") &&
+            sent=1 && kill -TERM "$timeout_pid"
+    fi
+    # pasta may outlive the command that has ended: it gets two seconds, then a TERM.
+    if [ -e "$status_directory/status" ] && [ $((grace += 1)) -gt 40 ]; then
+        kill -TERM "$pasta" 2>/dev/null
+    fi
+    sleep 0.05
+done
+wait "$pasta" 2>/dev/null
+exit "$(cat "$status_directory/status" 2>/dev/null || echo 1)"
 """
-# The real `probe-run` keeps its script running and starts `timeout` as its child, so
-# the group's process has `timeout` as its parent and `probe-run` above that.
-NESTED_PROBE_RUN_STAND_IN: Final = PROBE_RUN_STAND_IN.replace(
-    'exec setpriv --pdeathsig TERM timeout "$@"',
-    'setpriv --pdeathsig TERM timeout "$@" &\nwait $!',
-)
-assert NESTED_PROBE_RUN_STAND_IN != PROBE_RUN_STAND_IN
 # A stand-in for `nvidia-smi` that answers with what the test wrote to the reading file:
 # a line `used, free, total`, `fail` or `hang`, after the delay the test sets; every
 # answer it gives is logged, so a test can tell which starts came after a reading.
@@ -340,10 +367,6 @@ class Run:
     def cut_the_cap(self, seconds: int) -> None:
         """Have the `probe-run` stand-in end the command after `seconds`."""
         self.environment = self.environment | {"PROBE_RUN_CAP": str(seconds)}
-
-    def nest_timeout_under_probe_run(self) -> None:
-        """Have the `probe-run` stand-in keep running with `timeout` as its child."""
-        (self.directory / "bin" / "probe-run").write_text(NESTED_PROBE_RUN_STAND_IN)
 
     def in_card_mode(self, *, cap_mb: int = CAP_MB) -> None:
         """Set the operator's two provider settings, for a run without `--dry-run`."""
