@@ -23,20 +23,9 @@ from card_supervision import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
-_SLEEP = [sys.executable, "-c", "import time; time.sleep(60)"]
-_GROUP = [
-    sys.executable,
-    "-c",
-    (
-        "import subprocess, sys, time\n"
-        f"child = subprocess.Popen({_SLEEP!r})\n"
-        "print(child.pid, flush=True)\n"
-        "time.sleep(60)\n"
-    ),
-]
-# A process that names itself, then starts the next of three layers, the last sleeping.
+# A process that names itself, then starts the next layer, the last one sleeping.
 _LAYERS = (
     "import os, subprocess, sys, time\n"
     "print(os.getpid(), flush=True)\n"
@@ -50,27 +39,46 @@ _LAYERS = (
 
 
 class _Group:
-    """A group's process with one child that is not the service."""
+    """A group's process with the layers of children below it, none the service."""
 
-    def __init__(self, fragment: Path) -> None:
+    def __init__(self, fragment: Path, layers: int) -> None:
         self.fragment = fragment
-        self.process = subprocess.Popen(_GROUP, stdout=subprocess.PIPE, text=True)  # noqa: S603
+        command = [sys.executable, "-c", _LAYERS, str(layers - 1), _LAYERS]
+        self.process = subprocess.Popen(command, stdout=subprocess.PIPE, text=True)  # noqa: S603
         assert self.process.stdout is not None
-        self.child = int(self.process.stdout.readline())
+        self.pids = [int(self.process.stdout.readline()) for _ in range(layers)]
         pid_file(fragment).write_text(str(self.process.pid))
+
+    @property
+    def child(self) -> int:
+        return self.pids[1]
 
     def name_in_service_file(self, content: str) -> None:
         service_pid_file(self.fragment).write_text(content)
 
+    def end(self) -> None:
+        for pid in reversed(self.pids):
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+        self.process.wait()
+
 
 @pytest.fixture
-def group(tmp_path: Path) -> Iterator[_Group]:
-    started = _Group(tmp_path / "group.json")
-    yield started
-    for pid in (started.child, started.process.pid):
-        with contextlib.suppress(ProcessLookupError):
-            os.kill(pid, signal.SIGKILL)
-    started.process.wait()
+def start_group(tmp_path: Path) -> Iterator[Callable[[int], _Group]]:
+    started: list[_Group] = []
+
+    def start(layers: int) -> _Group:
+        started.append(_Group(tmp_path / "group.json", layers))
+        return started[-1]
+
+    yield start
+    for group in started:
+        group.end()
+
+
+@pytest.fixture
+def group(start_group: Callable[[int], _Group]) -> _Group:
+    return start_group(2)
 
 
 def test_a_child_of_the_group_is_no_service_while_no_service_file_names_it(
@@ -133,30 +141,21 @@ def test_a_fragment_is_whole_or_absent_when_its_rename_is_interrupted(
     assert json.loads(fragment.read_text()) == {"cells": {"first": 1}}
 
 
-def test_the_lineage_below_probe_run_holds_every_layer_between_it_and_the_group() -> (
-    None
-):
-    outermost = subprocess.Popen(  # noqa: S603
-        [sys.executable, "-c", _LAYERS, "2", _LAYERS], stdout=subprocess.PIPE, text=True
+def test_the_lineage_below_probe_run_holds_every_layer_between_it_and_the_group(
+    start_group: Callable[[int], _Group],
+) -> None:
+    innermost, middle, first = (
+        read_process(pid) for pid in reversed(start_group(3).pids)
     )
-    assert outermost.stdout is not None
-    pids = [int(outermost.stdout.readline()) for _ in range(3)]
-    try:
-        this_process = read_process(os.getpid())
-        innermost, middle, first = (read_process(pid) for pid in reversed(pids))
-        assert this_process is not None
-        assert innermost is not None
-        assert middle is not None
-        assert first is not None
+    this_process = read_process(os.getpid())
+    assert this_process is not None
+    assert innermost is not None
+    assert middle is not None
+    assert first is not None
 
-        lineage = lineage_below_probe_run(innermost, this_process, KERNEL)
+    lineage = lineage_below_probe_run(innermost, this_process, KERNEL)
 
-        assert lineage == (innermost, middle, first, this_process)
-    finally:
-        for pid in pids:
-            with contextlib.suppress(ProcessLookupError):
-                os.kill(pid, signal.SIGKILL)
-        outermost.wait()
+    assert lineage == (innermost, middle, first, this_process)
 
 
 def test_a_process_outside_probe_runs_ancestry_has_no_lineage_below_it(
