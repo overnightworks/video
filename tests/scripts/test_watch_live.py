@@ -125,7 +125,9 @@ def package(run: Run) -> Path:
 def live(run: Run, package: Path, harness: Path) -> Callable[..., Live]:
     """Start the command on the fake provider, or on the card's stand-in.
 
-    A `mishap` runs it as the top of the kill harness case of that name.
+    A `mishap` runs it as the top of the kill harness case of that name. A run that
+    `connects` to the page starts in the host's network, since `probe-run`'s does not
+    forward the page's loopback; any other keeps `probe-run`'s layers.
     """
 
     def start(
@@ -133,8 +135,10 @@ def live(run: Run, package: Path, harness: Path) -> Callable[..., Live]:
         audio: list[Path] | None = None,
         card: bool = False,
         mishap: str | None = None,
+        connects: bool = True,
     ) -> Live:
-        run.reach_the_page_from_the_host()
+        if connects:
+            run.reach_the_page_from_the_host()
         if card:
             run.in_card_mode()
         return Live(
@@ -197,7 +201,7 @@ def test_the_service_is_given_the_portrait_as_its_one_look(
 def test_a_stop_signal_ends_the_service_and_the_command(
     live: Callable[..., Live], stop: signal.Signals
 ) -> None:
-    command = live()
+    command = live(connects=False)
     assert command.address
 
     command.command.send_signal(stop)
@@ -241,7 +245,7 @@ def test_a_run_that_reaches_the_cap_ends_at_the_cap(
     live: Callable[..., Live], run: Run
 ) -> None:
     run.cut_the_cap(CAP_TEST_SECONDS)
-    command = live()
+    command = live(connects=False)
 
     status, _ = command.ended()
 
@@ -253,7 +257,7 @@ def test_a_run_that_reaches_the_cap_ends_at_the_cap(
 def test_a_service_that_dies_ends_the_command_with_a_failure(
     live: Callable[..., Live],
 ) -> None:
-    command = live()
+    command = live(connects=False)
     assert command.address
 
     os.kill(command.run.service_pid(), signal.SIGKILL)
@@ -409,7 +413,7 @@ def test_a_card_without_room_for_the_cap_starts_nothing(
     live: Callable[..., Live], run: Run
 ) -> None:
     run.write_reading(NO_ROOM_FOR_THE_CAP)
-    command = live(card=True)
+    command = live(card=True, connects=False)
 
     status, error = command.ended()
 
@@ -422,7 +426,7 @@ def test_a_card_that_falls_below_the_floor_ends_the_service(
     live: Callable[..., Live], run: Run
 ) -> None:
     run.breach_while_loading()
-    command = live(card=True)
+    command = live(card=True, connects=False)
 
     status, error = command.ended()
 
