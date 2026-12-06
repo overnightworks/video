@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import faulthandler
+import os
 import signal
 import sys
 import time
@@ -58,12 +59,16 @@ class Stop:
         return self.recorded
 
     def begin_ending(self) -> None:
-        """Arm, once, the dump of every stack should the teardown overrun the grace."""
+        """Arm, once, the dump of every stack should the teardown overrun the grace.
+
+        The dump goes to a duplicate of the log's descriptor that stays open for the
+        rest of the process, so the interpreter's shutdown, which joins threads that
+        are no daemons, is covered after the log's block ended.
+        """
         if not self._armed:
             self._armed = True
-            faulthandler.dump_traceback_later(
-                STACKS_AFTER_STOP_SECONDS, file=self._stacks_to or sys.stderr
-            )
+            target = os.dup(self._stacks_to.fileno()) if self._stacks_to else sys.stderr
+            faulthandler.dump_traceback_later(STACKS_AFTER_STOP_SECONDS, file=target)
 
     def ending(self) -> SystemExit:
         """The exit that ends the group on the recorded stop, as a signal's status."""
@@ -72,13 +77,13 @@ class Stop:
 
     @contextmanager
     def stacks_into(self, file: IO[bytes]) -> Iterator[None]:
-        """Dump the stacks into `file`, which stays open until the block ends."""
+        """Dump the stacks into `file` once a stop is recorded, past the block's end."""
         self._stacks_to = file
         try:
             yield
         finally:
-            faulthandler.cancel_dump_traceback_later()
-            self._armed = False
+            if self.recorded:
+                self.begin_ending()
             self._stacks_to = None
 
 
