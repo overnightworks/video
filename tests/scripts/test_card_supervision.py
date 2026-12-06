@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import json
 import os
 import signal
@@ -20,11 +21,12 @@ from card_supervision import (
     pid_file,
     service_exists,
     service_pid_file,
+    settled_at_group,
     write_fragment,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 
 class _Group:
@@ -150,3 +152,56 @@ def test_a_process_outside_probe_runs_ancestry_has_no_lineage_below_it(
     assert other is not None
 
     assert lineage_below_probe_run(other, stranger, KERNEL) is None
+
+
+NAMESPACE_ID = 3
+
+
+def _status_naming(holder: int) -> Callable[[int], bytes]:
+    """The kernel's `status`, but `holder` reads `NAMESPACE_ID` as its own id."""
+
+    def read_status(pid: int) -> bytes:
+        if pid == holder:
+            return f"Name:\tholder\nNSpid:\t{pid}\t{NAMESPACE_ID}\n".encode()
+        return KERNEL.read_status(pid)
+
+    return read_status
+
+
+def _stop_sent_to_the_group_named_inside_its_namespace(
+    group: _Group, holder: int, below: int
+) -> list[int]:
+    """The signals a stop sends when the group's pid file holds `NAMESPACE_ID`."""
+    sent: list[int] = []
+    control = dataclasses.replace(
+        KERNEL,
+        read_status=_status_naming(holder),
+        send_signal=lambda _pidfd, signum: sent.append(signum),
+    )
+    probe_run = read_process(below)
+    assert probe_run is not None
+    pid_file(group.fragment).write_text(str(NAMESPACE_ID))
+
+    assert settled_at_group(probe_run, group.fragment, signal.SIGTERM, control)
+
+    return sent
+
+
+def test_a_stop_reaches_the_group_whose_pid_file_holds_its_id_inside_its_namespace(
+    group: _Group,
+) -> None:
+    sent = _stop_sent_to_the_group_named_inside_its_namespace(
+        group, holder=group.process.pid, below=os.getpid()
+    )
+
+    assert sent == [signal.SIGTERM]
+
+
+def test_a_stop_reaches_nothing_when_the_namespace_id_is_held_outside_probe_run(
+    group: _Group,
+) -> None:
+    sent = _stop_sent_to_the_group_named_inside_its_namespace(
+        group, holder=os.getpid(), below=group.process.pid
+    )
+
+    assert sent == []
