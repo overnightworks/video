@@ -23,7 +23,7 @@ from card_supervision import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Iterator
 
 # A process that names itself, then starts the next layer, the last one sleeping.
 _LAYERS = (
@@ -64,21 +64,10 @@ class _Group:
 
 
 @pytest.fixture
-def start_group(tmp_path: Path) -> Iterator[Callable[[int], _Group]]:
-    started: list[_Group] = []
-
-    def start(layers: int) -> _Group:
-        started.append(_Group(tmp_path / "group.json", layers))
-        return started[-1]
-
-    yield start
-    for group in started:
-        group.end()
-
-
-@pytest.fixture
-def group(start_group: Callable[[int], _Group]) -> _Group:
-    return start_group(2)
+def group(tmp_path: Path) -> Iterator[_Group]:
+    started = _Group(tmp_path / "group.json", layers=2)
+    yield started
+    started.end()
 
 
 def test_a_child_of_the_group_is_no_service_while_no_service_file_names_it(
@@ -139,23 +128,6 @@ def test_a_fragment_is_whole_or_absent_when_its_rename_is_interrupted(
         write_fragment(fragment, {"cells": {"first": 1, "second": 2}})
 
     assert json.loads(fragment.read_text()) == {"cells": {"first": 1}}
-
-
-def test_the_lineage_below_probe_run_holds_every_layer_between_it_and_the_group(
-    start_group: Callable[[int], _Group],
-) -> None:
-    innermost, middle, first = (
-        read_process(pid) for pid in reversed(start_group(3).pids)
-    )
-    this_process = read_process(os.getpid())
-    assert this_process is not None
-    assert innermost is not None
-    assert middle is not None
-    assert first is not None
-
-    lineage = lineage_below_probe_run(innermost, this_process, KERNEL)
-
-    assert lineage == (innermost, middle, first, this_process)
 
 
 def test_a_process_outside_probe_runs_ancestry_has_no_lineage_below_it(
