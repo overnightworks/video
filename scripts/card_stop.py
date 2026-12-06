@@ -67,9 +67,7 @@ class GroupStop:
         """
         if not self._armed:
             self._armed = True
-            target = (
-                os.dup(self._stacks_to.fileno()) if self._stacks_to else sys.stderr
-            )
+            target = os.dup(self._stacks_to.fileno()) if self._stacks_to else sys.stderr
             faulthandler.dump_traceback_later(STACKS_AFTER_STOP_SECONDS, file=target)
 
     def ending(self) -> SystemExit:
