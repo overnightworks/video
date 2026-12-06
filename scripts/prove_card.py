@@ -78,7 +78,7 @@ from card_supervision import (
     begun_child,
     ended_below,
     read_fragment,
-    service_pid_file,
+    service_started_file,
     started_under_probe_run,
     write_fragment,
 )
@@ -435,7 +435,7 @@ def run_group(
             log,
             max_lag_ms=group.lag_ms,
             compiler_home=compiler_home,
-            service_pid_file=service_pid_file(arguments.fragment),
+            service_started_file=service_started_file(arguments.fragment),
             provider=_provider_of(arguments, group),
         ) as service,
     ):

@@ -13,14 +13,16 @@ import textwrap
 from typing import TYPE_CHECKING, Final
 
 from card_supervision import CHILD_MARKER
+from support.prove_card_support import APPEARS_WITHIN_SECONDS
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 # A command's own entry point, run in a process that is the top, with the kernel calls
 # of the kill replaced by what makes one thing go wrong: a stop that arrives while the
-# end-of-group kill runs, a signal that is refused, a subreaper that cannot be set.
-# The grace a stopped group has is cut to a second in one case.
+# end-of-group kill runs, a signal that is refused, a subreaper that cannot be set, a
+# stop right after the group's start. The grace a stopped group has is cut to a second
+# in one case.
 HARNESS: Final = """
 import dataclasses
 import importlib
@@ -51,23 +53,12 @@ def subreaper_that_cannot_be_set():
     raise OSError(1, "Operation not permitted")
 
 
-def open_during_a_stop_that_names_a_bystander(pid):
-    if not opened:
-        opened.append(pid)
-        # The group's process has ended, so the id it wrote may name another process.
-        for pid_file in Path(os.environ["TMPDIR"]).glob("prove-card-record-*/*.pid"):
-            pid_file.write_text(os.environ["BYSTANDER_PID"])
-        signal.raise_signal(signal.SIGTERM)
-    return kernel.open(pid)
-
-
 def refuse_to_signal(_pidfd, _signum):
     raise PermissionError
 
 
 def open_during_a_stop_that_is_to_be_held(pid):
-    # The first pidfd the top opens is the kill's, once the breach has marked the group
-    # as ending.
+    # The first pidfd the top opens is the kill's, once the group is ending.
     if not opened:
         opened.append(pid)
         signal.raise_signal(signal.SIGTERM)
@@ -81,8 +72,7 @@ def write_the_fragment_of_a_group_that_saw_its_service_die_first(pidfd, signum):
     # The group's process, ahead of the kill, failed the cell in progress and ended.
     if not fragment_written:
         fragment_written.append(pidfd)
-        for pid_file in Path(os.environ["TMPDIR"]).glob("prove-card-record-*/*.pid"):
-            fragment = pid_file.with_suffix(".json")
+        for fragment in Path(os.environ["TMPDIR"]).glob("prove-card-record-*/*.json"):
             written = json.loads(fragment.read_text())
             written["cells"] |= {
                 "viewer": not_measured(Reason.CELL_FAILED),
@@ -98,43 +88,30 @@ def record_signal(pidfd, signum):
     kernel.send_signal(pidfd, signum)
 
 
-reads = []
-
-
-def read_stat_that_fails_at_first(pid):
-    reads.append(pid)
-    if len(reads) == 1:
-        raise PermissionError
-    return kernel.read_stat(pid)
-
-
-def read_stat_that_is_stopped_at_first(pid):
-    # The first read is of `probe-run`, right after its start and before the top
-    # forwards stops; `probe-run` has logged its line by then, so the stop lands in it.
-    reads.append(pid)
-    if len(reads) == 1:
+class PopenStoppedAtStart(subprocess.Popen):
+    def __init__(self, *arguments, **keywords):
+        super().__init__(*arguments, **keywords)
+        # The stop lands before the top forwards stops; `probe-run` has logged its
+        # line by then, so the stop lands in its run.
+        deadline = time.monotonic() + APPEARS_WITHIN_SECONDS
         while not Path(os.environ["PROBE_RUN_LOG"]).exists():
+            assert time.monotonic() < deadline, "probe-run logged no line"
             time.sleep(0.01)
         signal.raise_signal(signal.SIGTERM)
-    return kernel.read_stat(pid)
 
 
 controls = {
     "stop": dataclasses.replace(
         kernel,
         become_subreaper=subreaper_that_leaves_a_process_below,
-        open=open_during_a_stop_that_names_a_bystander,
+        open=open_during_a_stop_that_is_to_be_held,
     ),
     "raise": dataclasses.replace(
         kernel,
         become_subreaper=subreaper_that_leaves_a_process_below,
         send_signal=refuse_to_signal,
     ),
-    "blind": dataclasses.replace(kernel, read_stat=read_stat_that_fails_at_first),
-    "stopped-at-start": dataclasses.replace(
-        kernel, read_stat=read_stat_that_is_stopped_at_first
-    ),
-    "record": dataclasses.replace(kernel, send_signal=record_signal),
+    "stopped-at-start": kernel,
     "refused": dataclasses.replace(kernel, send_signal=refuse_to_signal),
     "breach-stop": dataclasses.replace(
         kernel,
@@ -149,6 +126,8 @@ controls = {
     ),
     "short-grace": dataclasses.replace(kernel, kill_grace_seconds=1),
 }
+if mode == "stopped-at-start":
+    subprocess.Popen = PopenStoppedAtStart
 raise SystemExit(command.main(sys.argv[3:], controls[mode]))
 """
 
@@ -156,7 +135,7 @@ raise SystemExit(command.main(sys.argv[3:], controls[mode]))
 def written_harness(directory: Path) -> Path:
     """The `HARNESS` script, written into `directory`."""
     script = directory / "harness.py"
-    script.write_text(HARNESS)
+    script.write_text(f"APPEARS_WITHIN_SECONDS = {APPEARS_WITHIN_SECONDS}\n{HARNESS}")
     return script
 
 

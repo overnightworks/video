@@ -591,13 +591,13 @@ def running_service(  # noqa: PLR0913 - each argument is a distinct input of the
     *,
     max_lag_ms: int,
     compiler_home: Path,
-    service_pid_file: Path,
+    service_started_file: Path,
     provider: Mapping[str, str] = FAKE_PROVIDER,
 ) -> Iterator[Service]:
     """Start the service, logging to `log`; the block's end stops it.
 
-    Its pid goes to `service_pid_file` right after the start, before the wait for
-    readiness, so the group's supervisor knows the service from any other child.
+    `service_started_file` is created right after the start, before the wait for
+    readiness: the group's supervisor learns from it that the service is started.
 
     `provider` holds the `VIDEO_` variables that choose the provider and its settings:
     the `fake` provider unless the caller gives the operator's. `compiler_home` is both
@@ -619,7 +619,7 @@ def running_service(  # noqa: PLR0913 - each argument is a distinct input of the
             stderr=subprocess.STDOUT,
             start_new_session=True,
         )
-        service_pid_file.write_text(str(process.pid))
+        service_started_file.touch()
         service = Service(process, port, log)
         previous = [
             signal.signal(stopping, _stop_first(service)) for stopping in STOP_SIGNALS
