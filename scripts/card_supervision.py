@@ -19,12 +19,8 @@ from dataclasses import dataclass, field
 from threading import Timer
 from typing import TYPE_CHECKING, Final, NamedTuple
 
-from card_drive import (
-    KILL_GRACE_SECONDS,
-    STOP_SIGNALS,
-    end_processes_below,
-    exit_on_stop,
-)
+from card_drive import end_processes_below
+from card_stop import KILL_GRACE_SECONDS, STOP, STOP_SIGNALS
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -56,13 +52,13 @@ def read_fragment(path: Path) -> dict[str, object]:
 
 
 def begun_child(fragment: Path) -> Path:
-    """Set up the group's process: stop handlers and the identity directory.
+    """Set up the group's process: the stop's record and the identity directory.
 
     The identity's keys live in the top's temporary directory, which the top removes
     also when it kills this process.
     """
     for stopping in STOP_SIGNALS:
-        signal.signal(stopping, exit_on_stop)
+        signal.signal(stopping, STOP.record)
     directory = fragment.with_suffix(".identity")
     directory.mkdir()
     return directory

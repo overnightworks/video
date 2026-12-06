@@ -67,7 +67,8 @@ that was not measured marked `not_measured` and its reason.
 - `record.json`: the figures.
 - `record.viewer.mp4` and `record.viewer-sheet-<n>.png`: one viewer's audio and
   video, and contact sheets of it; judge the picture by eye.
-- `record.<group>.log`: each group's service log.
+- `record.<group>.log`: each group's service log. After a stop (INT or TERM) whose
+  teardown outlasts 25 seconds it also holds every stack of the group's process.
 
 A dry run's figures are the fake's (a 256x256 picture on any host, the hold's at the
 card's cost): only a run on the card shows timing, memory and the picture.

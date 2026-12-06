@@ -103,7 +103,9 @@ FREE_MEMORY_LINE: Final = Line(
     "free card memory at least 1024 MiB at the peak", 1024, operator.ge
 )
 
-# What the top counts below itself at a group's end: before and after its kill.
+# What the top counts below itself at a group's end: before and after its kill. The
+# first is above 0 only for a group the top ends while it runs, for the card's memory:
+# a group that ends by itself takes every process of its namespace with it.
 KILL_FIGURES: Final = ("processes_left_after_stop", "processes_alive_after_kill")
 
 
