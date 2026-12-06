@@ -46,7 +46,6 @@ from card_drive import (
     EVENT_WITHIN_SECONDS,
     FAKE_PROVIDER,
     KERNEL,
-    STOP_SIGNALS,
     DriveError,
     ProcessControl,
     opened_session,
@@ -56,6 +55,7 @@ from card_drive import (
 from card_identity import LOOK_NAMES, throwaway_identity
 from card_memory import GroupWatch
 from card_record import FREE_MEMORY_LINE
+from card_stop import STOP, STOP_SIGNALS
 from card_supervision import (
     CHILD_MARKER,
     Stops,
@@ -342,12 +342,16 @@ async def _show(
                     end_when_unwatched(service, page, arguments.idle_seconds, over)
                 ),
             ]
-            print(f"watch at http://{HOST}:{bound.getsockname()[1]}/", flush=True)
-            result = await ended.get()
-            for watcher in watchers:
-                watcher.cancel()
-            server.should_exit = True
-            await serving
+            try:
+                print(f"watch at http://{HOST}:{bound.getsockname()[1]}/", flush=True)
+                result = await ended.get()
+            finally:
+                # A stop cancels this task here too: the server still ends through
+                # its own shutdown, never by the runner's cancel at the loop's close.
+                for watcher in watchers:
+                    watcher.cancel()
+                server.should_exit = True
+                await serving
     return result
 
 
@@ -426,7 +430,9 @@ def _child(arguments: argparse.Namespace) -> int:
             provider=_provider_of(arguments),
         ) as service,
     ):
-        ended = asyncio.run(_show(service, identity, audio, arguments))
+        ended = STOP.run_until_stopped(
+            _show(service, identity, audio, arguments), service.stop
+        )
     print(f"ended: {ended.reason}")
     return 1 if ended.failed else 0
 

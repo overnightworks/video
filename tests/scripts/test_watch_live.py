@@ -198,7 +198,7 @@ def test_the_service_is_given_the_portrait_as_its_one_look(
 
 
 @pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGTERM])
-def test_a_stop_signal_ends_the_service_and_the_command(
+def test_a_stop_signal_ends_the_service_and_the_command_quietly(
     live: Callable[..., Live], stop: signal.Signals
 ) -> None:
     command = live(connects=False)
@@ -208,9 +208,10 @@ def test_a_stop_signal_ends_the_service_and_the_command(
 
     # Sooner than the page's idle time would end it.
     assert wait_until(lambda: command.command.poll() is not None, ENDED_WITHIN_SECONDS)
-    status, _ = command.ended()
+    status, error = command.ended()
     assert status == 0
     assert f"stopped by {stop.name}" in command.run.printed()
+    assert error.strip() == ""
 
 
 def test_a_session_the_service_ends_ends_the_command_with_a_failure(
