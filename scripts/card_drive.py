@@ -158,10 +158,6 @@ def _read_stat(pid: int) -> bytes:
     return Path(f"/proc/{pid}/stat").read_bytes()
 
 
-def _read_status(pid: int) -> bytes:
-    return Path(f"/proc/{pid}/status").read_bytes()
-
-
 def _stat_fields(stat: bytes) -> list[str]:
     """The fields of a `stat` after the command name: state first.
 
@@ -233,7 +229,6 @@ class ProcessControl:
     open: Callable[[int], int]
     send_signal: Callable[[int, int], None]
     read_stat: Callable[[int], bytes]
-    read_status: Callable[[int], bytes]
     kill_grace_seconds: int
 
 
@@ -247,7 +242,6 @@ KERNEL: Final = ProcessControl(
     open=_pidfd_open,
     send_signal=_pidfd_send_signal,
     read_stat=_read_stat,
-    read_status=_read_status,
     kill_grace_seconds=KILL_GRACE_SECONDS,
 )
 
