@@ -8,8 +8,6 @@ from typing import TYPE_CHECKING
 import pytest
 from logline.testing import configured
 from starlette.websockets import WebSocketDisconnect
-from video_provider_contract.grid import ticks_before
-from video_provider_contract.protocol import BYTES_PER_SAMPLE
 from video_provider_fake import FakeBehaviour, FakeProvider
 
 from support.chunk_support import (
@@ -23,6 +21,7 @@ from support.chunk_support import (
     waiting,
 )
 from support.clock_support import FakeClock
+from support.pcm_support import loud_sample_at_period_end
 from support.runtime_support import session_terms
 from support.scripted_session import FRAME_RATE, SessionScenario, played
 from support.session_support import (
@@ -58,7 +57,6 @@ _FRAME_SECONDS = 0.01
 _START_UP_SECONDS = 3.0
 _TWO_CHUNKS_MS = 1920
 _LONG_MESSAGE_MS = 5_000
-_LOUD_SAMPLE = 32_767
 
 
 def _speak(
@@ -428,9 +426,9 @@ def test_a_message_of_any_length_never_makes_a_call_longer_than_one_render() -> 
     assert worker.longest_call == RENDER_SECONDS
 
 
-@pytest.mark.parametrize("tick", ["first", "last"])
+@pytest.mark.parametrize("loud_end", [0, 1], ids=["first", "last"])
 def test_a_frame_leaves_with_the_audio_the_provider_lit_it_for(
-    monkeypatch: pytest.MonkeyPatch, tick: str
+    monkeypatch: pytest.MonkeyPatch, loud_end: int
 ) -> None:
     """WIRE-10: the service's cut of a period and the fake's agree off the grid."""
     frame_rate = 30
@@ -438,17 +436,11 @@ def test_a_frame_leaves_with_the_audio_the_provider_lit_it_for(
     periods = 12
     clock = FakeClock()
     leaves = record_leaves(monkeypatch, clock)
-    loud_at = ticks_before(period, RATE, frame_rate)
-    if tick == "last":
-        loud_at = ticks_before(period + 1, RATE, frame_rate) - 1
-    samples = bytearray(BYTES_PER_SAMPLE * ticks_before(periods, RATE, frame_rate))
-    samples[BYTES_PER_SAMPLE * loud_at : BYTES_PER_SAMPLE * (loud_at + 1)] = (
-        _LOUD_SAMPLE.to_bytes(BYTES_PER_SAMPLE, "little", signed=True)
-    )
+    samples = loud_sample_at_period_end(period, periods, RATE, frame_rate, end=loud_end)
     start, end = sentence_events("s1")
 
     played(
-        [waiting(clock, _START_UP_SECONDS), start, bytes(samples), end],
+        [waiting(clock, _START_UP_SECONDS), start, samples, end],
         1,
         SessionScenario(
             provider=chunked(clock, frame_rate),
