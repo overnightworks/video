@@ -13,6 +13,7 @@ import textwrap
 from typing import TYPE_CHECKING, Final
 
 from card_supervision import CHILD_MARKER
+from support.prove_card_support import APPEARS_WITHIN_SECONDS
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -92,7 +93,9 @@ class PopenStoppedAtStart(subprocess.Popen):
         super().__init__(*arguments, **keywords)
         # The stop lands before the top forwards stops; `probe-run` has logged its
         # line by then, so the stop lands in its run.
+        deadline = time.monotonic() + APPEARS_WITHIN_SECONDS
         while not Path(os.environ["PROBE_RUN_LOG"]).exists():
+            assert time.monotonic() < deadline, "probe-run logged no line"
             time.sleep(0.01)
         signal.raise_signal(signal.SIGTERM)
 
@@ -132,7 +135,7 @@ raise SystemExit(command.main(sys.argv[3:], controls[mode]))
 def written_harness(directory: Path) -> Path:
     """The `HARNESS` script, written into `directory`."""
     script = directory / "harness.py"
-    script.write_text(HARNESS)
+    script.write_text(f"APPEARS_WITHIN_SECONDS = {APPEARS_WITHIN_SECONDS}\n{HARNESS}")
     return script
 
 

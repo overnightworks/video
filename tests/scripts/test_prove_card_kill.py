@@ -100,7 +100,7 @@ def test_a_subreaper_that_cannot_be_set_ends_the_command_before_any_group_starts
     assert run.processes() == []
 
 
-def test_a_stop_during_the_end_of_group_kill_is_held_and_sent_to_no_process(
+def test_a_stop_during_the_end_of_group_kill_is_held_and_leaves_nothing(
     run: Run, harness: Path
 ) -> None:
     status, error = run.finish(

@@ -475,7 +475,8 @@ def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) ->
     )
     with tempfile.TemporaryDirectory(prefix="watch-live-") as scratch:
         (Path(scratch) / "compiler-home").mkdir()
-        # Only its names are used: the child's pid file and keys lie beside it.
+        # Only its names are used: the service-started file and the identity
+        # directory lie beside it.
         fragment = Path(scratch) / "watch.json"
         status = _under_probe_run(
             arguments, fragment, Supervision(stops, control, watch)
