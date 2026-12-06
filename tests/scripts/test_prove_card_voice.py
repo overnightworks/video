@@ -312,6 +312,7 @@ def test_the_memory_used_before_holds_the_voice_and_beyond_the_cap_what_came_aft
     assert entry[MemoryFigure.USED_BEYOND_CAP] == value_of(GROWTH_BEYOND_THE_CAP_MB)
 
 
+@pytest.mark.parametrize("nested", [False, True], ids=["plain", "nested"])
 @pytest.mark.parametrize(
     ("options", "reached"),
     [
@@ -320,8 +321,10 @@ def test_the_memory_used_before_holds_the_voice_and_beyond_the_cap_what_came_aft
     ],
 )
 def test_an_interrupt_during_either_half_leaves_no_voice_and_no_face(
-    run: Run, options: list[str], reached: str
+    run: Run, options: list[str], reached: str, *, nested: bool
 ) -> None:
+    if nested:
+        run.nest_timeout_under_probe_run()
     command = run.start("--dry-run", *run.voice_arguments(*options))
     waiting = wait_until(
         run.voice_has_its_line if reached == "loaded" else run.voice_pid_file.exists,
@@ -329,35 +332,15 @@ def test_an_interrupt_during_either_half_leaves_no_voice_and_no_face(
     )
     os.kill(command.pid, signal.SIGTERM)
 
-    status, error = run.finish(command)
-
-    assert waiting
-    assert status != 0
-    assert error.strip() == "interrupted by SIGTERM"
-    assert not run.record.exists()
-    assert wait_until(lambda: ended(run.voice_pid()), GONE_WITHIN_SECONDS)
-    assert wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
-
-
-def test_an_interrupt_during_the_loaded_half_reaches_the_voice_under_the_real_probe_run(
-    run: Run,
-) -> None:
-    run.nest_timeout_under_probe_run()
-    command = run.start(
-        "--dry-run",
-        *run.voice_arguments("--loaded-seconds", str(LONG_SECONDS)),
-    )
-    waiting = wait_until(run.voice_has_its_line, APPEARS_WITHIN_SECONDS)
-    voice = run.voice_pid()
-    os.kill(command.pid, signal.SIGTERM)
-
     told_in_time = wait_until(run.voice_was_told_to_end, card_drive.STOP_WITHIN_SECONDS)
-    status, _ = run.finish(command)
+    status, error = run.finish(command)
 
     assert waiting
     assert told_in_time
     assert status != 0
-    assert wait_until(lambda: ended(voice), GONE_WITHIN_SECONDS)
+    assert error.strip() == "interrupted by SIGTERM"
+    assert not run.record.exists()
+    assert wait_until(lambda: ended(run.voice_pid()), GONE_WITHIN_SECONDS)
     assert wait_until(lambda: run.processes() == [], GONE_WITHIN_SECONDS)
 
 
