@@ -8,11 +8,15 @@ from typing import TYPE_CHECKING
 import pytest
 from logline.testing import configured
 from starlette.websockets import WebSocketDisconnect
+from video_provider_contract.grid import ticks_before
+from video_provider_contract.protocol import BYTES_PER_SAMPLE
 from video_provider_fake import FakeBehaviour, FakeProvider
 
 from support.chunk_support import (
+    ENOUGH_LAG_MS,
     FRAME_SECONDS,
     RENDER_SECONDS,
+    chunked,
     gaps,
     play_chunked,
     record_leaves,
@@ -20,8 +24,9 @@ from support.chunk_support import (
 )
 from support.clock_support import FakeClock
 from support.runtime_support import session_terms
-from support.scripted_session import FRAME_RATE
+from support.scripted_session import FRAME_RATE, SessionScenario, played
 from support.session_support import (
+    RATE,
     failure_of,
     next_error,
     opened,
@@ -53,6 +58,7 @@ _FRAME_SECONDS = 0.01
 _START_UP_SECONDS = 3.0
 _TWO_CHUNKS_MS = 1920
 _LONG_MESSAGE_MS = 5_000
+_LOUD_SAMPLE = 32_767
 
 
 def _speak(
@@ -420,3 +426,42 @@ def test_a_message_of_any_length_never_makes_a_call_longer_than_one_render() -> 
     assert isinstance(stopped, OutputAudioBufferStopped)
     assert stopped.audio_end_ms == _LONG_MESSAGE_MS
     assert worker.longest_call == RENDER_SECONDS
+
+
+@pytest.mark.parametrize("tick", ["first", "last"])
+def test_a_frame_leaves_with_the_audio_the_provider_lit_it_for(
+    monkeypatch: pytest.MonkeyPatch, tick: str
+) -> None:
+    """WIRE-10: the service's cut of a period and the fake's agree off the grid."""
+    frame_rate = 30
+    period = 5
+    periods = 12
+    clock = FakeClock()
+    leaves = record_leaves(monkeypatch, clock)
+    loud_at = ticks_before(period, RATE, frame_rate)
+    if tick == "last":
+        loud_at = ticks_before(period + 1, RATE, frame_rate) - 1
+    samples = bytearray(BYTES_PER_SAMPLE * ticks_before(periods, RATE, frame_rate))
+    samples[BYTES_PER_SAMPLE * loud_at : BYTES_PER_SAMPLE * (loud_at + 1)] = (
+        _LOUD_SAMPLE.to_bytes(BYTES_PER_SAMPLE, "little", signed=True)
+    )
+    start, end = sentence_events("s1")
+
+    played(
+        [waiting(clock, _START_UP_SECONDS), start, bytes(samples), end],
+        1,
+        SessionScenario(
+            provider=chunked(clock, frame_rate),
+            pacing=clock.pacing,
+            worker=clock.worker(),
+            max_lag_ms=ENOUGH_LAG_MS,
+            frame_rate=frame_rate,
+        ),
+    )
+
+    speech = [leave for leave in leaves if leave.speech]
+    dark = next(leave.frame.rgb for leave in leaves if not leave.speech)
+    assert [leave.frame.rgb != dark for leave in speech] == [
+        n == period for n in range(periods)
+    ]
+    assert [any(leave.pcm) for leave in speech] == [n == period for n in range(periods)]

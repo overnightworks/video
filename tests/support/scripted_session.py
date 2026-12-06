@@ -46,6 +46,7 @@ class SessionScenario:
     pacing: Pacing
     max_lag_ms: int
     worker: ProviderThread | None = None
+    frame_rate: int = FRAME_RATE
     end: Callable[[], None] = lambda: None
 
 
@@ -54,7 +55,7 @@ def play(socket: ScriptedSocket, scenario: SessionScenario) -> list[ServerEvent]
     place = Place(
         session=scenario.provider.open_session("mozart"),
         worker=scenario.worker or ProviderThread(),
-        video=VideoFormat(width=256, height=256, frame_rate=FRAME_RATE),
+        video=VideoFormat(width=256, height=256, frame_rate=scenario.frame_rate),
         terms=session_terms(max_lag_ms=scenario.max_lag_ms, pacing=scenario.pacing),
         hooks=PlaceHooks(
             draining=asyncio.Event(), end=scenario.end, release=lambda: None

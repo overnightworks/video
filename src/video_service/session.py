@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Final, Never, cast
 from logline import StepTimer, unit_trace
 from starlette.websockets import WebSocketDisconnect
 from video_provider_contract import ProviderFailedError
+from video_provider_contract.grid import ticks_before, ticks_in
 
 from video_client.session_wire import (
     BYTES_PER_SAMPLE,
@@ -159,9 +160,7 @@ class _Sentence:
 
     def take_period(self, frame_rate: int) -> bytes:
         """The audio of the next frame to leave, off the audio the provider heard."""
-        first = self.frames_left * self.rate // frame_rate
-        last = (self.frames_left + 1) * self.rate // frame_rate
-        size = (last - first) * BYTES_PER_SAMPLE
+        size = ticks_in(self.frames_left, self.rate, frame_rate) * BYTES_PER_SAMPLE
         period = bytes(self.heard[:size])
         del self.heard[:size]
         return period
@@ -518,7 +517,7 @@ class Session:
         self._woken.set()
 
     def _played_ms(self, sentence: _Sentence) -> int:
-        frames_ms = sentence.frames_left * _MS_PER_SECOND // self._frame_rate
+        frames_ms = ticks_before(sentence.frames_left, _MS_PER_SECOND, self._frame_rate)
         return min(frames_ms, sentence.audio_ms)
 
     async def _first_idle_frame(self) -> None:
