@@ -74,11 +74,14 @@ def test_a_second_stop_leaves_the_teardown_the_first_one_started_to_end(
             await asyncio.sleep(0.2)
             steps.append("teardown ended")
 
-    with (
-        (tmp_path / "stacks").open("wb") as stacks,
-        stop.stacks_into(stacks),
-        pytest.raises(SystemExit),
-    ):
-        stop.run_until_stopped(drive(), lambda: steps.append("service stopped"))
+    def run_stopped() -> None:
+        with (
+            (tmp_path / "stacks").open("wb") as stacks,
+            stop.stacks_into(stacks),
+        ):
+            stop.run_until_stopped(drive(), lambda: steps.append("service stopped"))
+
+    with pytest.raises(SystemExit):
+        run_stopped()
 
     assert steps == ["service stopped", "teardown ended"]
