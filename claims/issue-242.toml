@@ -1,0 +1,8 @@
+claim_id = "fced717366514eddb3612042969fb806"
+agent = "Claude 508a2e1c-60b5-46e3-a0f8-8db87b37c6c9"
+role = "builder"
+base = "00e37f789f6ab74198a8950ce7cc884abd3c550b"
+branch = "claude/issue-242-sonar-fragment-flow"
+scope = ["scripts/card_supervision.py", "scripts/card_voice.py", "scripts/prove_card.py", "scripts/watch_live.py", "tests/scripts/test_card_supervision.py"]
+opened_commit = "762834d59edd1c6efe4904dfdda03c9e31db29d9"
+whole_reason = "One parsed argument: its check, the two parsers that use it and the one reader whose type may follow it change together."
