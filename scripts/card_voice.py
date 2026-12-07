@@ -223,11 +223,11 @@ def _wait_for_signal(voice: Voice, token: str) -> None:
     read before the command's end, which the stop itself may have caused.
     """
     while True:
+        if STOP.recorded:
+            raise STOP.ending()
         text = voice.log.read_text(encoding="utf-8", errors="replace")
         if token in (line.strip() for line in text.splitlines()):
             return
-        if STOP.recorded:
-            raise STOP.ending()
         if voice.exited:
             message = (
                 f"the voice command ended with status {voice.process.returncode} "

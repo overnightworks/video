@@ -426,8 +426,12 @@ class Run:
 
     def with_voice_started_below_another_parent(self) -> None:
         """Have the shell that starts the voice find its parent is not the group's."""
+        real = shutil.which("setpriv")
+        if real is None:
+            message = "setpriv is not installed, so no stand-in can run it"
+            raise RuntimeError(message)
         stand_in = self.directory / "bin" / "setpriv"
-        stand_in.write_text(SETPRIV_STAND_IN % shutil.which("setpriv"))
+        stand_in.write_text(SETPRIV_STAND_IN % shlex.quote(real))
         stand_in.chmod(0o755)
 
     def in_card_mode(self, *, cap_mb: int = CAP_MB) -> None:
