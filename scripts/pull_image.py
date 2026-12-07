@@ -19,12 +19,25 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from card_drive import STOP_SIGNALS, exit_on_stop
+from card_stop import SIGNAL_EXIT_BASE, STOP_SIGNALS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 REGISTRY: Final = "ghcr.io"
+
+
+def exit_on_stop(signum: int, _frame: object) -> None:
+    """Turn the first stop into an exit that runs the cleanups; ignore a second.
+
+    What the cleanups of cancelled peers print is no use to the operator, so the
+    run ends with the one line its command writes.
+    """
+    for stopping in STOP_SIGNALS:
+        signal.signal(stopping, signal.SIG_IGN)
+    with Path(os.devnull).open("w", encoding="utf-8") as silence:
+        os.dup2(silence.fileno(), sys.stderr.fileno())
+    sys.exit(SIGNAL_EXIT_BASE + signum)
 
 
 def run_step(

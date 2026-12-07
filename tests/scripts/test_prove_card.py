@@ -16,6 +16,7 @@ from PIL import Image
 
 import card_drive
 import card_identity
+import card_processes
 import prove_card
 from card_record import (
     KILL_FIGURES,
@@ -450,7 +451,7 @@ def test_a_service_that_stops_in_time_takes_its_worker_with_it(tmp_path: Path) -
         ) as service,
     ):
         service_pid = service.process.pid
-        workers = card_drive.worker_pids(service_pid)
+        workers = card_processes.worker_pids(service_pid)
         assert workers
 
     assert ended(service_pid)
@@ -470,7 +471,7 @@ def _stop_a_service_that_cannot_stop(directory: Path, pids: list[int]) -> None:
         ) as service,
     ):
         pids.append(service.process.pid)
-        pids.extend(card_drive.worker_pids(service.process.pid))
+        pids.extend(card_processes.worker_pids(service.process.pid))
         # A stopped process holds the TERM the stop sends and never acts on it.
         os.kill(service.process.pid, signal.SIGSTOP)
 
@@ -503,7 +504,7 @@ def test_a_service_that_cannot_answer_its_stop_is_gone_within_the_stop_and_kill_
     command = run.start("--dry-run", "--cells", "viewers")
     serving = wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
     service = run.service_pid()
-    group = [service, *card_drive.worker_pids(service)]
+    group = [service, *card_processes.worker_pids(service)]
     # A stopped process holds the TERM the stop sends and never acts on it.
     os.kill(service, signal.SIGSTOP)
     os.kill(command.pid, signal.SIGINT)
@@ -525,7 +526,7 @@ def test_a_killed_group_process_takes_its_service_and_worker_with_it(run: Run) -
     command = run.start("--dry-run", "--cells", "viewers")
     serving = wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
     service = run.service_pid()
-    group = [service, *card_drive.worker_pids(service)]
+    group = [service, *card_processes.worker_pids(service)]
     os.kill(run.group_pid(), signal.SIGKILL)
 
     status, error = run.finish(command)

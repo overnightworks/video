@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 from video_provider_fake import worker as fake_worker
 
-import card_drive
+import card_processes
 import prove_card
 from support.prove_card_support import APPEARS_WITHIN_SECONDS, HOLD_LAG_MS
 from support.wait_support import wait_until
@@ -84,7 +84,7 @@ def test_a_hold_whose_provider_dies_ends_early_with_its_figures_and_exits_zero(
         str(HOLD_LAG_MS),
     )
     serving = wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
-    for worker in card_drive.worker_pids(run.service_pid()):
+    for worker in card_processes.worker_pids(run.service_pid()):
         os.killpg(worker, signal.SIGKILL)
 
     status, error = run.finish(command)

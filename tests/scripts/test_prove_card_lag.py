@@ -11,7 +11,8 @@ import pytest
 from websockets.exceptions import ConnectionClosedOK
 from websockets.frames import Close
 
-from card_drive import Audio, Session, SessionEndedError
+from card_drive import Session, SessionEndedError
+from card_inputs import Audio
 from card_record import Reason, lag_cell, not_measured, value_of
 from support.prove_card_support import Run, is_not_measured
 from video_client.session_wire import ErrorEvent, SessionCreated, SessionFailure

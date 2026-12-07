@@ -27,7 +27,6 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, NamedTuple
 
-from pydantic import ValidationError
 from video_provider_fake import worker as fake_worker
 
 from card_cells import (
@@ -39,18 +38,18 @@ from card_cells import (
     Hold,
 )
 from card_contention import cpu_set
-from card_drive import (
-    ENVIRONMENT_PREFIX,
-    FAKE_PROVIDER,
-    KERNEL,
-    PROVIDER_VARIABLE,
-    Kill,
-    ProcessControl,
-    read_audio,
-    running_service,
-)
+from card_drive import running_service
 from card_identity import throwaway_identity
+from card_inputs import (
+    FAKE_PROVIDER,
+    card_provider,
+    checked_lags,
+    checked_look_image,
+    checked_record,
+    read_audio,
+)
 from card_memory import GroupWatch, peaks_of_a_failed_group
+from card_processes import KERNEL, Kill, ProcessControl
 from card_record import (
     FREE_MEMORY_LINE,
     KILL_FIGURES,
@@ -92,17 +91,14 @@ from card_voice import (
 )
 from video_service.card import read_card_memory
 from video_service.config import Settings
-from video_service.looks import LookFailure, LookRefusedError, decode_image
-from video_service.providers import ProviderName
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from contextlib import AbstractContextManager
 
-    from pydantic_settings import PydanticBaseSettingsSource
-
-    from card_drive import Audio, Service
+    from card_drive import Service
     from card_identity import Identity
+    from card_inputs import Audio
     from card_voice import Voice
 
 logger = logging.getLogger(__name__)
@@ -129,7 +125,6 @@ def _group_log(record: Path, group: str) -> Path:
     return beside(record, f"{group}.log")
 
 
-_PROVIDER_FIELDS: Final = ("provider_root", "card_memory_mb")
 # The `fake` provider at the card's cost: its picture, frames and seconds a render.
 CARD_COST: Final = {
     fake_worker.WIDTH: "512",
@@ -230,42 +225,8 @@ def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
     if arguments.busy_workers and not arguments.cpus:
         parser.error("--busy-workers needs --cpus, or the workers spin on every CPU")
     arguments.look_image_bytes = None
-    arguments.lag_ms = _lags(arguments.lag_ms)
+    arguments.lag_ms = checked_lags(arguments.lag_ms)
     return arguments
-
-
-def checked_record(path: Path, option: str = "--record") -> Path:
-    """The file's absolute path, once it names a file in a writable directory."""
-    record = path.resolve()
-    directory = record.parent
-    if record.is_dir() or not (
-        directory.is_dir() and os.access(directory, os.W_OK | os.X_OK)
-    ):
-        message = (
-            f"{option} {path}: it must name a file in an existing writable directory"
-        )
-        raise SystemExit(message)
-    return record
-
-
-def checked_look_image(path: Path) -> bytes:
-    """The file's bytes once the service's own limits accept them as a look's image."""
-    limits = _GivenSettings(provider=ProviderName.FAKE)
-    try:
-        data = path.read_bytes()
-    except OSError as error:
-        message = f"--look-image {path}: it cannot be read ({error.strerror})"
-        raise SystemExit(message) from None
-    reason = LookFailure.TOO_LARGE.value if len(data) > limits.look_max_bytes else None
-    try:
-        if reason is None:
-            decode_image(data, limits.look_max_pixels)
-    except LookRefusedError as refused:
-        reason = refused.failure.value
-    if reason is not None:
-        message = f"--look-image {path}: the service refuses it ({reason})"
-        raise SystemExit(message)
-    return data
 
 
 def _give_look_image(arguments: argparse.Namespace) -> None:
@@ -273,75 +234,6 @@ def _give_look_image(arguments: argparse.Namespace) -> None:
     if arguments.look_image is not None:
         arguments.look_image = arguments.look_image.resolve()
         arguments.look_image_bytes = checked_look_image(arguments.look_image)
-
-
-class _GivenSettings(Settings):
-    """`Settings` judged from the values given alone, never from the environment."""
-
-    @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[Settings],  # noqa: ARG003 - the signature pydantic-settings calls
-        init_settings: PydanticBaseSettingsSource,
-        **_other_sources: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
-        return (init_settings,)
-
-
-def _lags(texts: Sequence[str]) -> list[int]:
-    """The lags named, once the service accepts each and none is named twice.
-
-    The refusal is one line that names the argument.
-    """
-    lags = []
-    for text in texts:
-        try:
-            lag = int(text)
-            _GivenSettings(provider=ProviderName.FAKE, max_lag_ms=lag)
-        except ValueError, ValidationError:
-            message = f"--lag-ms {text}: the service takes whole numbers of at least 1"
-            raise SystemExit(message) from None
-        lags.append(lag)
-    if len(set(lags)) != len(lags):
-        message = "--lag-ms names a value twice"
-        raise SystemExit(message)
-    return lags
-
-
-@dataclass(frozen=True)
-class CardProvider:
-    """The operator's provider settings, as the service gets them, and the cap."""
-
-    environment: dict[str, str]
-    card_memory_mb: int
-
-
-def card_provider(environ: Mapping[str, str]) -> CardProvider:
-    """The operator's two provider settings, once the service's own fields accept them.
-
-    The refusal names the setting alone: the validation error carries the value.
-    """
-    variables = {
-        name: f"{ENVIRONMENT_PREFIX}{name.upper()}" for name in _PROVIDER_FIELDS
-    }
-    given = {
-        name: environ[variable]
-        for name, variable in variables.items()
-        if variable in environ
-    }
-    if "provider_root" not in given:
-        message = f"{variables['provider_root']} is required without --dry-run"
-        raise SystemExit(message)
-    try:
-        settings = _GivenSettings(provider=ProviderName.FLASHHEAD_LITE, **given)
-    except ValidationError as error:
-        field_name = str(error.errors()[0]["loc"][0])
-        message = f"{ENVIRONMENT_PREFIX}{field_name.upper()} is missing or invalid"
-        raise SystemExit(message) from None
-    environment = {PROVIDER_VARIABLE: ProviderName.FLASHHEAD_LITE.value} | {
-        variables[name]: value for name, value in given.items()
-    }
-    return CardProvider(environment, settings.card_memory_mb)
 
 
 def _provider_of(arguments: argparse.Namespace, group: _Group) -> Mapping[str, str]:

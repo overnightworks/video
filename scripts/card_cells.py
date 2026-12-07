@@ -17,14 +17,13 @@ from card_contention import (
     waits,
 )
 from card_drive import (
-    Audio,
     SessionEndedError,
     Window,
     opened_session,
     timed,
-    worker_pids,
 )
 from card_identity import LOOK_NAMES
+from card_processes import worker_pids
 from card_record import (
     ENCODER_CORES_LINE,
     FIRST_OUTPUT_LINE,
@@ -48,6 +47,7 @@ if TYPE_CHECKING:
 
     from card_drive import Service, Session
     from card_identity import Identity
+    from card_inputs import Audio
     from card_voice import Voice
 
 IDLE_SECONDS: Final = 0.5

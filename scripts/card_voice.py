@@ -25,12 +25,11 @@ from websockets.exceptions import ConnectionClosed
 
 from card_drive import (
     EVENT_WITHIN_SECONDS,
-    KERNEL,
     POLL_SECONDS,
-    parent_death_command,
     ready_within_seconds,
 )
 from card_identity import LOOK_NAMES
+from card_processes import KERNEL, parent_death_command
 from card_record import (
     VOICE_LINES,
     VOICE_ROUTE,
@@ -49,7 +48,8 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
     from pathlib import Path
 
-    from card_drive import ProcessControl, Session
+    from card_drive import Session
+    from card_processes import ProcessControl
 
 SIGNAL_POLL_SECONDS: Final = 0.1
 # The session's handshake and two events and the viewer's offer each wait
