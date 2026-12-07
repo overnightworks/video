@@ -1,8 +1,0 @@
-claim_id = "b5ba70a5d0c64a89ab801b77a01af90c"
-agent = "Claude 508a2e1c-60b5-46e3-a0f8-8db87b37c6c9"
-role = "builder"
-base = "3a1e9433021d44547422b0e2e5ab5d7a2b386cb7"
-branch = "claude/issue-240-the-card-scripts-processes-and-inputs-ea"
-scope = ["scripts/card_cells.py", "scripts/card_drive.py", "scripts/card_inputs.py", "scripts/card_memory.py", "scripts/card_processes.py", "scripts/card_supervision.py", "scripts/card_voice.py", "scripts/prove_card.py", "scripts/pull_image.py", "scripts/watch_live.py", "tests/e2e/test_image_card.py", "tests/scripts/test_card_drive.py", "tests/scripts/test_card_memory.py", "tests/scripts/test_card_processes.py", "tests/scripts/test_prove_card.py", "tests/scripts/test_prove_card_hold.py", "tests/scripts/test_prove_card_kill.py", "tests/scripts/test_prove_card_lag.py", "tests/scripts/test_prove_card_memory.py", "tests/scripts/test_prove_card_voice.py", "tests/support/kill_harness.py", "tests/support/voice_lines_stand_in.py"]
-opened_commit = "454e184c4a0dc6156865a638a18db16b5936001a"
-whole_reason = "One move of the card scripts' process and input code to their owners; every importer of a moved name changes with it, or the tree does not import."
