@@ -15,7 +15,9 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
+from pathlib import Path
 from threading import Timer
 from typing import TYPE_CHECKING, Final, NamedTuple
 
@@ -23,8 +25,6 @@ from card_processes import end_processes_below
 from card_stop import KILL_GRACE_SECONDS, STOP, STOP_SIGNALS
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from card_memory import Ender, GroupWatch, Stop
     from card_processes import Kill, ProcessControl
 
@@ -38,11 +38,27 @@ def service_started_file(fragment: Path) -> Path:
     return fragment.with_suffix(".serving")
 
 
+def scratch_fragment(argument: str) -> Path:
+    """The `--fragment` path: a file in the parent's own scratch directory, or one line.
+
+    The parent makes that directory with `tempfile.TemporaryDirectory`, so a path
+    elsewhere, or one that climbs out of it, is not the parent's and ends the process
+    before anything is written.
+    """
+    path = Path(argument).resolve()
+    temporary_root = Path(tempfile.gettempdir()).resolve()
+    if temporary_root not in path.parent.parents:
+        message = (
+            f"the fragment {argument} is not a file in a temporary scratch directory"
+        )
+        raise SystemExit(message)
+    return path
+
+
 def write_fragment(path: Path, fragment: dict[str, object]) -> None:
     """Write `fragment` whole: to a temporary file, renamed into place."""
     temporary = path.with_suffix(".tmp")
-    # The parent names the fragment's path in its own scratch directory.
-    temporary.write_text(json.dumps(fragment))  # NOSONAR(S8707)
+    temporary.write_text(json.dumps(fragment))
     temporary.replace(path)
 
 
