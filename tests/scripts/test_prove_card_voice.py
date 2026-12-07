@@ -169,6 +169,27 @@ def test_a_command_line_that_names_no_command_ends_before_any_service(
     assert not run.probe_run_log.exists()
 
 
+@pytest.mark.parametrize(
+    "token",
+    ["", " ", " token", "token ", "two\nlines"],
+    ids=["empty", "blank", "leading", "trailing", "two-lines"],
+)
+def test_a_signal_no_line_of_the_log_can_equal_ends_before_any_service(
+    run: Run, token: str
+) -> None:
+    arguments = run.voice_arguments()
+    arguments[arguments.index("--voice-signal") + 1] = token
+
+    status, error = run.finish(run.start("--dry-run", *arguments))
+
+    assert status != 0
+    assert len(lines(error)) == 1
+    assert "--voice-signal" in error
+    assert not run.probe_run_log.exists()
+    assert not run.voice_pid_file.exists()
+    assert not run.record.exists()
+
+
 @pytest.mark.parametrize("wait", ["10", "nan"], ids=["too-small", "not-a-number"])
 def test_a_wait_the_face_may_outlast_ends_before_any_service_naming_both_figures(
     run: Run, wait: str

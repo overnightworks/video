@@ -117,7 +117,8 @@ def checked_voice_options(arguments: argparse.Namespace) -> None:
     """End the command with one line unless the options name a command the cell can run.
 
     The command must stand alone: it carries none of the flags the cell appends, and
-    its wait for the line outlasts the face's bounds.
+    its wait for the line outlasts the face's bounds. The signal is one token with no
+    surrounding blanks, the only form a stripped line of the log can equal.
     """
     given = {
         "--voice-command": arguments.voice_command,
@@ -126,6 +127,12 @@ def checked_voice_options(arguments: argparse.Namespace) -> None:
     }
     if missing := [name for name, value in given.items() if value is None]:
         message = f"--cells voice needs {', '.join(missing)}"
+        raise SystemExit(message)
+    token = arguments.voice_signal
+    if token != token.strip() or token.splitlines() != [token]:
+        message = (
+            f"--voice-signal {token!r} is not one token that can stand alone on a line"
+        )
         raise SystemExit(message)
     try:
         command = shlex.split(arguments.voice_command)
