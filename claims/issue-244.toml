@@ -1,0 +1,7 @@
+claim_id = "b2d4511cc49c45eea323093159a8b6f5"
+agent = "Claude 508a2e1c-60b5-46e3-a0f8-8db87b37c6c9"
+role = "builder"
+base = "00e37f789f6ab74198a8950ce7cc884abd3c550b"
+branch = "claude/issue-244-the-card-proof-s-command-needs-no-suppre"
+scope = ["scripts/card_inputs.py", "scripts/prove_card.py", "tests/scripts/test_prove_card.py"]
+opened_commit = "edece4bd83d6cd79eee51ed4bfe64f12244c9f13"
