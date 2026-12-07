@@ -1,8 +1,8 @@
 """The processes below the command, as the kernel shows them.
 
 The only module that reads a process's stat or lineage, lists processes, or calls
-prctl or pidfd: the command becomes a child subreaper, and ends, from outside, every
-process still below it once a group has ended.
+prctl or pidfd: it holds the kernel call behind `KERNEL.become_subreaper`, and ends,
+from outside, every process still below the command once a group has ended.
 """
 
 from __future__ import annotations

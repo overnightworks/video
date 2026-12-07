@@ -125,7 +125,6 @@ def _group_log(record: Path, group: str) -> Path:
     return beside(record, f"{group}.log")
 
 
-_PROVIDER_FIELDS: Final = ("provider_root", "card_memory_mb")
 # The `fake` provider at the card's cost: its picture, frames and seconds a render.
 CARD_COST: Final = {
     fake_worker.WIDTH: "512",
