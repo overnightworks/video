@@ -439,6 +439,16 @@ def test_a_bad_input_ends_the_command_with_one_line_before_any_group_starts(
     assert run.processes() == []
 
 
+def test_a_record_refusal_names_the_path_as_a_path_spells_it(run: Run) -> None:
+    arguments = run.arguments("--dry-run")
+    arguments[arguments.index("--record") + 1] = "./missing/record.json"
+
+    status, error = run.finish(run.launch(arguments))
+
+    assert status != 0
+    assert error.startswith("--record missing/record.json: ")
+
+
 def test_a_service_that_stops_in_time_takes_its_worker_with_it(tmp_path: Path) -> None:
     with (
         card_identity.throwaway_identity(tmp_path) as identity,

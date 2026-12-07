@@ -79,7 +79,8 @@ def read_audio(path: Path) -> Audio:
 
 def checked_record(path: str | Path, option: str = "--record") -> Path:
     """The file's absolute path, once it names a file in a writable directory."""
-    record = Path(path).resolve()
+    path = Path(path)
+    record = path.resolve()
     directory = record.parent
     if record.is_dir() or not (
         directory.is_dir() and os.access(directory, os.W_OK | os.X_OK)
