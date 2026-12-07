@@ -96,8 +96,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from contextlib import AbstractContextManager
 
-    from card_drive import Audio, Service
+    from card_drive import Service
     from card_identity import Identity
+    from card_inputs import Audio
     from card_voice import Voice
 
 logger = logging.getLogger(__name__)

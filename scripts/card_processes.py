@@ -50,18 +50,18 @@ def _process_fields(pid: int) -> list[str]:
     return _stat_fields(_read_stat(pid))
 
 
-def cpu_seconds(pid: int) -> float:
-    """The CPU time the process `pid` has used, by the kernel's count."""
-    fields = _process_fields(pid)
-    ticks = int(fields[_USER_TICKS_FIELD]) + int(fields[_SYSTEM_TICKS_FIELD])
-    return ticks / os.sysconf("SC_CLK_TCK")
-
-
 _PARENT_FIELD: Final = 1
 _GROUP_FIELD: Final = 2
 _START_FIELD: Final = 19
 _USER_TICKS_FIELD: Final = 11
 _SYSTEM_TICKS_FIELD: Final = 12
+
+
+def cpu_seconds(pid: int) -> float:
+    """The CPU time the process `pid` has used, by the kernel's count."""
+    fields = _process_fields(pid)
+    ticks = int(fields[_USER_TICKS_FIELD]) + int(fields[_SYSTEM_TICKS_FIELD])
+    return ticks / os.sysconf("SC_CLK_TCK")
 
 
 def worker_pids(service_pid: int) -> list[int]:
