@@ -8,7 +8,6 @@ import os
 import subprocess
 import sys
 import uuid
-from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Final
 
@@ -21,6 +20,7 @@ import card_inputs
 from support.prove_card_support import (
     APPEARS_WITHIN_SECONDS,
     GONE_WITHIN_SECONDS,
+    SCRIPTS,
     ended,
     marked_processes,
 )
@@ -29,10 +29,10 @@ from support.wait_support import wait_until
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
     from contextlib import AbstractContextManager
+    from pathlib import Path
 
     from card_drive import Service
 
-SCRIPTS: Final = Path(__file__).resolve().parents[2] / "scripts"
 MARKER: Final = "CARD_DRIVE_TEST_MARKER"
 ENDS_WITHIN_SECONDS: Final = 60
 # Holds the service the way the proof does and reports the pids it should take with it.

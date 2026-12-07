@@ -13,7 +13,6 @@ import signal
 import subprocess
 import sys
 import uuid
-from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 import pytest
@@ -21,6 +20,7 @@ import pytest
 from support.prove_card_support import (
     APPEARS_WITHIN_SECONDS,
     GONE_WITHIN_SECONDS,
+    SCRIPTS,
     ended,
     marked_processes,
     process_state,
@@ -29,9 +29,9 @@ from support.wait_support import wait_until
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
-SCRIPTS: Final = Path(__file__).resolve().parents[2] / "scripts"
-MARKER: Final = "CARD_DRIVE_TEST_MARKER"
+MARKER: Final = "CARD_PROCESSES_TEST_MARKER"
 ENDS_WITHIN_SECONDS: Final = 60
 TREE_PROCESSES: Final = 6
 PARENT_OF_A_SLEEPER: Final = """

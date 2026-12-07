@@ -1,7 +1,7 @@
 """What the operator names, checked against the service's own limits.
 
 Every check runs before any service starts, and each refusal is one line that names
-the argument.
+the argument or setting it refuses.
 """
 
 from __future__ import annotations
