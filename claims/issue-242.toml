@@ -1,8 +1,0 @@
-claim_id = "2f98e0db723e4c01af39bf5f3cf5a0a8"
-agent = "Claude 508a2e1c-60b5-46e3-a0f8-8db87b37c6c9"
-role = "builder"
-base = "65a4a93adf26e2c60ac66014ababa5d2ee6ac8e0"
-branch = "claude/issue-242-sonar-gate-fragment-path"
-scope = ["scripts/card_supervision.py", "scripts/card_voice.py", "scripts/prove_card.py", "scripts/watch_live.py", "tests/scripts/test_card_supervision.py"]
-opened_commit = "7e6ac7bbf3f2d15ccb0288fcc50aa87096886c1c"
-whole_reason = "One parsed argument: its check, the two parsers that use it and the one reader whose type may follow it change together."
