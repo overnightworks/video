@@ -39,11 +39,13 @@ def test_a_fragment_is_whole_or_absent_when_its_rename_is_interrupted(
         "/etc/fragment.json",
         f"{tempfile.gettempdir()}/../etc/fragment.json",
         f"{tempfile.gettempdir()}/fragment.json",
+        tempfile.gettempdir(),
     ],
     ids=[
         "outside the temporary directory",
         "climbing out of it",
         "no scratch directory",
+        "the temporary root itself",
     ],
 )
 def test_a_fragment_outside_a_scratch_directory_ends_the_command_before_it_writes(

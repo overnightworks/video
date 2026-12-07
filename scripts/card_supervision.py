@@ -47,7 +47,7 @@ def scratch_fragment(argument: str) -> Path:
     """
     path = Path(argument).resolve()
     temporary_root = Path(tempfile.gettempdir()).resolve()
-    if not path.is_relative_to(temporary_root) or path.parent == temporary_root:
+    if temporary_root not in path.parent.parents:
         message = (
             f"the fragment {argument} is not a file in a temporary scratch directory"
         )
