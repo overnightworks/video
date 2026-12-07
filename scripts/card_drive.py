@@ -80,7 +80,6 @@ POLL_SECONDS: Final = 0.02
 CHUNK_BYTES: Final = 8192
 MINIMUM_AUDIO_SECONDS: Final = 1
 _HOST: Final = "127.0.0.1"
-_PARENT_DEATH_COMMAND: Final = ("setpriv", "--pdeathsig", "KILL")
 # The service's own settings name the variables that configure it.
 ENVIRONMENT_PREFIX: Final[str] = Settings.model_config["env_prefix"]
 PROVIDER_VARIABLE: Final = f"{ENVIRONMENT_PREFIX}PROVIDER"
@@ -413,6 +412,11 @@ def end_processes_below(
         time.sleep(POLL_SECONDS)
 
 
+def parent_death_command(signal_name: str) -> tuple[str, ...]:
+    """The prefix that has the kernel send `signal_name` when the parent ends."""
+    return ("setpriv", "--pdeathsig", signal_name)
+
+
 def _free_port() -> int:
     with socket.socket() as bound:
         bound.bind((_HOST, 0))
@@ -595,7 +599,7 @@ def running_service(  # noqa: PLR0913 - each argument is a distinct input of the
     with log.open("wb") as output, STOP.stacks_into(output):
         started = time.monotonic()
         process = subprocess.Popen(  # noqa: S603 - fixed tools and this interpreter
-            [*_PARENT_DEATH_COMMAND, sys.executable, "-m", "video_service"],
+            [*parent_death_command("KILL"), sys.executable, "-m", "video_service"],
             env=environment,
             stdout=output,
             stderr=subprocess.STDOUT,
@@ -740,7 +744,9 @@ async def opened_session(
     """A session past `session.updated`, with the time that took."""
     opening = time.monotonic()
     async with connect(
-        service.url(look), additional_headers=identity.headers()
+        service.url(look),
+        additional_headers=identity.headers(),
+        open_timeout=EVENT_WITHIN_SECONDS,
     ) as socket_:
         first = parse_server_event(
             await asyncio.wait_for(socket_.recv(), EVENT_WITHIN_SECONDS)

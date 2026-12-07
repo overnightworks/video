@@ -631,12 +631,13 @@ def test_a_session_the_service_refuses_as_too_large_fails_its_cell_and_the_comma
 ) -> None:
     write_audio(run.audio, seconds=MAX_QUEUED_AUDIO_SECONDS + 1)
 
-    status, _ = run.finish(
+    status, error = run.finish(
         run.start("--dry-run", "--cells", cell, "--lag-ms", str(lag_ms))
     )
     record = json.loads(run.record.read_text())
 
     assert status != 0
+    assert "Traceback (most recent call last)" in error
     assert is_cell_not_measured(record, cell, Reason.CELL_FAILED)
     assert run.processes() == []
 
