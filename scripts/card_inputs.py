@@ -9,8 +9,9 @@ from __future__ import annotations
 import os
 import wave
 from dataclasses import dataclass
+from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, override
 
 from pydantic import ValidationError
 
@@ -21,7 +22,6 @@ from video_service.providers import ProviderName
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-    from pathlib import Path
 
     from pydantic_settings import PydanticBaseSettingsSource
 
@@ -77,9 +77,9 @@ def read_audio(path: Path) -> Audio:
     return audio
 
 
-def checked_record(path: Path, option: str = "--record") -> Path:
+def checked_record(path: str | Path, option: str = "--record") -> Path:
     """The file's absolute path, once it names a file in a writable directory."""
-    record = path.resolve()
+    record = Path(path).resolve()
     directory = record.parent
     if record.is_dir() or not (
         directory.is_dir() and os.access(directory, os.W_OK | os.X_OK)
@@ -115,9 +115,10 @@ class _GivenSettings(Settings):
     """`Settings` judged from the values given alone, never from the environment."""
 
     @classmethod
+    @override
     def settings_customise_sources(
         cls,
-        settings_cls: type[Settings],  # noqa: ARG003 - the signature pydantic-settings calls
+        settings_cls: type[Settings],
         init_settings: PydanticBaseSettingsSource,
         **_other_sources: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
