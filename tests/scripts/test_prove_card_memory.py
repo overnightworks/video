@@ -15,8 +15,8 @@ from typing import Final
 
 import pytest
 
-import card_drive
 import card_identity
+import card_processes
 from card_memory import PEAK_FIGURES
 from card_record import (
     FREE_MEMORY_LINE,
@@ -51,7 +51,7 @@ FLOOR_ARGUMENT: Final = 3000
 FIRST_SAMPLE_SECONDS: Final = 1
 # Several sample intervals of the card watch.
 LOADING_SECONDS: Final = 3
-KILL_BOUND_SECONDS: Final = card_drive.KILL_WITHIN_SECONDS + 1
+KILL_BOUND_SECONDS: Final = card_processes.KILL_WITHIN_SECONDS + 1
 
 
 def _record(run: Run) -> dict:

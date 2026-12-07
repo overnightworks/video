@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from card_drive import KILL_WITHIN_SECONDS, Kill
 from card_memory import PEAK_FIGURES, GroupWatch, Stop, peaks_of_a_failed_group
+from card_processes import KILL_WITHIN_SECONDS, Kill
 from card_record import (
     FREE_MEMORY_LINE,
     MEMORY_STOP,

@@ -19,14 +19,14 @@ from dataclasses import dataclass, field
 from threading import Timer
 from typing import TYPE_CHECKING, Final, NamedTuple
 
-from card_drive import end_processes_below
+from card_processes import end_processes_below
 from card_stop import KILL_GRACE_SECONDS, STOP, STOP_SIGNALS
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from card_drive import Kill, ProcessControl
     from card_memory import Ender, GroupWatch, Stop
+    from card_processes import Kill, ProcessControl
 
 CHILD_MARKER: Final = "PROVE_CARD_GROUP"
 PROBE_RUN: Final = "probe-run"

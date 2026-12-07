@@ -17,6 +17,7 @@ from typing import Final
 import pytest
 
 import card_drive
+import card_processes
 import card_voice
 from card_record import (
     VOICE_LINES,
@@ -275,7 +276,7 @@ def test_a_session_that_ends_before_the_voice_does_fails_the_cell_and_ends_the_v
         "--dry-run", *run.voice_arguments("--loaded-seconds", str(LONG_SECONDS))
     )
     loaded = wait_until(run.voice_has_its_line, APPEARS_WITHIN_SECONDS)
-    for worker in card_drive.worker_pids(run.service_pid()):
+    for worker in card_processes.worker_pids(run.service_pid()):
         os.killpg(worker, signal.SIGKILL)
 
     status, error = run.finish(command)
@@ -413,7 +414,7 @@ def test_a_top_killed_outright_leaves_no_voice_and_no_face(
 
 
 def test_a_voice_that_ignores_term_is_killed_after_its_grace(run: Run) -> None:
-    quick_kernel = dataclasses.replace(card_drive.KERNEL, kill_grace_seconds=1)
+    quick_kernel = dataclasses.replace(card_processes.KERNEL, kill_grace_seconds=1)
     deaf = subprocess.Popen(
         [
             sys.executable,

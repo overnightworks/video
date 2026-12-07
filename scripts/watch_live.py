@@ -42,18 +42,22 @@ from starlette.staticfiles import StaticFiles
 from websockets.exceptions import ConnectionClosed
 
 from card_drive import (
-    ENVIRONMENT_PREFIX,
     EVENT_WITHIN_SECONDS,
-    FAKE_PROVIDER,
-    KERNEL,
     DriveError,
-    ProcessControl,
     opened_session,
-    read_audio,
     running_service,
 )
 from card_identity import LOOK_NAMES, throwaway_identity
+from card_inputs import (
+    ENVIRONMENT_PREFIX,
+    FAKE_PROVIDER,
+    card_provider,
+    checked_look_image,
+    checked_record,
+    read_audio,
+)
 from card_memory import GroupWatch
+from card_processes import KERNEL, ProcessControl
 from card_record import FREE_MEMORY_LINE
 from card_stop import STOP, STOP_SIGNALS
 from card_supervision import (
@@ -66,7 +70,6 @@ from card_supervision import (
     service_started_file,
     started_under_probe_run,
 )
-from prove_card import card_provider, checked_look_image, checked_record
 from video_client.session_wire import ErrorEvent
 from video_client.wire import (
     LOCATION_HEADER,
@@ -84,8 +87,9 @@ if TYPE_CHECKING:
     from starlette.requests import Request
     from starlette.types import ASGIApp, Receive, Scope, Send
 
-    from card_drive import Audio, Service, Session
+    from card_drive import Service, Session
     from card_identity import Identity
+    from card_inputs import Audio
 
 REPOSITORY: Final = Path(__file__).resolve().parents[1]
 PAGE_FILES: Final = Path(__file__).resolve().parent / "watch_live_page"
