@@ -25,6 +25,7 @@ from websockets.exceptions import ConnectionClosed
 
 from card_drive import (
     EVENT_WITHIN_SECONDS,
+    KERNEL,
     POLL_SECONDS,
     parent_death_command,
     ready_within_seconds,
@@ -38,7 +39,7 @@ from card_record import (
     beside,
     completed_cells,
 )
-from card_stop import KILL_GRACE_SECONDS, STOP
+from card_stop import STOP
 from card_supervision import write_fragment
 from card_viewer import FIRST_FRAME_WITHIN_SECONDS
 
@@ -48,7 +49,7 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
     from pathlib import Path
 
-    from card_drive import Session
+    from card_drive import ProcessControl, Session
 
 SIGNAL_POLL_SECONDS: Final = 0.1
 # The session's handshake and two events and the viewer's offer each wait
@@ -202,12 +203,12 @@ class Voice:
             message += self.last_log_line()
             raise NotMeasuredError(Reason.VOICE_FAILED, message) from None
 
-    def end(self) -> None:
+    def end(self, control: ProcessControl = KERNEL) -> None:
         """End the command: its TERM runs its teardown; one that stays is killed."""
         if not self.exited:
             self.process.send_signal(signal.SIGTERM)
             try:
-                self.process.wait(KILL_GRACE_SECONDS)
+                self.process.wait(control.kill_grace_seconds)
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait()

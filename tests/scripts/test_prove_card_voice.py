@@ -6,6 +6,7 @@ touches a card.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import signal
@@ -390,10 +391,8 @@ def test_a_top_killed_outright_leaves_no_voice_and_no_face(
     assert wait_until(lambda: run.processes() == [], TOP_ENDS_WITHIN_SECONDS)
 
 
-def test_a_voice_that_ignores_term_is_killed_after_its_grace(
-    run: Run, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(card_voice, "KILL_GRACE_SECONDS", 1)
+def test_a_voice_that_ignores_term_is_killed_after_its_grace(run: Run) -> None:
+    quick_kernel = dataclasses.replace(card_drive.KERNEL, kill_grace_seconds=1)
     deaf = subprocess.Popen(
         [
             sys.executable,
@@ -411,7 +410,9 @@ def test_a_voice_that_ignores_term_is_killed_after_its_grace(
     try:
         deaf.stdout.readline()
 
-        card_voice.Voice(deaf, run.directory / "log", run.directory / "output").end()
+        card_voice.Voice(deaf, run.directory / "log", run.directory / "output").end(
+            quick_kernel
+        )
 
         assert deaf.returncode == -signal.SIGKILL
     finally:
