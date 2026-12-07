@@ -1,0 +1,8 @@
+claim_id = "4f983883b1a6409aa634a25d456a0ec6"
+agent = "Claude 508a2e1c-60b5-46e3-a0f8-8db87b37c6c9"
+role = "builder"
+base = "00e37f789f6ab74198a8950ce7cc884abd3c550b"
+branch = "claude/issue-245-quality-v0-36-0-pin"
+scope = [".github/dependabot.yml", ".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml", "pyproject.toml", "uv.lock"]
+opened_commit = "a776ef6dc69ecbcd15ce790b7f271f82e8638a05"
+whole_reason = "One release pin: the gate refs, the fleet packages' source form and the Dependabot entry that keeps them current are what v0.36.0 checks together."
