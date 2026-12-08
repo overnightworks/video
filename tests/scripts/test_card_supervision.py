@@ -29,8 +29,11 @@ def test_a_fragment_is_whole_or_absent_when_its_rename_is_interrupted(
 
 
 @pytest.mark.parametrize(
-    ("script", "parse_name"),
-    [("prove_card", "parse_arguments"), ("watch_live", "_arguments")],
+    "command",
+    [
+        ("prove_card", "parse_arguments", ("--record", "r.json", "--audio", "a.wav")),
+        ("watch_live", "_arguments", ("--log", "l.log", "--audio", "a.wav")),
+    ],
     ids=["the card proof", "the live page"],
 )
 @pytest.mark.parametrize(
@@ -49,16 +52,16 @@ def test_a_fragment_is_whole_or_absent_when_its_rename_is_interrupted(
     ],
 )
 def test_a_fragment_outside_a_scratch_directory_ends_the_command_before_it_writes(
-    script: str,
-    parse_name: str,
+    command: tuple[str, str, tuple[str, ...]],
     outside: str,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.chdir(tmp_path)
+    script, parse_name, required = command
     parse = getattr(importlib.import_module(script), parse_name)
     with pytest.raises(SystemExit) as ended:
-        parse(["--fragment", outside])
+        parse([*required, "--fragment", outside])
 
     assert "fragment" in str(ended.value)
     assert not list(tmp_path.iterdir())
