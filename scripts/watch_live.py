@@ -66,8 +66,8 @@ from card_supervision import (
     Supervision,
     become_subreaper,
     begun_child,
+    checked_fragment,
     ended_below,
-    scratch_fragment,
     service_started_file,
     started_under_probe_run,
 )
@@ -399,8 +399,10 @@ def _arguments(argv: Sequence[str]) -> argparse.Namespace:
     )
     parser.add_argument("--idle-seconds", type=float, default=IDLE_SECONDS)
     parser.add_argument("--package", type=Path, default=PACKAGE_BUILD)
-    parser.add_argument("--fragment", type=scratch_fragment, help=argparse.SUPPRESS)
-    return parser.parse_args(argv)
+    parser.add_argument("--fragment", type=Path, help=argparse.SUPPRESS)
+    arguments = parser.parse_args(argv)
+    checked_fragment(arguments)
+    return arguments
 
 
 def _checked(arguments: argparse.Namespace) -> tuple[dict[str, Audio], bytes | None]:
