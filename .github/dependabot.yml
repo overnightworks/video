@@ -6,6 +6,11 @@ updates:
       interval: cron
       # Dependabot's daily skips Saturday and Sunday; the cron runs every day
       cronjob: "0 5 * * *"
+    cooldown:
+      # The fleet's own releases arrive without delay; everything else waits Dependabot's 3 days
+      default-days: 3
+      exclude:
+        - "overnightworks/quality*"
     groups:
       # First, because Dependabot puts a dependency into the first group that matches
       quality:
@@ -27,6 +32,11 @@ updates:
       interval: cron
       # Dependabot's daily skips Saturday and Sunday; the cron runs every day
       cronjob: "0 5 * * *"
+    cooldown:
+      # The fleet's own releases arrive without delay; everything else waits Dependabot's 3 days
+      default-days: 3
+      exclude:
+        - "overnightworks-*"
     ignore:
       # From 1.17 on, aiortc's ICE monitor spins without yielding once ICE fails for lack of a local candidate, which starves the service's event loop
       - dependency-name: "aiortc"
