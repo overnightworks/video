@@ -24,14 +24,18 @@ updates:
   - package-ecosystem: uv
     directory: /
     schedule:
-      interval: weekly
+      interval: cron
+      # Dependabot's daily skips Saturday and Sunday; the cron runs every day
+      cronjob: "0 5 * * *"
     ignore:
-      # Our libraries come from Git or this repository; a PyPI package of the same name is not ours
-      - dependency-name: "overnightworks-*"
       # From 1.17 on, aiortc's ICE monitor spins without yielding once ICE fails for lack of a local candidate, which starves the service's event loop
       - dependency-name: "aiortc"
         versions: [">=1.17"]
     groups:
+      # First, because Dependabot puts a dependency into the first group that matches
+      fleet:
+        patterns:
+          - "overnightworks-*"
       uv-video:
         update-types: [minor, patch]
   - package-ecosystem: uv
