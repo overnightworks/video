@@ -75,9 +75,9 @@ from card_supervision import (
     Supervision,
     become_subreaper,
     begun_child,
+    checked_fragment,
     ended_below,
     read_fragment,
-    scratch_fragment,
     service_started_file,
     started_under_probe_run,
     write_fragment,
@@ -219,8 +219,9 @@ def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
         help="a face image the service takes, served as the look alpha",
     )
     add_voice_options(parser)
-    parser.add_argument("--fragment", type=scratch_fragment, help=argparse.SUPPRESS)
+    parser.add_argument("--fragment", type=Path, help=argparse.SUPPRESS)
     arguments = parser.parse_args(argv)
+    checked_fragment(arguments)
     if VOICE_CELL in arguments.cells:
         checked_voice_options(arguments)
     if arguments.busy_workers and not arguments.cpus:
