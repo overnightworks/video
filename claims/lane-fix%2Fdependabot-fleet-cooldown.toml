@@ -1,0 +1,7 @@
+claim_id = "0ea882779ee64387acf56e8ae698289e"
+agent = "Claude 508a2e1c-60b5-46e3-a0f8-8db87b37c6c9"
+role = "builder"
+base = "b07998e224e6b00065c0bdcadf6f52dbad8fc8a9"
+branch = "fix/dependabot-fleet-cooldown"
+scope = [".github/dependabot.yml"]
+opened_commit = "523535a01a347ee63554837d83c16d6dd5e6c5c2"
