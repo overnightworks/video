@@ -50,17 +50,17 @@ def checked_fragment(arguments: argparse.Namespace) -> None:
     """
     if arguments.fragment is None:
         return
-    path = os.path.realpath(arguments.fragment)
-    directory = str(Path(path).parent)
-    temporary_root = os.path.realpath(tempfile.gettempdir())
-    inside = os.path.commonpath([temporary_root, directory]) == temporary_root
-    if not inside or directory == temporary_root:
-        message = (
-            f"the fragment {arguments.fragment} is not a file in a temporary scratch "
-            "directory"
-        )
-        raise SystemExit(message)
-    arguments.fragment = Path(path)
+    path = Path(arguments.fragment).resolve()
+    directory = path.parent
+    temporary_root = Path(tempfile.gettempdir()).resolve()
+    if directory != temporary_root and directory.is_relative_to(temporary_root):
+        arguments.fragment = path
+        return
+    message = (
+        f"the fragment {arguments.fragment} is not a file in a temporary scratch "
+        "directory"
+    )
+    raise SystemExit(message)
 
 
 def write_fragment(path: Path, fragment: dict[str, object]) -> None:
