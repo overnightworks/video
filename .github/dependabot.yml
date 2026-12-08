@@ -12,12 +12,14 @@ updates:
       exclude:
         - "overnightworks/quality*"
     groups:
-      # First, because Dependabot puts a dependency into the first group that matches
+      # Dependabot gives a dependency to its most specific group, not the first; the general group excludes the fleet names
       quality:
         patterns:
           - "overnightworks/quality*"
       actions:
         update-types: [minor, patch]
+        exclude-patterns:
+          - "overnightworks/quality*"
   - package-ecosystem: docker
     directory: /
     schedule:
@@ -42,12 +44,14 @@ updates:
       - dependency-name: "aiortc"
         versions: [">=1.17"]
     groups:
-      # First, because Dependabot puts a dependency into the first group that matches
+      # Dependabot gives a dependency to its most specific group, not the first; the general group excludes the fleet names
       fleet:
         patterns:
           - "overnightworks-*"
       uv-video:
         update-types: [minor, patch]
+        exclude-patterns:
+          - "overnightworks-*"
   - package-ecosystem: uv
     directory: /providers/flashhead-lite
     schedule:
