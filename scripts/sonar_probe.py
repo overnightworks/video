@@ -10,6 +10,7 @@ import sonar_probe_sink as sink
 
 
 def main() -> None:
+    """Probe."""
     parser = argparse.ArgumentParser()
     for name in ("c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"):
         parser.add_argument(f"--{name}")
@@ -27,10 +28,12 @@ def main() -> None:
 
 
 def sink_c5(value: str, content: dict[str, object]) -> None:
+    """Probe."""
     root = os.path.realpath(tempfile.gettempdir())
     real = os.path.realpath(value)
     if os.path.commonpath([root, real]) != root:
-        raise SystemExit("outside")
+        message = "outside"
+        raise SystemExit(message)
     temporary = Path(real).with_suffix(".tmp")
     temporary.write_text(json.dumps(content))
     temporary.replace(Path(real))
