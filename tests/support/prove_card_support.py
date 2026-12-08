@@ -62,7 +62,8 @@ if [ -n "$PROBE_RUN_CAP" ]; then set -- "$1" "$2" "$PROBE_RUN_CAP" "${@:4}"; fi
 # one does: `pasta`, then `unshare` with the caller's uid and gid, then `timeout`. Its
 # parent-death signal and its relay of a stop (INT, HUP or TERM, as one TERM) to
 # `timeout` through the namespace's first process are the real one's, and it keeps
-# running beside `pasta` until the command's status has come out of the namespace.
+# running beside `pasta` until the command's status has come out of the namespace. The
+# namespace's shell reports a kill of the command to nowhere, not to standard error.
 PROBE_RUN_STAND_IN: Final = (
     r"""#!/usr/bin/env bash
 armed=--armed
@@ -84,8 +85,10 @@ trap relay_stop INT HUP TERM
 env --default-signal=QUIT --ignore-signal=INT,HUP \
     pasta --ipv4-only --config-net -- /bin/bash -c '
     status=$1 uid=$2 gid=$3; shift 3
-    env --default-signal=INT,HUP,QUIT unshare --user --map-user="$uid" \
-        --map-group="$gid" timeout "$@"
+    {
+        env --default-signal=INT,HUP,QUIT unshare --user --map-user="$uid" \
+            --map-group="$gid" timeout "$@" 2>&3
+    } 3>&2 2>/dev/null
     echo "$?" >"$status"' probe-run \
     "$status_directory/status" "$(id -u)" "$(id -g)" "$@" <&0 &
 pasta=$!
