@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "runs": [
+    {
+      "run": "cooldown-1",
+      "start_tip": "b07998e224e6b00065c0bdcadf6f52dbad8fc8a9",
+      "follows": false
+    }
+  ]
+}
