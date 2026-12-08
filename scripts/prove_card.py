@@ -175,9 +175,7 @@ def _cpus(text: str) -> frozenset[int]:
 def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
     """The command line's arguments, checked."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--record", type=checked_record, required=True, help="the record's path"
-    )
+    parser.add_argument("--record", type=Path, required=True, help="the record's path")
     parser.add_argument("--audio", type=Path, required=True, help="a mono 16-bit WAV")
     parser.add_argument(
         "--dry-run", action="store_true", help="drive the fake provider"
@@ -643,6 +641,7 @@ def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) ->
     if group := os.environ.get(CHILD_MARKER):
         _give_look_image(arguments)
         return _child(group, arguments)
+    arguments.record = checked_record(arguments.record)
     read_audio(arguments.audio)
     _give_look_image(arguments)
     arguments.limits = (
@@ -665,7 +664,8 @@ def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) ->
         cells=gathered.recorded_cells,
         services=gathered.services,
     )
-    arguments.record.write_text(json.dumps(record, indent=2) + "\n")
+    # The operator names the record's path; writing it is this command's job.
+    arguments.record.write_text(json.dumps(record, indent=2) + "\n")  # NOSONAR(S8707)
     print(f"record written to {arguments.record}")
     for name in gathered.files:
         print(f"beside it: {arguments.record.with_name(name)}")

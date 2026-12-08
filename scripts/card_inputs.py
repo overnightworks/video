@@ -9,7 +9,6 @@ from __future__ import annotations
 import os
 import wave
 from dataclasses import dataclass
-from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, override
 
@@ -22,6 +21,7 @@ from video_service.providers import ProviderName
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+    from pathlib import Path
 
     from pydantic_settings import PydanticBaseSettingsSource
 
@@ -77,9 +77,8 @@ def read_audio(path: Path) -> Audio:
     return audio
 
 
-def checked_record(path: str | Path, option: str = "--record") -> Path:
+def checked_record(path: Path, option: str = "--record") -> Path:
     """The file's absolute path, once it names a file in a writable directory."""
-    path = Path(path)
     record = path.resolve()
     directory = record.parent
     if record.is_dir() or not (
