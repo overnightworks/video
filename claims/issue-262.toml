@@ -1,0 +1,8 @@
+claim_id = "770dc30a4f284be385918429fa89489c"
+agent = "Claude bfe270c2-ab6a-40a4-90a3-ae0579a4ecd4"
+role = "builder"
+base = "d18b9834eeb21705018f8438a6b936028bce95b2"
+branch = "claude/issue-262-card-scripts-one-owner-per-value"
+scope = ["scripts/card_drive.py", "scripts/card_processes.py", "scripts/card_viewer.py", "src/video_service/media.py", "tests/scripts/test_card_drive.py", "tests/scripts/test_card_processes.py", "tests/scripts/test_prove_card.py", "tests/scripts/test_prove_card_kill.py", "tests/scripts/test_prove_card_voice.py", "tests/scripts/test_pull_image.py", "tests/support/kill_harness.py", "tests/support/prove_card_support.py", "tests/support/wait_support.py"]
+opened_commit = "81dd1cb24909ab0757aa72589f4ab2090beee533"
+whole_reason = "One audit's five duplicate owners, each a few lines in the card scripts and their tests; split, each would be a lane of its own for under ten lines."
