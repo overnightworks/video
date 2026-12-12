@@ -1,5 +1,5 @@
 claim_id = "8e3262378fcf43f584bb09956c839a3e"
-agent = "Claude 508a2e1c-60b5-46e3-a0f8-8db87b37c6c9"
+agent = "Claude bfe270c2-ab6a-40a4-90a3-ae0579a4ecd4"
 role = "builder"
 base = "b07998e224e6b00065c0bdcadf6f52dbad8fc8a9"
 branch = "claude/issue-242-sonar-fragment-probe"
