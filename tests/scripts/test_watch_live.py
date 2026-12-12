@@ -18,8 +18,10 @@ import httpx2
 import pytest
 from websockets.exceptions import ConcurrencyError, ConnectionClosedOK
 
+import card_drive
 import watch_live
-from card_drive import KERNEL, Session
+from card_drive import Session
+from card_processes import KERNEL
 from card_stop import STOP_SIGNALS
 from card_supervision import CAP_SECONDS, KILL_GRACE_SECONDS
 from support.browser_support import PACKAGE_BUILD, opened
@@ -41,6 +43,8 @@ from video_client.wire import MAX_OFFER_BYTES, REFUSAL_STATUS, RefusalCode
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
+
+    from playwright.async_api import Page
 
     from card_identity import Identity
 
@@ -442,7 +446,9 @@ def stops_kept() -> Iterator[None]:
 
 
 @pytest.mark.usefixtures("stops_kept")
+@pytest.mark.parametrize("held", ["the page's", "the relay's"])
 def test_a_forwarded_port_another_process_holds_ends_the_command_with_a_failure(
+    held: str,
     run: Run,
     given: Callable[..., list[str]],
     monkeypatch: pytest.MonkeyPatch,
@@ -453,15 +459,39 @@ def test_a_forwarded_port_another_process_holds_ends_the_command_with_a_failure(
     this_process = dataclasses.replace(
         KERNEL, become_subreaper=lambda: None, list_processes=list
     )
+    (free,) = card_drive.free_loopback_ports(1)
     with socket.create_server(("127.0.0.1", 0)) as holder:
-        held = holder.getsockname()[1]
-        monkeypatch.setattr(watch_live, "free_loopback_port", lambda: held)
+        taken = holder.getsockname()[1]
+        ports = [taken, free] if held == "the page's" else [free, taken]
+        monkeypatch.setattr(watch_live, "free_loopback_ports", lambda _count: ports)
 
         status = watch_live.main(given(), this_process)
 
     assert status != 0
-    assert "probe-run did not start the page" in capsys.readouterr().err
+    assert "probe-run could not forward" in capsys.readouterr().err
     assert run.processes() == []
+
+
+def test_a_host_without_coturn_is_refused_before_any_service_starts(
+    given: Callable[..., list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", "")
+
+    assert "coturn" in _refusal(given())
+
+
+def test_a_relay_that_does_not_listen_is_refused_loudly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(card_drive, "RELAY_READY_SECONDS", 0.5)
+    with socket.socket() as holder:
+        holder.bind(("127.0.0.1", 0))
+
+        with (
+            pytest.raises(card_drive.DriveError, match="relay"),
+            card_drive.running_relay(holder.getsockname()[1], tmp_path),
+        ):
+            pass
 
 
 @pytest.fixture
@@ -664,6 +694,38 @@ def test_the_page_shows_the_face_speaks_a_file_and_ends_at_its_button(
     assert command.sentences()
 
 
+async def _until_live(page: Page) -> None:
+    await page.click("#watch")
+    await page.wait_for_function(_STATE_IS.format("live"), timeout=_WITHIN_MILLISECONDS)
+
+
+@pytest.mark.browser
+def test_the_relays_credential_reaches_no_log_no_output_and_no_process_listing(
+    live: Callable[..., Live], run: Run, tmp_path: Path
+) -> None:
+    command = live("--package", str(PACKAGE_BUILD))
+    address = command.address
+    (server,) = httpx2.get(address + "ice").json()
+    seen: list[str] = []
+
+    async def scenario() -> None:
+        async with opened(address, tmp_path / "profile") as page:
+            await _until_live(page)
+            (relay_log,) = run.scratch.glob("watch-live-*/turn.log")
+            seen.extend([relay_log.read_text(errors="replace"), *run.processes()])
+            await page.click("#end")
+            await page.wait_for_function(_STATE_IS.format("ended"))
+
+    asyncio.run(scenario())
+
+    status, error = command.ended()
+    seen.extend([command.log.read_text(errors="replace"), run.printed(), error])
+    assert status == 0
+    # The relay carried the media, so its log has lines to hold the credential.
+    assert server["username"] in seen[0]
+    assert not [text for text in seen if server["credential"] in text]
+
+
 @pytest.mark.browser
 def test_a_page_whose_tab_closed_ends_after_its_idle_time(
     live: Callable[..., Live], tmp_path: Path
@@ -673,10 +735,7 @@ def test_a_page_whose_tab_closed_ends_after_its_idle_time(
 
     async def scenario() -> None:
         async with opened(address, tmp_path / "profile") as page:
-            await page.click("#watch")
-            await page.wait_for_function(
-                _STATE_IS.format("live"), timeout=_WITHIN_MILLISECONDS
-            )
+            await _until_live(page)
             await page.close()
 
     asyncio.run(scenario())

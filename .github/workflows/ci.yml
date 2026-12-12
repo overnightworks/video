@@ -48,10 +48,13 @@ jobs:
         run: uv run --locked --no-build ruff format --check
 
       # The card proof's probe-run stand-in runs its command in a network namespace that
-      # pasta forms, as the real probe-run does.
-      - name: Install passt
-        # runtime-install: passt is the userspace network helper the stand-in's tests drive, and installing it keeps them independent of the image's package set
-        run: sudo apt-get install --yes --no-install-recommends passt
+      # pasta forms, as the real probe-run does; the live page's command starts its own
+      # coturn relay there, and the package's system unit is masked, never started.
+      - name: Install passt and coturn
+        run: |
+          sudo systemctl mask coturn.service
+          # runtime-install: passt is the userspace network helper the stand-in's tests drive and coturn the relay the live page's command starts, and installing them keeps the tests independent of the image's package set
+          sudo apt-get install --yes --no-install-recommends passt coturn
 
       - name: Test
         env:
@@ -227,6 +230,15 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run build
 
+      # The page's tests run its command through the card proof's probe-run stand-in,
+      # which forms its network namespace with pasta and whose relay is coturn; the
+      # system unit of coturn is masked, never started.
+      - name: Install passt and coturn
+        run: |
+          sudo systemctl mask coturn.service
+          # runtime-install: passt is the userspace network helper the stand-in drives and coturn the relay the live page's command starts, and installing them keeps the browser layer independent of the image's package set
+          sudo apt-get install --yes --no-install-recommends passt coturn
+
       - name: Cache Chromium
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -234,7 +246,7 @@ jobs:
           key: ms-playwright-${{ runner.os }}-${{ hashFiles('uv.lock') }}
 
       # The build is the one the locked playwright downloads, so it matches the
-      # driver; no operating-system package is installed, so apt is not on this path.
+      # driver; no operating-system package comes with it.
       - name: Install Chromium
         timeout-minutes: 5
         run: uv run --locked --no-build playwright install chromium

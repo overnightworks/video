@@ -11,13 +11,14 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import secrets
 import signal
 import socket
 import subprocess
 import sys
 import time
 import uuid
-from contextlib import asynccontextmanager, contextmanager, suppress
+from contextlib import ExitStack, asynccontextmanager, contextmanager, suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
@@ -33,6 +34,7 @@ from video_client.session_wire import (
     ClientEvent,
     ErrorEvent,
     IceConfiguration,
+    IceServer,
     OutputAudioBufferClear,
     PcmFormat,
     SentenceEnd,
@@ -53,8 +55,9 @@ from video_client.wire import (
 from video_service.provider_process import ProcessBounds
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Iterator, Mapping
+    from collections.abc import AsyncIterator, Awaitable, Iterator, Mapping, Sequence
     from pathlib import Path
+    from typing import IO
 
     from websockets.asyncio.client import ClientConnection
 
@@ -73,6 +76,19 @@ CHUNK_BYTES: Final = 8192
 _HOST: Final = "127.0.0.1"
 _READY_EVENT: Final = "process.ready"
 _NO_ICE: Final = IceConfiguration(ice_servers=[], ice_transport_policy="all")
+RELAY_PROGRAM: Final = "turnserver"
+RELAY_READY_SECONDS: Final = 10.0
+# The realm and the flags that keep the relay on the loopback: TURN over TCP, no UDP, no
+# TLS, no console, and peers only on 127.0.0.1, where the service's own end lies.
+_RELAY_REALM: Final = "video-relay"
+_RELAY_FLAGS: Final = (
+    *("--listening-ip", _HOST, "--relay-ip", _HOST),
+    *("--no-udp", "--no-tls", "--no-dtls", "--no-cli", "--no-tcp-relay"),
+    *("--allow-loopback-peers", "--allowed-peer-ip", _HOST),
+    *("--denied-peer-ip", "0.0.0.0-255.255.255.255"),
+    *("--lt-cred-mech", "--realm", _RELAY_REALM, "--pidfile", ""),
+    *("--log-file", "stdout", "--verbose"),
+)
 
 
 class DriveError(Exception):
@@ -88,10 +104,31 @@ class SessionEndedError(DriveError):
         self.code = code
 
 
-def _free_port() -> int:
-    with socket.socket() as bound:
-        bound.bind((_HOST, 0))
-        return bound.getsockname()[1]
+def free_loopback_ports(count: int) -> list[int]:
+    """`count` distinct loopback ports nothing holds now; another may take one later."""
+    with ExitStack() as held:
+        bound = [held.enter_context(socket.socket()) for _ in range(count)]
+        for each in bound:
+            each.bind((_HOST, 0))
+        return [each.getsockname()[1] for each in bound]
+
+
+def started_below_this_process(
+    command: Sequence[str], environment: Mapping[str, str], output: IO[bytes]
+) -> subprocess.Popen[bytes]:
+    """`command` in a session of its own, ended by the kernel when this process ends.
+
+    Its standard output and error go to `output`. The parent-death signal follows the
+    thread that starts it, so the caller is the main thread, which lives until the
+    process ends.
+    """
+    return subprocess.Popen(  # noqa: S603 - fixed tools and this interpreter
+        [*parent_death_command("KILL"), *command],
+        env=environment,
+        stdout=output,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
 
 
 class Service:
@@ -249,17 +286,14 @@ def running_service(  # noqa: PLR0913 - each argument is a distinct input of the
     The parent-death signal follows the thread that starts the service, so the
     caller is the main thread, which lives until the process ends.
     """
+    (port,) = free_loopback_ports(1)
     environment = _service_environment(
-        identity, port := _free_port(), max_lag_ms, compiler_home, provider
+        identity, port, max_lag_ms, compiler_home, provider
     )
     with log.open("wb") as output, STOP.stacks_into(output):
         started = time.monotonic()
-        process = subprocess.Popen(  # noqa: S603 - fixed tools and this interpreter
-            [*parent_death_command("KILL"), sys.executable, "-m", "video_service"],
-            env=environment,
-            stdout=output,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
+        process = started_below_this_process(
+            [sys.executable, "-m", "video_service"], environment, output
         )
         service_started_file.touch()
         service = Service(process, port, log)
@@ -271,6 +305,61 @@ def running_service(  # noqa: PLR0913 - each argument is a distinct input of the
     if not stopped_in_time:
         message = "the service did not exit after its stop and was killed"
         raise DriveError(message)
+
+
+def _wait_until_relay_listens(port: int) -> None:
+    started = time.monotonic()
+    while time.monotonic() - started < RELAY_READY_SECONDS:
+        with suppress(OSError), socket.create_connection((_HOST, port)):
+            return
+        time.sleep(POLL_SECONDS)
+    message = f"the relay did not listen on port {port} in time"
+    raise DriveError(message)
+
+
+@contextmanager
+def running_relay(port: int, scratch: Path) -> Iterator[IceConfiguration]:
+    """Start a TURN relay on the loopback `port`; the block's end ends it.
+
+    The relay speaks TCP only and refuses a client without the user and password this
+    makes at random: they are the one server of the configuration it yields, on the
+    policy `relay`, and no log or command line of its holds them. They reach the relay
+    through a file in `scratch` that is gone once the relay listens; its own log, in
+    `scratch`, is `turn.log`. The relay holds no state a kill would lose.
+    """
+    user, password = secrets.token_hex(8), secrets.token_urlsafe(24)
+    accounts = scratch / "turn.conf"
+    accounts.touch(mode=0o600, exist_ok=False)
+    accounts.write_text(f"user={user}:{password}\n")
+    with (scratch / "turn.log").open("wb") as output:
+        process = started_below_this_process(
+            [
+                RELAY_PROGRAM,
+                "-c",
+                str(accounts),
+                "--listening-port",
+                str(port),
+                *_RELAY_FLAGS,
+            ],
+            os.environ,
+            output,
+        )
+        try:
+            _wait_until_relay_listens(port)
+            accounts.unlink()
+            yield IceConfiguration(
+                ice_servers=[
+                    IceServer(
+                        urls=[f"turn:{_HOST}:{port}?transport=tcp"],
+                        username=user,
+                        credential=password,
+                    )
+                ],
+                ice_transport_policy="relay",
+            )
+        finally:
+            process.kill()
+            process.wait()
 
 
 @dataclass(frozen=True)
@@ -320,10 +409,16 @@ async def post_viewer_offer(
 class Session:
     """One open session: the events read from it and the audio sent to it."""
 
-    def __init__(self, connection: ClientConnection, created: SessionCreated) -> None:
-        """Wrap the connection that has read `session.created`."""
+    def __init__(
+        self,
+        connection: ClientConnection,
+        created: SessionCreated,
+        ice: IceConfiguration = _NO_ICE,
+    ) -> None:
+        """Wrap the connection that has read `session.created`; `ice` is its update."""
         self.socket = connection
         self.created = created
+        self.ice = ice
         self.opening_ms = 0
         self._watched = False
 
@@ -395,9 +490,16 @@ class Session:
 
 @asynccontextmanager
 async def opened_session(
-    service: Service, identity: Identity, look: str
+    service: Service,
+    identity: Identity,
+    look: str,
+    ice: IceConfiguration = _NO_ICE,
 ) -> AsyncIterator[Session]:
-    """A session past `session.updated`, with the time that took."""
+    """A session past `session.updated`, with the time that took.
+
+    `ice` is the configuration `session.update` sends: no servers on the policy `all`
+    unless the caller's viewers need a relay.
+    """
     opening = time.monotonic()
     async with connect(
         service.url(look),
@@ -410,8 +512,8 @@ async def opened_session(
         if not isinstance(first, SessionCreated):
             message = "the session did not start with session.created"
             raise DriveError(message)
-        session = Session(socket_, first)
-        update = SessionUpdate(type="session.update", session=_NO_ICE)
+        session = Session(socket_, first, ice)
+        update = SessionUpdate(type="session.update", session=ice)
         with suppress(ConnectionClosed):
             await session.send(update)
         await session.until(SessionUpdated)

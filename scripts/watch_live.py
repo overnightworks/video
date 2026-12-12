@@ -5,9 +5,12 @@ and the card settings of a live test, and opens one session on the look `alpha`,
 `--look-image` sets. It serves, on 127.0.0.1 only, a page that shows the session through
 the browser package's `watch`, and a route that relays the viewers to the service with
 the session's tokens: the browser holds none. `probe-run` runs the page in a network
-namespace of its own: the command picks a free loopback port and has `probe-run` forward
-the host's 127.0.0.1 at that port to the page's at the same port, which reaches nothing
-else of the namespace. The page's buttons speak the chosen
+namespace of its own: the command picks two free loopback ports and has `probe-run`
+forward the host's 127.0.0.1 at each to the namespace's at the same port, which reaches
+nothing else of the namespace. One is the page's. The other is a `coturn` relay's inside
+the namespace, over TCP, which carries the media: the service sends it as its one server
+under the policy `relay`, and the page hands the same one to `watch`; its credential is
+random per run and appears in no log. The page's buttons speak the chosen
 `--audio` file as one sentence, cut the sentence off and end the command. Without
 `--dry-run` the card is guarded as the card proof guards it. The command ends the
 service when the end button is pressed, when no viewer has been attached for a minute,
@@ -22,6 +25,7 @@ import argparse
 import asyncio
 import itertools
 import os
+import shutil
 import signal
 import socket
 import sys
@@ -46,8 +50,11 @@ from websockets.exceptions import ConnectionClosed
 
 from card_drive import (
     EVENT_WITHIN_SECONDS,
+    RELAY_PROGRAM,
     DriveError,
+    free_loopback_ports,
     opened_session,
+    running_relay,
     running_service,
 )
 from card_identity import LOOK_NAMES, throwaway_identity
@@ -95,6 +102,7 @@ if TYPE_CHECKING:
     from card_drive import Service, Session
     from card_identity import Identity
     from card_inputs import Audio
+    from video_client.session_wire import IceConfiguration
 
 REPOSITORY: Final = Path(__file__).resolve().parents[1]
 PAGE_FILES: Final = Path(__file__).resolve().parent / "watch_live_page"
@@ -139,7 +147,10 @@ class LivePage:
         audio: Mapping[str, Audio],
         over: Over,
     ) -> None:
-        """Serve `session`, whose service `client` reaches, and speak `audio`."""
+        """Serve `session`, whose service `client` reaches, and speak `audio`.
+
+        The session's ICE servers go to the page, over the page's own loopback route.
+        """
         self.admitted = 0
         self._client = client
         self._identity = identity
@@ -154,6 +165,7 @@ class LivePage:
         return [
             Route(VIEWERS_PATH, self._offer, methods=["POST"]),
             Route(f"{VIEWERS_PATH}/{{viewer}}", self._delete, methods=["DELETE"]),
+            Route("/ice", self._ice_servers),
             Route("/files", self._files),
             Route("/speak/{name}", self._speak, methods=["POST"]),
             Route("/clear", self._clear, methods=["POST"]),
@@ -197,6 +209,14 @@ class LivePage:
             headers=self._identity.headers(),
         )
         return Response(status_code=relayed.status_code)
+
+    def _ice_servers(self, _request: Request) -> Response:
+        return JSONResponse(
+            [
+                server.model_dump(exclude_none=True)
+                for server in self._session.ice.ice_servers
+            ]
+        )
 
     def _files(self, _request: Request) -> Response:
         return JSONResponse(list(self._audio))
@@ -318,6 +338,7 @@ async def _show(
     identity: Identity,
     audio: Mapping[str, Audio],
     arguments: argparse.Namespace,
+    ice: IceConfiguration,
 ) -> Ended:
     """Serve the page until something ends it; what ended it."""
     loop = asyncio.get_running_loop()
@@ -329,7 +350,7 @@ async def _show(
         loop.call_soon_threadsafe(ended.put_nowait, Ended(reason, failed))
 
     async with (
-        opened_session(service, identity, LOOK_NAMES[0]) as session,
+        opened_session(service, identity, LOOK_NAMES[0], ice) as session,
         httpx2.AsyncClient(
             base_url=service.base_url, timeout=EVENT_WITHIN_SECONDS
         ) as client,
@@ -405,6 +426,7 @@ def _arguments(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--package", type=Path, default=PACKAGE_BUILD)
     parser.add_argument("--fragment", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--port", type=int, default=0, help=argparse.SUPPRESS)
+    parser.add_argument("--relay-port", type=int, default=0, help=argparse.SUPPRESS)
     arguments = parser.parse_args(argv)
     checked_fragment(arguments)
     return arguments
@@ -414,6 +436,12 @@ def _checked(arguments: argparse.Namespace) -> tuple[dict[str, Audio], bytes | N
     """Check the arguments before any service starts; the audio and the image."""
     arguments.log = checked_record(arguments.log, "--log")
     audio = _audio_by_name(arguments.audio)
+    if shutil.which(RELAY_PROGRAM) is None:
+        message = (
+            f"the media relay needs coturn: {RELAY_PROGRAM} is not on the path "
+            "(install the coturn package, with its system unit masked)"
+        )
+        raise SystemExit(message)
     if not (arguments.package / "index.js").is_file():
         message = (
             "the browser package is not built: run `pnpm run build` in packages/browser"
@@ -426,10 +454,11 @@ def _checked(arguments: argparse.Namespace) -> tuple[dict[str, Audio], bytes | N
 
 
 def _child(arguments: argparse.Namespace) -> int:
-    """Run the service and the page where `probe-run` started them."""
+    """Run the relay, the service and the page where `probe-run` started them."""
     identity_directory = begun_child(arguments.fragment)
     audio, look_image = _checked(arguments)
     with (
+        running_relay(arguments.relay_port, arguments.fragment.parent) as ice,
         throwaway_identity(
             identity_directory, look_image, looks=LOOK_NAMES[:1]
         ) as identity,
@@ -443,16 +472,10 @@ def _child(arguments: argparse.Namespace) -> int:
         ) as service,
     ):
         ended = STOP.run_until_stopped(
-            _show(service, identity, audio, arguments), service.stop
+            _show(service, identity, audio, arguments, ice), service.stop
         )
     print(f"ended: {ended.reason}")
     return 1 if ended.failed else 0
-
-
-def free_loopback_port() -> int:
-    """A loopback port nothing listens on now; another process may take it later."""
-    with socket.create_server((HOST, 0)) as probe:
-        return probe.getsockname()[1]
 
 
 def _under_probe_run(
@@ -463,10 +486,10 @@ def _under_probe_run(
     """Run the child under `probe-run`; its status, none when it did not start.
 
     A child that never began, with no stop to explain it, was refused by `probe-run`,
-    most likely because another process took the forwarded port since it was picked.
+    most likely because another process took a forwarded port since it was picked.
     That is reported and not retried.
     """
-    port = free_loopback_port()
+    page_port, relay_port = free_loopback_ports(2)
     tail = [
         sys.executable,
         str(Path(__file__).resolve()),
@@ -479,21 +502,23 @@ def _under_probe_run(
         "--package",
         str(arguments.package),
         "--port",
-        str(port),
+        str(page_port),
+        "--relay-port",
+        str(relay_port),
         "--audio",
         *map(str, arguments.audio),
         *(["--look-image", str(arguments.look_image)] if arguments.look_image else []),
         *(["--dry-run"] if arguments.dry_run else []),
     ]
     status = started_under_probe_run(
-        tail, GROUP_NAME, fragment, supervision, forwarded_port=port
+        tail, GROUP_NAME, fragment, supervision, (page_port, relay_port)
     ).status
     if status not in {0, None} and not (
         child_began(fragment) or supervision.stops.recorded
     ):
         print(
-            f"probe-run did not start the page (status {status}); "
-            f"another process may hold the port {port} it forwards",
+            f"probe-run could not forward the page's port {page_port} or the relay's "
+            f"port {relay_port} (status {status}); another process may hold one",
             file=sys.stderr,
         )
     return status

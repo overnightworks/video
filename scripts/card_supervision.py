@@ -26,6 +26,7 @@ from card_stop import KILL_GRACE_SECONDS, STOP, STOP_SIGNALS
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Sequence
 
     from card_memory import Ender, GroupWatch, Stop
     from card_processes import Kill, ProcessControl
@@ -267,12 +268,12 @@ def started_under_probe_run(
     group: str,
     fragment: Path,
     supervision: Supervision,
-    forwarded_port: int | None = None,
+    forwarded_ports: Sequence[int] = (),
 ) -> Probed:
     """Run `tail` as the group's process under `probe-run`: its start and status.
 
-    `forwarded_port` is the loopback port that `probe-run` forwards from the host to
-    the group's process, which binds it.
+    `forwarded_ports` are the loopback ports that `probe-run` forwards from the host to
+    the group's process, which binds them.
 
     A card-mode group the card has no room for is refused before `probe-run` starts, and
     so is a group after a stop that arrived before it: nothing would forward that stop,
@@ -290,7 +291,7 @@ def started_under_probe_run(
         return Probed(started=False, status=None)
     if supervision.stops.recorded:
         return Probed(started=False, status=None)
-    forwarding = [] if forwarded_port is None else ["-p", str(forwarded_port)]
+    forwarding = [part for port in forwarded_ports for part in ("-p", str(port))]
     command = [
         PROBE_RUN,
         "-k",

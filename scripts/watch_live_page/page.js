@@ -21,6 +21,7 @@ const [host, watchButton, speak, clear, end, file, state, stateText, note] = [
 ].map(byId);
 
 let watching;
+let iceServers = [];
 let over = false;
 
 function show(name) {
@@ -50,7 +51,7 @@ async function post(path, done) {
 }
 
 watchButton.addEventListener("click", () => {
-  watching = watch(host, "/viewers", [], (next) => show(WATCH_STATES[next]));
+  watching = watch(host, "/viewers", iceServers, (next) => show(WATCH_STATES[next]));
 });
 speak.addEventListener("click", async () => {
   note.textContent = (await post(`/speak/${encodeURIComponent(file.value)}`, WORDS.sent)) ?? note.textContent;
@@ -63,6 +64,7 @@ end.addEventListener("click", async () => {
 });
 
 try {
+  iceServers = await (await fetch("/ice")).json();
   const names = await (await fetch("/files")).json();
   file.replaceChildren(...names.map((name) => new Option(name, name)));
   file.hidden = names.length < 2;
