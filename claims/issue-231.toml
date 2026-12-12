@@ -1,5 +1,5 @@
 claim_id = "cf37c2a12b6d4a96a1d901841c503441"
-agent = "Claude 508a2e1c-60b5-46e3-a0f8-8db87b37c6c9"
+agent = "Claude bfe270c2-ab6a-40a4-90a3-ae0579a4ecd4"
 role = "builder"
 base = "fd7b5d5edea9bed25de57e621a6d5b8c8cb2095b"
 branch = "claude/issue-231-the-live-page-reaches-the-operator-s-bro"
