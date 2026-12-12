@@ -3,6 +3,6 @@ agent = "Claude bfe270c2-ab6a-40a4-90a3-ae0579a4ecd4"
 role = "builder"
 base = "fd7b5d5edea9bed25de57e621a6d5b8c8cb2095b"
 branch = "claude/issue-231-the-live-page-reaches-the-operator-s-bro"
-scope = [".github/workflows/ci.yml", "docs/runbooks/watch-live.md", "scripts/card_supervision.py", "scripts/watch_live.py", "scripts/watch_live_page/page.js", "tests/scripts/test_watch_live.py", "tests/support/prove_card_support.py"]
+scope = [".github/workflows/ci.yml", "docs/runbooks/watch-live.md", "scripts/card_drive.py", "scripts/card_supervision.py", "scripts/watch_live.py", "scripts/watch_live_page/page.js", "tests/scripts/test_watch_live.py", "tests/support/prove_card_support.py"]
 opened_commit = "e56ffaf10d55c1cee33309b14e29628b95028d82"
 whole_reason = "One reachability fact, the page across probe-run's network namespace: the port handoff, the bind and the tests that prove it change together."
