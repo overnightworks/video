@@ -10,7 +10,7 @@ import os
 import wave
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, override
 
 from pydantic import ValidationError
 
@@ -115,9 +115,10 @@ class _GivenSettings(Settings):
     """`Settings` judged from the values given alone, never from the environment."""
 
     @classmethod
+    @override
     def settings_customise_sources(
         cls,
-        settings_cls: type[Settings],  # noqa: ARG003 - the signature pydantic-settings calls
+        settings_cls: type[Settings],
         init_settings: PydanticBaseSettingsSource,
         **_other_sources: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
