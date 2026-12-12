@@ -3,5 +3,6 @@ agent = "Claude bfe270c2-ab6a-40a4-90a3-ae0579a4ecd4"
 role = "builder"
 base = "00e37f789f6ab74198a8950ce7cc884abd3c550b"
 branch = "claude/issue-244-the-card-proof-s-command-needs-no-suppre"
-scope = ["scripts/card_inputs.py", "scripts/prove_card.py", "tests/scripts/test_prove_card.py"]
+scope = ["scripts/card_inputs.py", "scripts/prove_card.py", "tests/scripts/test_prove_card.py", "tests/support/prove_card_support.py"]
 opened_commit = "edece4bd83d6cd79eee51ed4bfe64f12244c9f13"
+whole_reason = "One red CI run: the override that removes the suppression, and the probe-run stand-in whose job notice made the same PR's kill test red, land together because neither lands green alone."
