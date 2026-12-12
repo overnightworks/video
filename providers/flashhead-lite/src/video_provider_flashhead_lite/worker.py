@@ -36,7 +36,10 @@ def main(serve: Callable[[Provider], NoReturn] = run_worker) -> NoReturn:
         cap_mebibytes=cap_mebibytes,
         weights=locate_weights(),
         card=CardCalls(
-            memory=card.memory, limit_allocator=card.limit_allocator, load=card.load
+            memory=card.memory,
+            limit_allocator=card.limit_allocator,
+            sleep_while_waiting=card.sleep_while_waiting,
+            load=card.load,
         ),
     )
     serve(FlashHeadLiteProvider(renderer))

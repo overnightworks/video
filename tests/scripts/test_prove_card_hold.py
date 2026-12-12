@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 from video_provider_fake import worker as fake_worker
 
-import card_drive
+import card_processes
 import prove_card
 from support.prove_card_support import APPEARS_WITHIN_SECONDS, HOLD_LAG_MS
 from support.wait_support import wait_until
@@ -30,6 +30,8 @@ _FIGURES = (
     "threads",
     "cpus",
     "busy_workers_per_cpu",
+    "service_cpu_seconds",
+    "provider_cpu_seconds",
     "service_run_queue_delay_seconds",
     "provider_run_queue_delay_seconds",
 )
@@ -64,6 +66,8 @@ def test_a_dry_run_hold_records_every_figure_and_leaves_no_busy_worker(
     one_render_ms = float(prove_card.CARD_COST[fake_worker.IDLE_RENDER_SECONDS]) * 1000
     assert hold["max_idle_call_ms"]["value"] >= one_render_ms
     assert hold["ended_by"]["value"] == "none"
+    assert hold["service_cpu_seconds"]["value"] > 0
+    assert hold["provider_cpu_seconds"]["value"] > 0
     assert run.processes() == []
 
 
@@ -80,7 +84,7 @@ def test_a_hold_whose_provider_dies_ends_early_with_its_figures_and_exits_zero(
         str(HOLD_LAG_MS),
     )
     serving = wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
-    for worker in card_drive.worker_pids(run.service_pid()):
+    for worker in card_processes.worker_pids(run.service_pid()):
         os.killpg(worker, signal.SIGKILL)
 
     status, error = run.finish(command)

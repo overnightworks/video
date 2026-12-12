@@ -5,6 +5,8 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import shlex
+import shutil
 import struct
 import subprocess
 import sys
@@ -16,6 +18,7 @@ from typing import TYPE_CHECKING, Final
 from video_provider_fake import worker as fake_worker
 
 import card_cells
+import card_voice
 from card_record import FREE_MEMORY_LINE, LagFigure, Verdict
 from card_supervision import CHILD_MARKER
 from video_service.config import Settings
@@ -45,12 +48,17 @@ CELLS_BY_GROUP: Final = {
     kind: list(card_cells.GROUPS[kind]) for kind in ("lag", "wire")
 }
 SERVICE_COMMAND: Final = "video_service"
+VOICE_STAND_IN: Final = Path(__file__).with_name("voice_lines_stand_in.py")
+VOICE_SIGNAL: Final = "STAND_IN_IDLE_HALF_MEASURED"
+# Above the face's bounds, as the command's own refusal needs.
+VOICE_WAIT_SECONDS: Final = card_voice.face_ready_and_rendering_seconds() + 1
 # A stand-in for the fleet's `probe-run`, which waits on the machine's load and then
 # starts the command inside a pid, network and user namespace of its own, as the real
 # one does: `pasta`, then `unshare` with the caller's uid and gid, then `timeout`. Its
 # parent-death signal and its relay of a stop (INT, HUP or TERM, as one TERM) to
 # `timeout` through the namespace's first process are the real one's, and it keeps
-# running beside `pasta` until the command's status has come out of the namespace.
+# running beside `pasta` until the command's status has come out of the namespace. The
+# namespace's shell reports a kill of the command to nowhere, not to standard error.
 # Of its command line `-k GRACE CAP [-p PORT]... command...` it logs the whole, cuts
 # the cap where a test asks for it and, as the real one, forwards inbound only each
 # `-p` port, from the host's loopback to the namespace's.
@@ -84,8 +92,10 @@ trap relay_stop INT HUP TERM
 env --default-signal=QUIT --ignore-signal=INT,HUP \
     pasta --ipv4-only --config-net "${inbound[@]}" -- /bin/bash -c '
     status=$1 uid=$2 gid=$3; shift 3
-    env --default-signal=INT,HUP,QUIT unshare --user --map-user="$uid" \
-        --map-group="$gid" timeout "$@"
+    {
+        env --default-signal=INT,HUP,QUIT unshare --user --map-user="$uid" \
+            --map-group="$gid" timeout "$@" 2>&3
+    } 3>&2 2>/dev/null
     echo "$?" >"$status"' probe-run \
     "$status_directory/status" "$(id -u)" "$(id -g)" "$@" <&0 &
 pasta=$!
@@ -106,6 +116,18 @@ while kill -0 "$pasta" 2>/dev/null; do
 done
 wait "$pasta" 2>/dev/null
 exit "$(cat "$status_directory/status" 2>/dev/null || echo 1)"
+"""
+# A stand-in for `setpriv` that holds the group's process between the kernel's arming
+# of the signal and the shell the voice's start runs: it runs the real one as its child
+# instead of replacing itself, so the shell's parent is the stand-in, not the group's
+# process. Every other call replaces itself with the real `setpriv`.
+SETPRIV_STAND_IN: Final = """#!/usr/bin/env bash
+real=%s
+if [[ "$*" == "--pdeathsig TERM sh -c "* ]]; then
+    "$real" "$@"
+    exit $?
+fi
+exec "$real" "$@"
 """
 # A stand-in for `nvidia-smi` that answers with what the test wrote to the reading file:
 # a line `used, free, total`, `fail` or `hang`, after the delay the test sets; every
@@ -311,6 +333,11 @@ class Run:
         self.reading = directory / "nvidia-smi.reading"
         self.write_reading(ROOMY)
         self.workers_saw_file = directory / "workers-saw.jsonl"
+        self.voice_pid_file = directory / "voice.pid"
+        self.voice_signal_file = directory / "voice.signal"
+        self.voice_argv_file = directory / "voice.argv"
+        self.voice_line_file = directory / "voice.line"
+        self.voice_term_file = directory / "voice.term"
         self.nvidia_smi_log = directory / "nvidia-smi.log"
         self.nvidia_smi_answers = directory / "nvidia-smi.answers"
         self.provider_root = directory / "providers"
@@ -392,6 +419,16 @@ class Run:
         """Have the `probe-run` stand-in end the command after `seconds`."""
         self.environment = self.environment | {"PROBE_RUN_CAP": str(seconds)}
 
+    def with_voice_started_below_another_parent(self) -> None:
+        """Have the shell that starts the voice find its parent is not the group's."""
+        real = shutil.which("setpriv")
+        if real is None:
+            message = "setpriv is not installed, so no stand-in can run it"
+            raise RuntimeError(message)
+        stand_in = self.directory / "bin" / "setpriv"
+        stand_in.write_text(SETPRIV_STAND_IN % shlex.quote(real))
+        stand_in.chmod(0o755)
+
     def in_card_mode(self, *, cap_mb: int = CAP_MB) -> None:
         """Set the operator's two provider settings, for a run without `--dry-run`."""
         self.environment = self.environment | {
@@ -410,6 +447,62 @@ class Run:
             str(self.audio),
             *extra,
         ]
+
+    def voice_arguments(self, *stand_in_options: str) -> list[str]:
+        """The options of a voice run: the cell, a stand-in command and its handshake.
+
+        The stand-in writes its process id and the arguments it received beside the
+        record, and `stand_in_options` script what else it does.
+        """
+        command = shlex.join(
+            [
+                sys.executable,
+                str(VOICE_STAND_IN),
+                *("--signal", VOICE_SIGNAL),
+                *("--pid-file", str(self.voice_pid_file)),
+                *("--signal-file", str(self.voice_signal_file)),
+                *("--argv-file", str(self.voice_argv_file)),
+                *("--line-file", str(self.voice_line_file)),
+                *("--term-file", str(self.voice_term_file)),
+                *stand_in_options,
+            ]
+        )
+        return [
+            *("--cells", "voice"),
+            *("--voice-command", command),
+            *("--voice-signal", VOICE_SIGNAL),
+            *("--voice-wait-seconds", str(VOICE_WAIT_SECONDS)),
+        ]
+
+    def voice_alive(self) -> bool:
+        """Whether the stand-in voice is alive, found by its command line.
+
+        `probe-run` starts the group in a pid namespace, so the id the stand-in wrote
+        is the namespace's; its command line names this run's files.
+        """
+        name = str(self.voice_pid_file).encode()
+        for entry in Path("/proc").iterdir():
+            if not entry.name.isdigit() or process_state(int(entry.name)) in {
+                None,
+                "Z",
+            }:
+                continue
+            with contextlib.suppress(OSError):
+                if name in (entry / "cmdline").read_bytes():
+                    return True
+        return False
+
+    def voice_has_its_line(self) -> bool:
+        """Whether the stand-in voice has the line that starts its loaded half."""
+        return self.voice_line_file.exists()
+
+    def voice_was_told_to_end(self) -> bool:
+        """Whether the stand-in voice's teardown ran on TERM."""
+        return self.voice_term_file.exists()
+
+    def voice_arguments_received(self) -> list[str]:
+        """The arguments the stand-in voice was started with."""
+        return json.loads(self.voice_argv_file.read_text())
 
     def start(self, *extra: str) -> subprocess.Popen[bytes]:
         """Start the command in a process group of its own."""
@@ -472,6 +565,10 @@ class Run:
     def logs(self) -> list[Path]:
         """The service logs beside the record."""
         return sorted(self.directory.glob(f"{self.record.stem}.*.log"))
+
+    def recorded(self) -> dict:
+        """The record the command wrote."""
+        return json.loads(self.record.read_text())
 
     def printed(self) -> str:
         """What the command wrote to standard output."""

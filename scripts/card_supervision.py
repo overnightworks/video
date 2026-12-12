@@ -15,18 +15,20 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
+from pathlib import Path
 from threading import Timer
 from typing import TYPE_CHECKING, Final, NamedTuple
 
-from card_drive import end_processes_below
+from card_processes import end_processes_below
 from card_stop import KILL_GRACE_SECONDS, STOP, STOP_SIGNALS
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    import argparse
 
-    from card_drive import Kill, ProcessControl
     from card_memory import Ender, GroupWatch, Stop
+    from card_processes import Kill, ProcessControl
 
 CHILD_MARKER: Final = "PROVE_CARD_GROUP"
 PROBE_RUN: Final = "probe-run"
@@ -43,11 +45,33 @@ def identity_directory(fragment: Path) -> Path:
     return fragment.with_suffix(".identity")
 
 
+def checked_fragment(arguments: argparse.Namespace) -> None:
+    """Keep the parsed `--fragment` as a file in the parent's own scratch directory.
+
+    The parent makes that directory with `tempfile.TemporaryDirectory`, so a path
+    elsewhere, the temporary root itself, or one that climbs out of it is not the
+    parent's and ends the process with one line before anything is written. No
+    `--fragment` named, none kept.
+    """
+    if arguments.fragment is None:
+        return
+    path = os.path.realpath(arguments.fragment)
+    directory = str(Path(path).parent)
+    temporary_root = os.path.realpath(tempfile.gettempdir())
+    inside = os.path.commonpath([temporary_root, directory]) == temporary_root
+    if not inside or directory == temporary_root:
+        message = (
+            f"the fragment {arguments.fragment} is not a file in a temporary scratch "
+            "directory"
+        )
+        raise SystemExit(message)
+    arguments.fragment = Path(path)
+
+
 def write_fragment(path: Path, fragment: dict[str, object]) -> None:
     """Write `fragment` whole: to a temporary file, renamed into place."""
     temporary = path.with_suffix(".tmp")
-    # The parent names the fragment's path in its own scratch directory.
-    temporary.write_text(json.dumps(fragment))  # NOSONAR(S8707)
+    temporary.write_text(json.dumps(fragment))
     temporary.replace(path)
 
 

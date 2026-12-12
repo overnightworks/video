@@ -34,12 +34,12 @@ import sys
 import time
 from pathlib import Path
 
-import card_drive
+import card_processes
 from card_record import Reason, not_measured
 
 command = importlib.import_module(sys.argv[1])
 mode = sys.argv[2]
-kernel = card_drive.KERNEL
+kernel = card_processes.KERNEL
 opened = []
 
 

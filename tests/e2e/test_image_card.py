@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING
 import pytest
 from video_provider_contract.worker import CARD_MEMORY_MB_ENV
 
-from card_drive import Kill
 from card_memory import GroupWatch
+from card_processes import Kill
 from card_record import FREE_MEMORY_LINE
 from support.image_support import (
     HEALTH,

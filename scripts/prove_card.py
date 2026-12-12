@@ -17,17 +17,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import signal
 import sys
 import tempfile
-import traceback
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, NamedTuple
 
-from pydantic import ValidationError
 from video_provider_fake import worker as fake_worker
 
 from card_cells import (
@@ -37,27 +36,28 @@ from card_cells import (
     HOLD_SECONDS,
     Drive,
     Hold,
-    beside,
 )
 from card_contention import cpu_set
-from card_drive import (
-    ENVIRONMENT_PREFIX,
-    FAKE_PROVIDER,
-    KERNEL,
-    PROVIDER_VARIABLE,
-    Kill,
-    ProcessControl,
-    read_audio,
-    running_service,
-)
+from card_drive import running_service
 from card_identity import throwaway_identity
+from card_inputs import (
+    FAKE_PROVIDER,
+    card_provider,
+    checked_lags,
+    checked_look_image,
+    checked_record,
+    read_audio,
+)
 from card_memory import GroupWatch, peaks_of_a_failed_group
+from card_processes import KERNEL, Kill, ProcessControl
 from card_record import (
     FREE_MEMORY_LINE,
     KILL_FIGURES,
     MEMORY_FIGURES,
     CompilerHome,
+    NotMeasuredError,
     Reason,
+    beside,
     closed_record,
     completed_cells,
     completed_service,
@@ -75,25 +75,34 @@ from card_supervision import (
     Supervision,
     become_subreaper,
     begun_child,
+    checked_fragment,
     ended_below,
     read_fragment,
     service_started_file,
     started_under_probe_run,
     write_fragment,
 )
+from card_voice import (
+    VOICE_CELL,
+    VOICE_GROUP,
+    add_voice_options,
+    checked_voice_options,
+    voice_of_group,
+    voice_options,
+)
 from video_service.card import read_card_memory
 from video_service.config import Settings
-from video_service.looks import LookFailure, LookRefusedError, decode_image
-from video_service.providers import ProviderName
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from contextlib import AbstractContextManager
 
-    from pydantic_settings import PydanticBaseSettingsSource
-
-    from card_drive import Audio, Service
+    from card_drive import Service
     from card_identity import Identity
+    from card_inputs import Audio
+    from card_voice import Voice
+
+logger = logging.getLogger(__name__)
 
 
 class GroupOutcome(StrEnum):
@@ -117,7 +126,6 @@ def _group_log(record: Path, group: str) -> Path:
     return beside(record, f"{group}.log")
 
 
-_PROVIDER_FIELDS: Final = ("provider_root", "card_memory_mb")
 # The `fake` provider at the card's cost: its picture, frames and seconds a render.
 CARD_COST: Final = {
     fake_worker.WIDTH: "512",
@@ -210,47 +218,17 @@ def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
         type=Path,
         help="a face image the service takes, served as the look alpha",
     )
+    add_voice_options(parser)
     parser.add_argument("--fragment", type=Path, help=argparse.SUPPRESS)
     arguments = parser.parse_args(argv)
+    checked_fragment(arguments)
+    if VOICE_CELL in arguments.cells:
+        checked_voice_options(arguments)
     if arguments.busy_workers and not arguments.cpus:
         parser.error("--busy-workers needs --cpus, or the workers spin on every CPU")
     arguments.look_image_bytes = None
-    arguments.lag_ms = _lags(arguments.lag_ms)
+    arguments.lag_ms = checked_lags(arguments.lag_ms)
     return arguments
-
-
-def checked_record(path: Path, option: str = "--record") -> Path:
-    """The file's absolute path, once it names a file in a writable directory."""
-    record = path.resolve()
-    directory = record.parent
-    if record.is_dir() or not (
-        directory.is_dir() and os.access(directory, os.W_OK | os.X_OK)
-    ):
-        message = (
-            f"{option} {path}: it must name a file in an existing writable directory"
-        )
-        raise SystemExit(message)
-    return record
-
-
-def checked_look_image(path: Path) -> bytes:
-    """The file's bytes once the service's own limits accept them as a look's image."""
-    limits = _GivenSettings(provider=ProviderName.FAKE)
-    try:
-        data = path.read_bytes()
-    except OSError as error:
-        message = f"--look-image {path}: it cannot be read ({error.strerror})"
-        raise SystemExit(message) from None
-    reason = LookFailure.TOO_LARGE.value if len(data) > limits.look_max_bytes else None
-    try:
-        if reason is None:
-            decode_image(data, limits.look_max_pixels)
-    except LookRefusedError as refused:
-        reason = refused.failure.value
-    if reason is not None:
-        message = f"--look-image {path}: the service refuses it ({reason})"
-        raise SystemExit(message)
-    return data
 
 
 def _give_look_image(arguments: argparse.Namespace) -> None:
@@ -258,75 +236,6 @@ def _give_look_image(arguments: argparse.Namespace) -> None:
     if arguments.look_image is not None:
         arguments.look_image = arguments.look_image.resolve()
         arguments.look_image_bytes = checked_look_image(arguments.look_image)
-
-
-class _GivenSettings(Settings):
-    """`Settings` judged from the values given alone, never from the environment."""
-
-    @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[Settings],  # noqa: ARG003 - the signature pydantic-settings calls
-        init_settings: PydanticBaseSettingsSource,
-        **_other_sources: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
-        return (init_settings,)
-
-
-def _lags(texts: Sequence[str]) -> list[int]:
-    """The lags named, once the service accepts each and none is named twice.
-
-    The refusal is one line that names the argument.
-    """
-    lags = []
-    for text in texts:
-        try:
-            lag = int(text)
-            _GivenSettings(provider=ProviderName.FAKE, max_lag_ms=lag)
-        except ValueError, ValidationError:
-            message = f"--lag-ms {text}: the service takes whole numbers of at least 1"
-            raise SystemExit(message) from None
-        lags.append(lag)
-    if len(set(lags)) != len(lags):
-        message = "--lag-ms names a value twice"
-        raise SystemExit(message)
-    return lags
-
-
-@dataclass(frozen=True)
-class CardProvider:
-    """The operator's provider settings, as the service gets them, and the cap."""
-
-    environment: dict[str, str]
-    card_memory_mb: int
-
-
-def card_provider(environ: Mapping[str, str]) -> CardProvider:
-    """The operator's two provider settings, once the service's own fields accept them.
-
-    The refusal names the setting alone: the validation error carries the value.
-    """
-    variables = {
-        name: f"{ENVIRONMENT_PREFIX}{name.upper()}" for name in _PROVIDER_FIELDS
-    }
-    given = {
-        name: environ[variable]
-        for name, variable in variables.items()
-        if variable in environ
-    }
-    if "provider_root" not in given:
-        message = f"{variables['provider_root']} is required without --dry-run"
-        raise SystemExit(message)
-    try:
-        settings = _GivenSettings(provider=ProviderName.FLASHHEAD_LITE, **given)
-    except ValidationError as error:
-        field_name = str(error.errors()[0]["loc"][0])
-        message = f"{ENVIRONMENT_PREFIX}{field_name.upper()} is missing or invalid"
-        raise SystemExit(message) from None
-    environment = {PROVIDER_VARIABLE: ProviderName.FLASHHEAD_LITE.value} | {
-        variables[name]: value for name, value in given.items()
-    }
-    return CardProvider(environment, settings.card_memory_mb)
 
 
 def _provider_of(arguments: argparse.Namespace, group: _Group) -> Mapping[str, str]:
@@ -360,6 +269,8 @@ def _groups(arguments: argparse.Namespace) -> list[_Group]:
         groups.append(_Group("wire", "wire", lags[-1]))
     if "hold" in arguments.cells:
         groups.append(_Group("hold", "hold", lags[-1]))
+    if VOICE_CELL in arguments.cells:
+        groups.append(_Group(VOICE_GROUP, VOICE_GROUP, lags[-1]))
     return groups
 
 
@@ -379,13 +290,19 @@ async def _cells_in_turn(
     for position, name in enumerate(names):
         try:
             cells[name] = await GROUPS[group.kind][name](drive)
-        except Exception:  # noqa: BLE001 - the failure is the cell's record entry
-            traceback.print_exc()
-            cells[name] = not_measured(Reason.CELL_FAILED)
-            cells.update(completed_cells(names[position + 1 :], {}, Reason.GROUP_ENDED))
+        except NotMeasuredError as failure:
+            print(failure, file=sys.stderr)
+            reason = failure.reason
+        except Exception:
+            logger.exception("prove_card.cell_failed")
+            reason = Reason.CELL_FAILED
+        else:
             save(GroupOutcome.RUNNING)
-            return GroupOutcome.FAILED
+            continue
+        cells[name] = not_measured(reason)
+        cells.update(completed_cells(names[position + 1 :], {}, Reason.GROUP_ENDED))
         save(GroupOutcome.RUNNING)
+        return GroupOutcome.FAILED
     return GroupOutcome.DONE
 
 
@@ -407,8 +324,9 @@ def _drive_of(
     identity: Identity,
     audio: Audio,
     arguments: argparse.Namespace,
+    voice: Voice | None,
 ) -> Drive:
-    """What a group's cells drive: the service, the audio and the hold's settings."""
+    """What a group's cells drive: the service, the audio, the hold and the voice."""
     return Drive(
         service,
         identity,
@@ -416,6 +334,8 @@ def _drive_of(
         dry_run=arguments.dry_run,
         record=arguments.record,
         hold=Hold(arguments.hold_seconds, arguments.busy_workers),
+        voice=voice,
+        written=[] if voice is None else [voice.log],
     )
 
 
@@ -429,11 +349,11 @@ def run_group(
     """Drive the cells of group `name` through one service, keeping its fragment.
 
     The fragment is rewritten after each cell and once more when the group ends. A cell
-    that raises an `Exception` ends the group: it is `cell_failed`, the cells after it
-    `group_ended`, and the fragment holds both before the service stops. A stop ends the
-    group through its teardown, uncaught. A service whose provider did not load or whose
-    look was not prepared runs no cell: every cell is not measured for that, and one
-    line on standard error says which step failed.
+    that raises ends the group: a `NotMeasuredError` gives its own reason, any other
+    `Exception` is `cell_failed`, the cells after it `group_ended`, and the fragment
+    holds both before the service stops. A stop ends the group through its teardown,
+    uncaught. A service that did not load or prepare its look runs no cell: each is not
+    measured for that, and one line on standard error says which step failed.
     """
     (group,) = (group for group in _groups(arguments) if group.name == name)
     audio = read_audio(arguments.audio)
@@ -441,6 +361,7 @@ def run_group(
     log = _group_log(arguments.record, group.name)
     cells: dict[str, object] = {}
     with (
+        voice_of_group(group.kind, arguments) as voice,
         throwaway_identity(scratch, arguments.look_image_bytes) as identity,
         start_service(
             identity,
@@ -451,7 +372,7 @@ def run_group(
             provider=_provider_of(arguments, group),
         ) as service,
     ):
-        drive = _drive_of(service, identity, audio, arguments)
+        drive = _drive_of(service, identity, audio, arguments, voice)
         figures = service_figures(service, log, group.lag_ms, dry_run=arguments.dry_run)
 
         def save(outcome: GroupOutcome) -> None:
@@ -533,6 +454,7 @@ def _under_probe_run(
         ),
         *(["--dry-run"] if arguments.dry_run else []),
         *(["--look-image", str(arguments.look_image)] if arguments.look_image else []),
+        *voice_options(group.kind, arguments),
     ]
     try:
         return started_under_probe_run(tail, group.name, fragment, supervision)

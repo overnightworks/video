@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Final
 import pytest
 
 import card_drive
+import card_processes
 from card_record import MEMORY_STOP, CompilerHome, Reason, StopReason, value_of
 from support.kill_harness import top_command, with_group_hook
 from support.prove_card_support import (
@@ -97,7 +98,7 @@ def test_a_worker_that_outlives_its_service_ends_with_the_namespace_of_the_group
     command = run.start("--dry-run", "--cells", "viewer")
     serving = wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
     service = run.service_pid()
-    workers = card_drive.worker_pids(service)
+    workers = card_processes.worker_pids(service)
     # A stopped worker cannot act on its closed input, so it outlives the service.
     for worker in workers:
         os.killpg(worker, signal.SIGSTOP)
@@ -330,7 +331,7 @@ def test_a_top_killed_while_a_group_runs_has_its_service_and_worker_stopped(
     command = run.start("--dry-run", "--cells", "viewers")
     serving = wait_until(run.has_spoken, APPEARS_WITHIN_SECONDS)
     service = run.service_pid()
-    group = [service, *card_drive.worker_pids(service)]
+    group = [service, *card_processes.worker_pids(service)]
     os.kill(command.pid, signal.SIGKILL)
     bound = (
         card_drive.STOP_WITHIN_SECONDS

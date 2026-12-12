@@ -11,26 +11,29 @@ from typing import TYPE_CHECKING, Final, NamedTuple
 
 from card_contention import (
     busy_workers,
-    run_queue_delay_seconds,
+    on_cpu,
+    seconds_between,
     thread_count,
     waits,
 )
 from card_drive import (
-    Audio,
     SessionEndedError,
     Window,
     opened_session,
     timed,
-    worker_pids,
 )
 from card_identity import LOOK_NAMES
+from card_processes import worker_pids
 from card_record import (
     ENCODER_CORES_LINE,
     FIRST_OUTPUT_LINE,
+    FRAMES_PER_SECOND_LINE,
+    beside,
     judged,
     value_of,
 )
 from card_viewer import Recording, attached, clear_figure, figures
+from card_voice import VOICE_CELL, VOICE_GROUP, exited_while_rendering
 from video_client.session_wire import (
     OutputAudioBufferCleared,
     OutputAudioBufferStarted,
@@ -44,6 +47,8 @@ if TYPE_CHECKING:
 
     from card_drive import Service, Session
     from card_identity import Identity
+    from card_inputs import Audio
+    from card_voice import Voice
 
 IDLE_SECONDS: Final = 0.5
 # After a sentence ends its last frames still reach the peer.
@@ -74,6 +79,7 @@ class Drive:
     dry_run: bool
     record: Path
     hold: Hold
+    voice: Voice | None = None
     written: list[Path] = field(default_factory=list)
 
     def beside(self, suffix: str) -> Path:
@@ -83,11 +89,6 @@ class Drive:
     def session(self, look: str) -> AbstractAsyncContextManager[Session]:
         """An opened session on `look`."""
         return opened_session(self.service, self.identity, look)
-
-
-def beside(record: Path, suffix: str) -> Path:
-    """A path beside `record`, named after it."""
-    return record.with_name(f"{record.stem}.{suffix}")
 
 
 def _sentence_figures(
@@ -304,11 +305,11 @@ async def _hold(drive: Drive) -> object:
             provider_pids = worker_pids(service_pids[0])
             pids = [*service_pids, *provider_pids]
             service_before, provider_before = waits(service_pids), waits(provider_pids)
+            provider_cpu_before = on_cpu(provider_pids)
             window, _ = await timed(drive.service, _speaking_and_idle(drive, session))
-            service_delay = run_queue_delay_seconds(service_before, waits(service_pids))
-            provider_delay = run_queue_delay_seconds(
-                provider_before, waits(provider_pids)
-            )
+            service_delay = seconds_between(service_before, waits(service_pids))
+            provider_delay = seconds_between(provider_before, waits(provider_pids))
+            provider_cpu = seconds_between(provider_cpu_before, on_cpu(provider_pids))
             threads = thread_count(pids)
             frames = viewer.video_frames_in(window)
     line = await drive.service.line("session.ended")
@@ -322,8 +323,40 @@ async def _hold(drive: Drive) -> object:
         "threads": value_of(threads),
         "cpus": value_of(cpus),
         "busy_workers_per_cpu": value_of(drive.hold.busy_workers / len(cpus)),
+        "service_cpu_seconds": value_of(window.cores * window.seconds),
+        "provider_cpu_seconds": value_of(provider_cpu),
         "service_run_queue_delay_seconds": value_of(service_delay),
         "provider_run_queue_delay_seconds": value_of(provider_delay),
+    }
+
+
+async def _voice(drive: Drive) -> object:
+    """One idle session and viewer through the voice command's loaded half.
+
+    The line that starts the half is written once the viewer has its first frame; the
+    session stays open until the command has ended. The frame rate is the viewer's
+    over that span; the command's document and exit status are recorded as it left
+    them, and what they judge is the command's.
+    """
+    voice = drive.voice
+    async with (
+        drive.session(LOOK_NAMES[0]) as session,
+        attached(drive.service, drive.identity, session.created) as viewer,
+    ):
+        voice.start_loaded_half()
+        window, _ = await timed(drive.service, exited_while_rendering(voice, session))
+        frames = viewer.video_frames_in(window)
+        frame_rate = session.created.session.video.frame_rate
+    return {
+        "look": LOOK_NAMES[0],
+        "frame_rate": value_of(frame_rate),
+        "rendered_seconds": value_of(window.seconds),
+        "fps": judged(
+            frames / window.seconds, FRAMES_PER_SECOND_LINE, dry_run=drive.dry_run
+        ),
+        "voice_exit_status": value_of(voice.process.returncode),
+        "voice_document": value_of(voice.document()),
+        "voice_log": value_of(voice.log.name),
     }
 
 
@@ -338,7 +371,8 @@ GROUPS: Final = {
     },
     "lag": {"lag": _lag},
     "hold": {"hold": _hold},
+    VOICE_GROUP: {VOICE_CELL: _voice},
 }
 CELLS: Final = tuple(cell for group in GROUPS.values() for cell in group)
-# The hold runs for minutes, so a run names it.
-DEFAULT_CELLS: Final = tuple(cell for cell in CELLS if cell != "hold")
+# The hold runs for minutes and the voice needs speech's command, so a run names them.
+DEFAULT_CELLS: Final = tuple(cell for cell in CELLS if cell not in {"hold", VOICE_CELL})

@@ -15,7 +15,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
-from card_drive import KILL_WITHIN_SECONDS
+from card_processes import KILL_WITHIN_SECONDS
 from card_record import (
     FREE_MEMORY_LINE,
     MEMORY_STOP,
@@ -32,7 +32,7 @@ from video_service.card import CardMemory, CardReadingError
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from card_drive import Kill
+    from card_processes import Kill
 
 logger = logging.getLogger(__name__)
 SAMPLE_INTERVAL_SECONDS: Final = 0.5
