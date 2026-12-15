@@ -177,6 +177,15 @@ class LivePage:
             Mount("/", StaticFiles(directory=PAGE_FILES, html=True)),
         ]
 
+    async def _relayed(
+        self, send: Callable[[], Awaitable[httpx2.Response]]
+    ) -> httpx2.Response:
+        """The service's answer to `send`; 503 when the service cannot be reached."""
+        try:
+            return await send()
+        except httpx2.TransportError:
+            return httpx2.Response(HTTPStatus.SERVICE_UNAVAILABLE)
+
     async def _offer(self, request: Request) -> Response:
         """Relay the browser's offer with the session's tokens (WIRE-14)."""
         offer = b""
@@ -184,10 +193,12 @@ class LivePage:
             offer += chunk
             if len(offer) > MAX_OFFER_BYTES:
                 return Response(status_code=HTTPStatus.CONTENT_TOO_LARGE)
-        relayed = await self._client.post(
-            viewers_path(self._session.created.session.id),
-            content=offer,
-            headers=self._identity.headers() | {"Content-Type": SDP_CONTENT_TYPE},
+        relayed = await self._relayed(
+            lambda: self._client.post(
+                viewers_path(self._session.created.session.id),
+                content=offer,
+                headers=self._identity.headers() | {"Content-Type": SDP_CONTENT_TYPE},
+            )
         )
         if relayed.status_code != HTTPStatus.CREATED:
             return Response(
@@ -205,11 +216,13 @@ class LivePage:
         )
 
     async def _delete(self, request: Request) -> Response:
-        relayed = await self._client.delete(
-            viewer_path(
-                self._session.created.session.id, request.path_params["viewer"]
-            ),
-            headers=self._identity.headers(),
+        relayed = await self._relayed(
+            lambda: self._client.delete(
+                viewer_path(
+                    self._session.created.session.id, request.path_params["viewer"]
+                ),
+                headers=self._identity.headers(),
+            )
         )
         return Response(status_code=relayed.status_code)
 
@@ -535,11 +548,30 @@ def _under_probe_run(
         child_began(fragment) or supervision.stops.recorded
     ):
         print(
-            f"probe-run could not forward the page's port {page_port} or the relay's "
-            f"port {relay_port} (status {status}); another process may hold one",
+            f"probe-run could not forward {_unforwardable(page_port, relay_port)} "
+            f"(status {status}); another process may hold it",
             file=sys.stderr,
         )
     return status
+
+
+def _bindable(port: int) -> bool:
+    """Whether nothing holds `port` on the loopback now."""
+    try:
+        socket.create_server((HOST, port)).close()
+    except OSError:
+        return False
+    return True
+
+
+def _unforwardable(page_port: int, relay_port: int) -> str:
+    """The forwarded port(s) that cannot be bound now; both when neither is told."""
+    page = f"the page's port {page_port}"
+    relay = f"the relay's port {relay_port}"
+    return {
+        (False, True): page,
+        (True, False): relay,
+    }.get((_bindable(page_port), _bindable(relay_port)), f"{page} or {relay}")
 
 
 def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) -> int:

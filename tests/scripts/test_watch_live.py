@@ -221,6 +221,35 @@ def test_a_stop_signal_ends_the_service_and_the_command_quietly(
     assert error.strip() == ""
 
 
+@pytest.mark.parametrize("stop", [signal.SIGINT, signal.SIGTERM])
+def test_a_viewer_request_relayed_after_a_stop_signal_ends_the_command_quietly(
+    live: Callable[..., Live], stop: signal.Signals
+) -> None:
+    command = live()
+    page = urlsplit(command.address)
+    with socket.create_connection((page.hostname, page.port)) as unfinished:
+        # An offer whose last bytes have not come keeps the page open past the service.
+        unfinished.sendall(
+            f"POST /viewers HTTP/1.1\r\nHost: {page.netloc}\r\n"
+            "Content-Length: 10\r\n\r\nv=0".encode()
+        )
+        command.command.send_signal(stop)
+        assert wait_until(
+            lambda: command.records("process.stopped"), ENDED_WITHIN_SECONDS
+        )
+
+        relayed = httpx2.delete(command.address + "viewers/unknown")
+        unfinished.sendall(b"1234567")
+
+        assert relayed.status_code == httpx2.codes.SERVICE_UNAVAILABLE
+        assert wait_until(
+            lambda: command.command.poll() is not None, ENDED_WITHIN_SECONDS
+        )
+    status, error = command.ended()
+    assert status == 0
+    assert "Traceback" not in error
+
+
 def test_a_session_the_service_ends_ends_the_command_with_a_failure(
     live: Callable[..., Live], run: Run
 ) -> None:
@@ -459,7 +488,10 @@ def test_a_forwarded_port_another_process_holds_ends_the_command_with_a_failure(
         status, error = command.ended()
 
     assert status != 0
-    assert sum("probe-run could not forward" in line for line in lines(error)) == 1
+    refusals = [line for line in lines(error) if "probe-run could not forward" in line]
+    assert len(refusals) == 1
+    ports = (page_port, relay_port)
+    assert re.findall(r"\d{4,5}", refusals[0].partition("(status")[0]) == [ports[held]]
     assert run.processes() == []
 
 

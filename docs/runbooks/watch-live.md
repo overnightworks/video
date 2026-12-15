@@ -23,5 +23,21 @@ file, clear the sentence or end.
 
 It stops the service at the end button, at SIGINT or SIGTERM, at the 1800 s cap and
 when, after a viewer has attached, none has for a minute (a page no viewer has attached
-to waits for the cap), and it writes nothing but `service.log`. It exits non-zero
+to waits for the cap), and it writes nothing but `service.log` outside its scratch, which it removes at the end. It exits non-zero
 when the session or the service ends by itself.
+
+When `probe-run` cannot forward a port, the command names the port that another process
+holds, or both when it cannot tell.
+
+## After a SIGKILL
+
+A SIGKILL of `watch_live` itself leaves its scratch, `watch-live-*` in the temporary
+directory (`$TMPDIR`, else `/tmp`). It holds `turn.log`, the relay's log, which names the per-run
+user, the identity directory with the server key, the relay's port file and, if the
+command was killed before the relay listened, the relay's credential file (mode 0600).
+Nothing sweeps it: another run may own a directory of that name. Check that no
+`watch_live` is running, then remove the directories of the dead run:
+
+```sh
+rm -rf "${TMPDIR:-/tmp}"/watch-live-*
+```
