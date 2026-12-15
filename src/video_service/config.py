@@ -19,7 +19,6 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from webauth.admission import GroupPath
-from webauth.https_client import is_https_url
 
 from video_service.looks import SourcePrefix
 from video_service.providers import ProviderName
@@ -32,7 +31,6 @@ _LOOKS_FILE_ERROR: Final = "VIDEO_LOOKS_FILE must be an absolute path"
 _SOURCES_ERROR: Final = "must be a JSON list of source prefixes"
 _PROVIDER_ROOT_ERROR: Final = "VIDEO_PROVIDER_ROOT must be an absolute path"
 _CONFIG_FILE_ERROR: Final = "VIDEO_CONFIG_FILE must be an absolute path"
-_KEY_SET_URL_ERROR: Final = "jwks_url must be an https URL"
 _APP_NAME_ERROR: Final = "an app name must be one group path segment"
 _SHARED_CLIENT_ERROR: Final = "workload_client must belong to one app"
 _CARD_MEMORY_ERROR: Final = "is required by the provider"
@@ -131,13 +129,6 @@ class IdentityConfig(_FileModel):
     workload_role: str
     group_claim: str
     service_group: GroupPath
-
-    @field_validator("jwks_url")
-    @classmethod
-    def _key_set_is_served_over_https(cls, url: str) -> str:
-        if not is_https_url(url):
-            raise ValueError(_KEY_SET_URL_ERROR)
-        return url
 
     @field_validator("service_group", mode="before")
     @classmethod
