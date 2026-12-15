@@ -33,8 +33,9 @@ holds, or both when it cannot tell.
 ## After a SIGKILL
 
 A SIGKILL of `watch_live` itself leaves its scratch, `watch-live-*` in the temporary
-directory (`$TMPDIR`, else `/tmp`). Its largest entry is the compiler home, which the
-service and the provider use as `HOME` and `TMPDIR`. Beside it lie small state files:
+directory (`$TMPDIR`, else `/tmp`). With a card run its largest entry is the compiler home,
+which the service and the provider use as `HOME` and `TMPDIR`; a `--dry-run` leaves that
+home empty. Beside it lie small state files:
 `turn.log`, the relay's log, which names the per-run user; the identity directory with the
 server key; the relay's port file; `watch.serving`, the marker the service start touches; and, if
 the command was killed before the relay listened, the relay's credential file (mode 0600).
