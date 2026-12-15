@@ -429,6 +429,14 @@ class Run:
         stand_in.write_text(SETPRIV_STAND_IN % shlex.quote(real))
         stand_in.chmod(0o755)
 
+    def with_probe_run_ending_at_once(self, status: int) -> None:
+        """Replace `probe-run` with one that gives its reason and ends with `status`."""
+        stand_in = self.directory / "bin" / "probe-run"
+        stand_in.write_text(
+            f'#!/usr/bin/env bash\necho "$*" >> "$PROBE_RUN_LOG"\n'
+            f'echo "probe-run: its own reason" >&2\nexit {status}\n'
+        )
+
     def in_card_mode(self, *, cap_mb: int = CAP_MB) -> None:
         """Set the operator's two provider settings, for a run without `--dry-run`."""
         self.environment = self.environment | {

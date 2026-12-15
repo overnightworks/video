@@ -462,6 +462,22 @@ def test_a_forwarded_port_another_process_holds_ends_the_command_with_a_failure(
     assert run.processes() == []
 
 
+@pytest.mark.parametrize(
+    "status", sorted(watch_live.PROBE_RUN_UNSTARTED_STATUSES), ids=str
+)
+def test_a_probe_run_that_refuses_to_start_is_not_blamed_on_a_forwarded_port(
+    status: int, live: Callable[..., Live], run: Run
+) -> None:
+    run.with_probe_run_ending_at_once(status)
+    command = live(card=True)
+
+    exit_status, error = command.ended()
+
+    assert exit_status != 0
+    assert "probe-run: its own reason" in error
+    assert "could not forward" not in error
+
+
 def test_a_host_without_coturn_is_refused_before_any_service_starts(
     given: Callable[..., list[str]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -482,6 +498,7 @@ def test_a_relay_that_does_not_listen_is_refused_loudly(
             live_relay.running_relay(holder.getsockname()[1], tmp_path),
         ):
             pass
+    assert not (tmp_path / "turn.conf").exists()
 
 
 @pytest.fixture
