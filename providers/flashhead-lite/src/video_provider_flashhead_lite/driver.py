@@ -23,6 +23,7 @@ from video_provider_contract import (
     ProviderVerb,
     ProviderVideoFormat,
 )
+from video_provider_contract.grid import periods_filled
 from video_provider_contract.protocol import BYTES_PER_PIXEL
 
 from video_provider_flashhead_lite.renderer import RenderError
@@ -95,7 +96,9 @@ class FlashHeadLiteSession:
         """Flush the resampler and render until the sentence's frames are drawn."""
         if self._stream is None:
             return iter(())
-        total = -(-self._wire_samples * self._shape.frame_rate // self._wire_rate)
+        total = periods_filled(
+            self._wire_samples, self._wire_rate, self._shape.frame_rate
+        )
         already_returned = self._drawn
         self._buffer = np.concatenate(
             [
