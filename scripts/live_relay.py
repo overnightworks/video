@@ -52,39 +52,42 @@ def running_relay(port: int, scratch: Path) -> Iterator[IceConfiguration]:
     """Start a TURN relay on the loopback `port`; the block's end ends it.
 
     The user and password reach the relay through a file in `scratch` that is gone
-    once the relay listens; its own log, in `scratch`, is
+    once the relay listens, or when it does not; its own log, in `scratch`, is
     `turn.log`. The relay holds no state a kill would lose.
     """
     user, password = secrets.token_hex(8), secrets.token_urlsafe(24)
     accounts = scratch / "turn.conf"
     accounts.touch(mode=0o600, exist_ok=False)
-    accounts.write_text(f"user={user}:{password}\n")
-    with (scratch / "turn.log").open("wb") as output:
-        process = started_below_this_process(
-            [
-                RELAY_PROGRAM,
-                "-c",
-                str(accounts),
-                "--listening-port",
-                str(port),
-                *_RELAY_FLAGS,
-            ],
-            os.environ,
-            output,
-        )
-        try:
-            _wait_until_relay_listens(port)
-            accounts.unlink()
-            yield IceConfiguration(
-                ice_servers=[
-                    IceServer(
-                        urls=[f"turn:{HOST}:{port}?transport=tcp"],
-                        username=user,
-                        credential=password,
-                    )
+    try:
+        accounts.write_text(f"user={user}:{password}\n")
+        with (scratch / "turn.log").open("wb") as output:
+            process = started_below_this_process(
+                [
+                    RELAY_PROGRAM,
+                    "-c",
+                    str(accounts),
+                    "--listening-port",
+                    str(port),
+                    *_RELAY_FLAGS,
                 ],
-                ice_transport_policy="relay",
+                os.environ,
+                output,
             )
-        finally:
-            process.kill()
-            process.wait()
+            try:
+                _wait_until_relay_listens(port)
+                accounts.unlink()
+                yield IceConfiguration(
+                    ice_servers=[
+                        IceServer(
+                            urls=[f"turn:{HOST}:{port}?transport=tcp"],
+                            username=user,
+                            credential=password,
+                        )
+                    ],
+                    ice_transport_policy="relay",
+                )
+            finally:
+                process.kill()
+                process.wait()
+    finally:
+        accounts.unlink(missing_ok=True)

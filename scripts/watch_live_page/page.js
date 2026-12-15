@@ -23,6 +23,8 @@ const [host, watchButton, speak, clear, end, file, state, stateText, note] = [
 let watching;
 let iceServers = [];
 let over = false;
+// Shown by `show` once the servers it hands to `watch` are known.
+watchButton.hidden = true;
 
 function show(name) {
   state.dataset.state = name;

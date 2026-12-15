@@ -119,6 +119,10 @@ PAGE_CLOSE_SECONDS: Final = 2
 # `timeout`'s status for a command it ended at the cap.
 CAP_STATUS: Final = 124
 GROUP_NAME: Final = "watch"
+# The statuses `probe-run` ends with itself before it starts the command: bad arguments,
+# the starter gone, a missing namespace tool, the load wait expired and an interrupt in
+# the wait. It prints its reason for each.
+PROBE_RUN_UNSTARTED_STATUSES: Final = frozenset({2, 4, 69, 75, 130})
 
 
 class Over(Protocol):
@@ -482,9 +486,10 @@ def _under_probe_run(
 ) -> int | None:
     """Run the child under `probe-run`; its status, none when it did not start.
 
-    A child that never began, with no stop to explain it, was refused by `probe-run`,
-    most likely because another process took a forwarded port since it was picked.
-    That is reported and not retried.
+    A child that never began, with no stop to explain it and a status `probe-run` does
+    not end with by itself before the start, was refused by `probe-run`, most likely
+    because another process took a forwarded port since it was picked. That is reported
+    and not retried.
     """
     page_port, relay_port = free_loopback_ports(2)
     tail = [
@@ -510,7 +515,7 @@ def _under_probe_run(
     status = started_under_probe_run(
         tail, GROUP_NAME, fragment, supervision, (page_port, relay_port)
     ).status
-    if status not in {0, None} and not (
+    if status not in {0, None, *PROBE_RUN_UNSTARTED_STATUSES} and not (
         child_began(fragment) or supervision.stops.recorded
     ):
         print(
