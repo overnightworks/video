@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import re
@@ -471,9 +472,12 @@ def test_a_card_that_falls_below_the_floor_ends_the_service(
     assert "watchdog breach" in error
 
 
-@pytest.mark.parametrize("held", [0, 1], ids=["page", "relay"])
+@pytest.mark.parametrize("held", [(0,), (1,), (0, 1)], ids=["page", "relay", "both"])
 def test_a_forwarded_port_another_process_holds_ends_the_command_with_a_failure(
-    held: int, live: Callable[..., Live], run: Run, tmp_path: Path
+    held: tuple[int, ...],
+    live: Callable[..., Live],
+    run: Run,
+    tmp_path: Path,
 ) -> None:
     release = tmp_path / "release"
     run.environment["PROBE_RUN_HOLD"] = str(release)
@@ -483,15 +487,21 @@ def test_a_forwarded_port_another_process_holds_ends_the_command_with_a_failure(
         r"(?<!\S)-p (\d+)", run.probe_run_log.read_text()
     )
 
-    with socket.create_server(("127.0.0.1", int((page_port, relay_port)[held]))):
+    ports = (page_port, relay_port)
+    with contextlib.ExitStack() as holders:
+        for index in held:
+            holders.enter_context(
+                socket.create_server(("127.0.0.1", int(ports[index])))
+            )
         release.touch()
         status, error = command.ended()
 
     assert status != 0
     refusals = [line for line in lines(error) if "probe-run could not forward" in line]
     assert len(refusals) == 1
-    ports = (page_port, relay_port)
-    assert re.findall(r"\d{4,5}", refusals[0].partition("(status")[0]) == [ports[held]]
+    assert re.findall(r"\d{4,5}", refusals[0].partition("(status")[0]) == [
+        ports[index] for index in held
+    ]
     assert run.processes() == []
 
 
