@@ -17,6 +17,14 @@ def ticks_before(period: int, clock_rate: int, frame_rate: int) -> int:
     return period * clock_rate // frame_rate
 
 
+def periods_filled(ticks: int, clock_rate: int, frame_rate: int) -> int:
+    """The periods that hold any of the first `ticks` ticks.
+
+    It is the smallest `n` with `ticks_before(n, ...) >= ticks`.
+    """
+    return -(-ticks * frame_rate // clock_rate)
+
+
 def ticks_in(period: int, clock_rate: int, frame_rate: int) -> int:
     """The ticks period `period` holds."""
     return ticks_before(period + 1, clock_rate, frame_rate) - ticks_before(

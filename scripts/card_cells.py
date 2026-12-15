@@ -9,6 +9,8 @@ from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Final, NamedTuple
 
+from video_provider_contract.grid import periods_filled
+
 from card_contention import (
     busy_workers,
     on_cpu,
@@ -35,6 +37,7 @@ from card_record import (
 from card_viewer import Recording, attached, clear_figure, figures
 from card_voice import VOICE_CELL, VOICE_GROUP, exited_while_rendering
 from video_client.session_wire import (
+    BYTES_PER_SAMPLE,
     OutputAudioBufferCleared,
     OutputAudioBufferStarted,
     OutputAudioBufferStopped,
@@ -92,13 +95,17 @@ class Drive:
 
 
 def _sentence_figures(
-    line: dict[str, object], frame_rate: int, *, dry_run: bool
+    line: dict[str, object], audio: Audio, frame_rate: int, *, dry_run: bool
 ) -> dict[str, object]:
-    """What a sentence's own log line says, against its audio's length."""
-    audio_ms = int(line["audio_ms"])
+    """What a sentence's own log line says, against the frames its audio fills."""
+    samples = len(audio.pcm) // BYTES_PER_SAMPLE
     return (
         {name: value_of(line[name]) for name in _SENTENCE_COLUMNS}
-        | {"frames_the_audio_needs": value_of(audio_ms * frame_rate // 1000)}
+        | {
+            "frames_the_audio_needs": value_of(
+                periods_filled(samples, audio.rate, frame_rate)
+            )
+        }
         | {
             "first_output_ms": judged(
                 float(line["first_output_ms"]), FIRST_OUTPUT_LINE, dry_run=dry_run
@@ -112,7 +119,10 @@ async def _spoken(drive: Drive, session: Session, name: str) -> dict[str, object
     await session.until(OutputAudioBufferStopped)
     line = await drive.service.line("sentence.ended", trace_id=trace_id)
     return {"sentence": name} | _sentence_figures(
-        line, session.created.session.video.frame_rate, dry_run=drive.dry_run
+        line,
+        drive.audio,
+        session.created.session.video.frame_rate,
+        dry_run=drive.dry_run,
     )
 
 

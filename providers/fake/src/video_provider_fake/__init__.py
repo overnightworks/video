@@ -25,7 +25,7 @@ from video_provider_contract import (
     ProviderVerb,
     ProviderVideoFormat,
 )
-from video_provider_contract.grid import ticks_before
+from video_provider_contract.grid import periods_filled, ticks_before
 from video_provider_contract.protocol import BYTES_PER_PIXEL, BYTES_PER_SAMPLE
 
 if TYPE_CHECKING:
@@ -91,13 +91,10 @@ class FakeSession:
         self._rate = 1
         self._drawn = 0
         self.finishing = threading.Event()
-        self.idle_frames = 0
-        self.clears = 0
         self.closed = False
 
     def idle_frame(self) -> Frame:
         """Draw the face at rest."""
-        self.idle_frames += 1
         if not self._idle_left:
             if self._idle_render_seconds:
                 self._sleep(self._idle_render_seconds)
@@ -120,13 +117,12 @@ class FakeSession:
         self.finishing.set()
         if self._finish_gate is not None:
             self._finish_gate.wait()
-        total = -(-self._samples * self._frame_rate // self._rate)
+        total = periods_filled(self._samples, self._rate, self._frame_rate)
         yield from self._draw(total, flush=True)
         self._reset()
 
     def clear(self) -> None:
         """Forget the sentence."""
-        self.clears += 1
         self._reset()
 
     def close(self) -> None:

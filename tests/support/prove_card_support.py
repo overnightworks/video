@@ -38,6 +38,9 @@ APPEARS_WITHIN_SECONDS: Final = 120
 GONE_WITHIN_SECONDS: Final = 15
 AUDIO_RATE: Final = 16000
 AUDIO_SECONDS: Final = 2
+# Whole seconds and a few samples more: the audio ends just past a frame period's
+# boundary, by less than a millisecond.
+AUDIO_EXTRA_SAMPLES: Final = 8
 MAX_QUEUED_AUDIO_SECONDS: Final = Settings.model_fields[
     "max_queued_audio_seconds"
 ].default
@@ -238,6 +241,18 @@ NO_ROOM_FOR_THE_CAP: Final = f"{USED_MB}, {CAP_MB - 1}, 24576"
 BELOW_THE_FLOOR: Final = f"{USED_MB}, {FLOOR_MB - 1}, 24576"
 
 
+def write_samples(
+    path: Path, *, samples: int, channels: int, amplitude: int, rate: int
+) -> None:
+    """A WAV of a square wave of `samples` samples (a multiple of 8) a channel."""
+    square = struct.pack("<8h", *([amplitude] * 4 + [-amplitude] * 4)) * channels
+    with wave.open(str(path), "wb") as sound:
+        sound.setnchannels(channels)
+        sound.setsampwidth(2)
+        sound.setframerate(rate)
+        sound.writeframes(square * (samples // 8))
+
+
 def write_audio(
     path: Path,
     *,
@@ -247,12 +262,13 @@ def write_audio(
     rate: int = AUDIO_RATE,
 ) -> None:
     """A WAV of a square wave, which a viewer hears as loud; amplitude 0 is quiet."""
-    square = struct.pack("<8h", *([amplitude] * 4 + [-amplitude] * 4)) * channels
-    with wave.open(str(path), "wb") as sound:
-        sound.setnchannels(channels)
-        sound.setsampwidth(2)
-        sound.setframerate(rate)
-        sound.writeframes(square * int(rate * seconds // 8))
+    write_samples(
+        path,
+        samples=int(rate * seconds),
+        channels=channels,
+        amplitude=amplitude,
+        rate=rate,
+    )
 
 
 def lines(error: str) -> list[str]:
@@ -354,7 +370,13 @@ class Run:
         self.worker = bin_directory / "video-flashhead-lite-worker"
         self.worker.write_text(WORKER_STAND_IN)
         self.worker.chmod(0o755)
-        write_audio(self.audio, seconds=AUDIO_SECONDS)
+        write_samples(
+            self.audio,
+            samples=AUDIO_SECONDS * AUDIO_RATE + AUDIO_EXTRA_SAMPLES,
+            channels=1,
+            amplitude=9000,
+            rate=AUDIO_RATE,
+        )
         self.environment = os.environ | {
             "PATH": f"{binaries}{os.pathsep}{os.environ['PATH']}",
             "PYTHONPATH": STAND_IN_PYTHON_PATH,

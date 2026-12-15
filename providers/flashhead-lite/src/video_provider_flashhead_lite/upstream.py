@@ -33,7 +33,7 @@ _WEIGHTS = "weights"
 _STAGING = "weights-staging"
 _CHECKPOINT = "SoulX-FlashHead-1_3B"
 _WAV2VEC = "wav2vec2-base-960h"
-_NOTICES = "notices"
+NOTICES = "notices"
 _CONFIG = "config.json"
 # A pin is a configuration, a safetensors file or a licence notice, never code or a
 # pickle: upstream's `torch.load` runs only on a file this set leaves out.
@@ -47,7 +47,6 @@ class Weights:
     root: Path
     checkpoint: Path
     wav2vec: Path
-    notices: Path
     staging: Path
 
 
@@ -146,21 +145,21 @@ PINNED_FILES: tuple[PinnedFile, ...] = (
         _FLASHHEAD_COMMIT,
         "README.md",
         "b2108bd19581a9930a78568f06d1d01b95225d20d5642ec3764dbb756ec35f04",
-        Path(_NOTICES, "SoulX-FlashHead-1_3B-README.md"),
+        Path(NOTICES, "SoulX-FlashHead-1_3B-README.md"),
     ),
     PinnedFile(
         _LTX_VIDEO,
         _LTX_VIDEO_COMMIT,
         "ltx-video-2b-v0.9.license.txt",
         "dec004198b977478897006d2646aec31d8bcec1715cb25134e815922d5b04fe4",
-        Path(_NOTICES, "ltx-video-2b-v0.9.license.txt"),
+        Path(NOTICES, "ltx-video-2b-v0.9.license.txt"),
     ),
     PinnedFile(
         _WAV2VEC_REPOSITORY,
         _WAV2VEC_COMMIT,
         "README.md",
         "fc52a0adfa64e446800f9944c6cf9b90da3127aba548860ea5714516ec8c18c7",
-        Path(_NOTICES, "wav2vec2-base-960h-README.md"),
+        Path(NOTICES, "wav2vec2-base-960h-README.md"),
     ),
 )
 
@@ -176,7 +175,6 @@ def locate_weights(environment_prefix: Path | None = None) -> Weights:
         root=root,
         checkpoint=root / _CHECKPOINT,
         wav2vec=root / _WAV2VEC,
-        notices=root / _NOTICES,
         staging=prefix.parent / _STAGING,
     )
 

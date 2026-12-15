@@ -18,6 +18,7 @@ from transformers.utils import SAFE_WEIGHTS_NAME
 from video_provider_flashhead_lite import fetch_weights
 from video_provider_flashhead_lite.fetch_weights import FetchError
 from video_provider_flashhead_lite.upstream import (
+    NOTICES,
     PINNED_FILES,
     PinnedFile,
     Weights,
@@ -324,7 +325,7 @@ def test_every_repository_that_supplies_weights_has_its_notice_pinned(
     notices = {
         pin.repository
         for pin in PINNED_FILES
-        if weights.notices in (weights.root / pin.destination).parents
+        if weights.root / NOTICES in (weights.root / pin.destination).parents
     }
     suppliers = {
         pin.repository
