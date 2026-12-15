@@ -1,0 +1,7 @@
+claim_id = "e0e482276a364ea4a26e48546819d78a"
+agent = "Claude 0d4c5a20-f276-4058-b493-557f6daab5b2"
+role = "builder"
+base = "cf62a249bf60f21dd11bc6cf6b4532c59c4e6d2b"
+branch = "dependabot/uv/uv-video-67dbcf28cb"
+scope = ["pyproject.toml", "uv.lock"]
+opened_commit = "bbe51458e837a7c7870d9cf50f081631d24406c3"
