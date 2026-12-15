@@ -17,9 +17,11 @@ import httpx2
 import pytest
 from websockets.exceptions import ConcurrencyError, ConnectionClosedOK
 
+import card_drive
+import live_relay
 import watch_live
 from card_drive import Session
-from card_supervision import CAP_SECONDS, KILL_GRACE_SECONDS
+from card_supervision import CAP_SECONDS, KILL_GRACE_SECONDS, relay_port_file
 from support.browser_support import PACKAGE_BUILD, opened
 from support.kill_harness import top_command
 from support.prove_card_support import (
@@ -30,15 +32,23 @@ from support.prove_card_support import (
     SCRIPTS,
     USED_MB,
     Run,
+    lines,
     write_audio,
 )
 from support.wait_support import wait_until
-from video_client.session_wire import ErrorEvent, SessionCreated, SessionFailure
+from video_client.session_wire import (
+    ErrorEvent,
+    IceConfiguration,
+    SessionCreated,
+    SessionFailure,
+)
 from video_client.wire import MAX_OFFER_BYTES, REFUSAL_STATUS, RefusalCode
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+
+    from playwright.async_api import Page
 
     from card_identity import Identity
 
@@ -127,9 +137,7 @@ def package(run: Run) -> Path:
 def live(run: Run, package: Path, harness: Path) -> Callable[..., Live]:
     """Start the command on the fake provider, or on the card's stand-in.
 
-    A `mishap` runs it as the top of the kill harness case of that name. A run that
-    `connects` to the page starts in the host's network, since `probe-run`'s does not
-    forward the page's loopback; any other keeps `probe-run`'s layers.
+    A `mishap` runs it as the top of the kill harness case of that name.
     """
 
     def start(
@@ -137,10 +145,7 @@ def live(run: Run, package: Path, harness: Path) -> Callable[..., Live]:
         audio: list[Path] | None = None,
         card: bool = False,
         mishap: str | None = None,
-        connects: bool = True,
     ) -> Live:
-        if connects:
-            run.reach_the_page_from_the_host()
         if card:
             run.in_card_mode()
         return Live(
@@ -203,7 +208,7 @@ def test_the_service_is_given_the_portrait_as_its_one_look(
 def test_a_stop_signal_ends_the_service_and_the_command_quietly(
     live: Callable[..., Live], stop: signal.Signals
 ) -> None:
-    command = live(connects=False)
+    command = live()
     assert command.address
 
     command.command.send_signal(stop)
@@ -248,7 +253,7 @@ def test_a_run_that_reaches_the_cap_ends_at_the_cap(
     live: Callable[..., Live], run: Run
 ) -> None:
     run.cut_the_cap(CAP_TEST_SECONDS)
-    command = live(connects=False)
+    command = live()
 
     status, _ = command.ended()
 
@@ -260,7 +265,7 @@ def test_a_run_that_reaches_the_cap_ends_at_the_cap(
 def test_a_service_that_dies_ends_the_command_with_a_failure(
     live: Callable[..., Live],
 ) -> None:
-    command = live(connects=False)
+    command = live()
     assert command.address
 
     os.kill(command.run.service_pid(), signal.SIGKILL)
@@ -416,7 +421,7 @@ def test_a_card_without_room_for_the_cap_starts_nothing(
     live: Callable[..., Live], run: Run
 ) -> None:
     run.write_reading(NO_ROOM_FOR_THE_CAP)
-    command = live(card=True, connects=False)
+    command = live(card=True)
 
     status, error = command.ended()
 
@@ -429,12 +434,120 @@ def test_a_card_that_falls_below_the_floor_ends_the_service(
     live: Callable[..., Live], run: Run
 ) -> None:
     run.breach_while_loading()
-    command = live(card=True, connects=False)
+    command = live(card=True)
 
     status, error = command.ended()
 
     assert status != 0
     assert "watchdog breach" in error
+
+
+@pytest.mark.parametrize("held", [0, 1], ids=["page", "relay"])
+def test_a_forwarded_port_another_process_holds_ends_the_command_with_a_failure(
+    held: int, live: Callable[..., Live], run: Run, tmp_path: Path
+) -> None:
+    release = tmp_path / "release"
+    run.environment["PROBE_RUN_HOLD"] = str(release)
+    command = live(card=True)
+    assert wait_until(run.probe_run_log.exists, APPEARS_WITHIN_SECONDS)
+    page_port, relay_port = re.findall(
+        r"(?<!\S)-p (\d+)", run.probe_run_log.read_text()
+    )
+
+    with socket.create_server(("127.0.0.1", int((page_port, relay_port)[held]))):
+        release.touch()
+        status, error = command.ended()
+
+    assert status != 0
+    assert sum("probe-run could not forward" in line for line in lines(error)) == 1
+    assert run.processes() == []
+
+
+@pytest.mark.parametrize(
+    "status", sorted(watch_live.PROBE_RUN_UNSTARTED_STATUSES), ids=str
+)
+def test_a_probe_run_that_refuses_to_start_is_not_blamed_on_a_forwarded_port(
+    status: int, live: Callable[..., Live], run: Run
+) -> None:
+    run.with_probe_run_ending_at_once(status)
+    command = live(card=True)
+
+    exit_status, error = command.ended()
+
+    assert exit_status != 0
+    assert "probe-run: its own reason" in error
+    assert "could not forward" not in error
+
+
+def test_a_host_without_coturn_is_refused_before_any_service_starts(
+    given: Callable[..., list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", "")
+
+    assert "coturn" in _refusal(given())
+
+
+def test_a_relay_that_ends_without_listening_leaves_no_credential_file_in_the_scratch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    binaries = tmp_path / "bin"
+    binaries.mkdir()
+    seen = tmp_path / "seen"
+    stand_in = binaries / live_relay.RELAY_PROGRAM
+    stand_in.write_text(
+        f'#!/bin/sh\nprintf "%s %s" "$2" "$(stat -c %a "$2")" > {seen}\n'
+    )
+    stand_in.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{binaries}:{os.environ['PATH']}")
+    with socket.socket() as holder:
+        holder.bind(("127.0.0.1", 0))
+        port = holder.getsockname()[1]
+
+        with (
+            pytest.raises(card_drive.DriveError, match=rf"relay.*port {port}"),
+            live_relay.running_relay(port, tmp_path),
+        ):
+            pass
+    assert seen.read_text() == f"{tmp_path / 'turn.conf'} 600"
+    assert not (tmp_path / "turn.conf").exists()
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param("", id="empty"),
+        pytest.param("not a port", id="text"),
+        pytest.param("-5000", id="negative"),
+        pytest.param("5000.0", id="fraction"),
+        pytest.param("0x1388", id="hexadecimal"),
+        pytest.param("\u0665\u0660\u0660\u0660", id="non-ascii-digits"),
+        pytest.param(str(watch_live.MIN_RELAY_PORT - 1), id="below-the-range"),
+        pytest.param(str(watch_live.MAX_RELAY_PORT + 1), id="above-the-range"),
+        pytest.param("5000 --no-auth", id="trailing-argument"),
+    ],
+)
+def test_a_relay_port_file_that_holds_no_port_in_range_is_refused_with_one_line(
+    tmp_path: Path, content: str
+) -> None:
+    fragment = tmp_path / "fragment.html"
+    relay_port_file(fragment).write_text(content)
+
+    with pytest.raises(SystemExit, match=r"^the relay port file holds [^\n]*$"):
+        watch_live.checked_relay_port(fragment)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [str(watch_live.MIN_RELAY_PORT), str(watch_live.MAX_RELAY_PORT)],
+    ids=["lowest", "highest"],
+)
+def test_a_relay_port_file_with_a_port_in_range_gives_that_port(
+    tmp_path: Path, content: str
+) -> None:
+    fragment = tmp_path / "fragment.html"
+    relay_port_file(fragment).write_text(content)
+
+    assert watch_live.checked_relay_port(fragment) == int(content)
 
 
 @pytest.fixture
@@ -637,6 +750,44 @@ def test_the_page_shows_the_face_speaks_a_file_and_ends_at_its_button(
     assert command.sentences()
 
 
+async def _until_live(page: Page) -> None:
+    await page.click("#watch")
+    await page.wait_for_function(_STATE_IS.format("live"), timeout=_WITHIN_MILLISECONDS)
+
+
+@pytest.mark.browser
+def test_the_relays_credential_reaches_no_log_no_output_and_no_process_listing(
+    live: Callable[..., Live], run: Run, tmp_path: Path
+) -> None:
+    command = live("--package", str(PACKAGE_BUILD))
+    address = command.address
+    (server,) = httpx2.get(address + "ice").json()
+    seen: dict[str, str] = {}
+
+    async def scenario() -> None:
+        async with opened(address, tmp_path / "profile") as page:
+            await _until_live(page)
+            (relay_log,) = run.scratch.glob("watch-live-*/turn.log")
+            seen["relay log"] = relay_log.read_text(errors="replace")
+            seen["process listing"] = "\n".join(run.processes())
+            await page.click("#end")
+            await page.wait_for_function(_STATE_IS.format("ended"))
+
+    asyncio.run(scenario())
+
+    status, error = command.ended()
+    seen["service log"] = command.log.read_text(errors="replace")
+    seen["output"] = run.printed()
+    seen["error output"] = error
+    assert status == 0
+    # The relay carried the media on this user, so its verbose log holds session lines
+    # that the password could leak into.
+    assert server["username"] in seen["relay log"]
+    # Only the names of the sources that hold the credential are asserted on: a failure
+    # must not print the credential.
+    assert [name for name, text in seen.items() if server["credential"] in text] == []
+
+
 @pytest.mark.browser
 def test_a_page_whose_tab_closed_ends_after_its_idle_time(
     live: Callable[..., Live], tmp_path: Path
@@ -646,10 +797,7 @@ def test_a_page_whose_tab_closed_ends_after_its_idle_time(
 
     async def scenario() -> None:
         async with opened(address, tmp_path / "profile") as page:
-            await page.click("#watch")
-            await page.wait_for_function(
-                _STATE_IS.format("live"), timeout=_WITHIN_MILLISECONDS
-            )
+            await _until_live(page)
             await page.close()
 
     asyncio.run(scenario())
@@ -724,9 +872,14 @@ def test_a_press_while_the_session_ends_answers_503(tmp_path: Path) -> None:
             ends.append(reason)
 
         page = watch_live.LivePage(
-            httpx2.AsyncClient(), cast("Identity", None), session, {}, over
+            httpx2.AsyncClient(),
+            cast("Identity", None),
+            session,
+            {},
+            over,
         )
-        application = watch_live.application(page, tmp_path)
+        no_ice = IceConfiguration(ice_servers=[], ice_transport_policy="all")
+        application = watch_live.application(page, tmp_path, no_ice)
         transport = httpx2.ASGITransport(application, raise_app_exceptions=False)
         async with httpx2.AsyncClient(
             transport=transport, base_url="http://127.0.0.1"

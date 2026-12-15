@@ -5,7 +5,9 @@ one local page.
 
 Needs: the browser package built (`pnpm run build` in `packages/browser`), the provider
 prepared as in [the card proof](card-proof.md#prepare-flashhead-lite), `VIDEO_PROVIDER_ROOT`
-set, and a mono 16-bit WAV per sentence to speak.
+set, a mono 16-bit WAV per sentence to speak, and `coturn` (platform's bootstrap installs
+it with its system unit masked): the command starts its own relay on the loopback, which
+carries the media across `probe-run`'s network namespace.
 
 ```sh
 VIDEO_PROVIDER_ROOT=$PWD/providers uv run --locked python scripts/watch_live.py \

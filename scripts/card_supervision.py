@@ -26,6 +26,7 @@ from card_stop import KILL_GRACE_SECONDS, STOP, STOP_SIGNALS
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Sequence
 
     from card_memory import Ender, GroupWatch, Stop
     from card_processes import Kill, ProcessControl
@@ -38,6 +39,16 @@ CAP_SECONDS: Final = 1800
 def service_started_file(fragment: Path) -> Path:
     """Where the group's process records that it has started the service."""
     return fragment.with_suffix(".serving")
+
+
+def identity_directory(fragment: Path) -> Path:
+    """Where the group's process keeps its identity's keys; it exists once it began."""
+    return fragment.with_suffix(".identity")
+
+
+def relay_port_file(fragment: Path) -> Path:
+    """Where the group's starter leaves the relay's port for the group's process."""
+    return fragment.with_suffix(".relay")
 
 
 def checked_fragment(arguments: argparse.Namespace) -> None:
@@ -83,9 +94,14 @@ def begun_child(fragment: Path) -> Path:
     """
     for stopping in STOP_SIGNALS:
         signal.signal(stopping, STOP.record)
-    directory = fragment.with_suffix(".identity")
+    directory = identity_directory(fragment)
     directory.mkdir()
     return directory
+
+
+def child_began(fragment: Path) -> bool:
+    """Whether the group's process began: `probe-run` started its command."""
+    return identity_directory(fragment).exists()
 
 
 def become_subreaper(control: ProcessControl) -> None:
@@ -253,9 +269,16 @@ class Probed(NamedTuple):
 
 
 def started_under_probe_run(
-    tail: list[str], group: str, fragment: Path, supervision: Supervision
+    tail: list[str],
+    group: str,
+    fragment: Path,
+    supervision: Supervision,
+    forwarded_ports: Sequence[int] = (),
 ) -> Probed:
     """Run `tail` as the group's process under `probe-run`: its start and status.
+
+    `forwarded_ports` are the loopback ports that `probe-run` forwards from the host to
+    the group's process, which binds them.
 
     A card-mode group the card has no room for is refused before `probe-run` starts, and
     so is a group after a stop that arrived before it: nothing would forward that stop,
@@ -273,7 +296,15 @@ def started_under_probe_run(
         return Probed(started=False, status=None)
     if supervision.stops.recorded:
         return Probed(started=False, status=None)
-    command = [PROBE_RUN, "-k", str(KILL_GRACE_SECONDS), str(CAP_SECONDS), *tail]
+    forwarding = [part for port in forwarded_ports for part in ("-p", str(port))]
+    command = [
+        PROBE_RUN,
+        "-k",
+        str(KILL_GRACE_SECONDS),
+        str(CAP_SECONDS),
+        *forwarding,
+        *tail,
+    ]
     return Probed(started=True, status=run_child(command, group, fragment, supervision))
 
 
