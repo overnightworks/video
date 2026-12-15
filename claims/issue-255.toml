@@ -1,0 +1,8 @@
+claim_id = "a229dfe14bbd4a25af04a72abcf7c0b0"
+agent = "Claude 0d4c5a20-f276-4058-b493-557f6daab5b2"
+role = "builder"
+base = "f711fcb8a0f8fca5e656f9913205b2fe062cf181"
+branch = "claude/issue-255-video-drops-its-jwks-url-https-check-whe"
+scope = ["docs/configuration.md", "pyproject.toml", "src/video_service/config.py", "tests/support/identity_support.py", "tests/test_config.py", "uv.lock"]
+opened_commit = "374d81b76048c992f9ed646571156cabbdd040e0"
+whole_reason = "One pin move: the release, the duplicate check it retires, the test and the document line that pin that check change together."
