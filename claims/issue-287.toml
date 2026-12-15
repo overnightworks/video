@@ -1,0 +1,8 @@
+claim_id = "b493edb082af4cf9a2527ac8765c3642"
+agent = "Claude 0d4c5a20-f276-4058-b493-557f6daab5b2"
+role = "builder"
+base = "40fcefc3fd34568921f7c94bee53054a1fb77e42"
+branch = "claude/issue-287-the-client-s-connect-timeout-outcome-is"
+scope = ["docs/wire.md", "packages/client/src/video_client/_transport.py", "packages/client/src/video_client/outcomes.py", "packages/client/tests"]
+opened_commit = "b9021f678eccb005ee9e1bb421d0a1acfe86e339"
+whole_reason = "One outcome rule of the client: the wire document that states it, the transport that keeps it and the tests that prove it change together."
