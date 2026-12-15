@@ -22,6 +22,7 @@ from card_drive import HOST, POLL_SECONDS, DriveError, started_below_this_proces
 from video_client.session_wire import IceConfiguration, IceServer
 
 if TYPE_CHECKING:
+    import subprocess
     from collections.abc import Iterator
     from pathlib import Path
 
@@ -40,13 +41,13 @@ _RELAY_FLAGS: Final = (
 )
 
 
-def _wait_until_relay_listens(port: int) -> None:
-    started = time.monotonic()
-    while time.monotonic() - started < RELAY_READY_SECONDS:
+def _wait_until_relay_listens(relay: subprocess.Popen[bytes], port: int) -> None:
+    deadline = time.monotonic() + RELAY_READY_SECONDS
+    while relay.poll() is None and time.monotonic() < deadline:
         with suppress(OSError), socket.create_connection((HOST, port)):
             return
         time.sleep(POLL_SECONDS)
-    message = f"the relay did not listen on port {port} in time"
+    message = f"the relay did not listen on port {port} (exit status {relay.poll()})"
     raise DriveError(message)
 
 
@@ -77,7 +78,7 @@ def running_relay(port: int, scratch: Path) -> Iterator[IceConfiguration]:
                 output,
             )
             try:
-                _wait_until_relay_listens(port)
+                _wait_until_relay_listens(process, port)
                 accounts.unlink()
                 yield IceConfiguration(
                     ice_servers=[

@@ -485,7 +485,7 @@ def test_a_host_without_coturn_is_refused_before_any_service_starts(
     assert "coturn" in _refusal(given())
 
 
-def test_a_relay_that_does_not_listen_leaves_no_credential_file_in_the_scratch(
+def test_a_relay_that_ends_without_listening_leaves_no_credential_file_in_the_scratch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     binaries = tmp_path / "bin"
@@ -497,13 +497,13 @@ def test_a_relay_that_does_not_listen_leaves_no_credential_file_in_the_scratch(
     )
     stand_in.chmod(0o755)
     monkeypatch.setenv("PATH", f"{binaries}:{os.environ['PATH']}")
-    monkeypatch.setattr(live_relay, "RELAY_READY_SECONDS", 0.5)
     with socket.socket() as holder:
         holder.bind(("127.0.0.1", 0))
+        port = holder.getsockname()[1]
 
         with (
-            pytest.raises(card_drive.DriveError, match="relay"),
-            live_relay.running_relay(holder.getsockname()[1], tmp_path),
+            pytest.raises(card_drive.DriveError, match=rf"relay.*port {port}"),
+            live_relay.running_relay(port, tmp_path),
         ):
             pass
     assert seen.read_text() == f"{tmp_path / 'turn.conf'} 600"
