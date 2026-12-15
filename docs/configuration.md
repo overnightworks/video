@@ -75,10 +75,11 @@ Ruled by the operator.
 `[identity]` names the issuer and the one group the people must belong to; each
 `[apps.<name>]` registers an app by the client id of its workload token, which no other app
 shares, and its people belong to the group `/apps/<name>`, so an app name is one path
-segment. `jwks_url` is https, and each group is a webauth `GroupPath`, which owns what a
-valid group path is. An unknown key, a file that breaks this form or one that cannot be
-read stops the start, naming the field and never its value; a fault inside an app's table
-names the app only when its name is valid. The wire's use of the two tokens is
+segment. `jwks_url` is https, which webauth's `ServiceIdentity` enforces, and each group
+is a webauth `GroupPath`, which owns what a valid group path is. An unknown key, a file
+that breaks this form, a `jwks_url` that is not https or a file that cannot be read stops
+the start, naming the field and never its value; a fault inside an app's table names the
+app only when its name is valid. The wire's use of the two tokens is
 [`wire.md`](wire.md#callers).
 
 ```toml

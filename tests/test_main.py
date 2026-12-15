@@ -22,6 +22,7 @@ from websockets.exceptions import ConnectionClosed
 
 from support.identity_support import (
     KeySet,
+    caller_config_text,
     callers_over,
     valid_headers,
     write_caller_config,
@@ -221,6 +222,26 @@ def test_main_refuses_to_start_on_a_bad_setting_and_names_it(
     named: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    assert named in _refusal_of_main_under(environment, monkeypatch)
+
+
+def test_main_refuses_to_start_on_a_key_set_url_that_is_not_https_and_names_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_file = write_caller_config(
+        tmp_path, caller_config_text().replace("https://", "http://")
+    )
+
+    refusal = _refusal_of_main_under(
+        {"VIDEO_PROVIDER": "fake", "VIDEO_CONFIG_FILE": str(config_file)}, monkeypatch
+    )
+
+    assert "jwks_url" in refusal
+
+
+def _refusal_of_main_under(
+    environment: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> str:
     for name in [name for name in os.environ if name.startswith("VIDEO_")]:
         monkeypatch.delenv(name)
     for name, value in environment.items():
@@ -229,7 +250,7 @@ def test_main_refuses_to_start_on_a_bad_setting_and_names_it(
     with pytest.raises(SystemExit) as exited:
         main()
 
-    assert named in str(exited.value.code)
+    return str(exited.value.code)
 
 
 def test_a_runtime_closes_its_provider(build_runtime: BuildRuntime) -> None:
