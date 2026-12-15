@@ -14,10 +14,8 @@ from __future__ import annotations
 import os
 import secrets
 import socket
-import tempfile
 import time
 from contextlib import contextmanager, suppress
-from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from card_drive import HOST, POLL_SECONDS, DriveError, started_below_this_process
@@ -25,6 +23,7 @@ from video_client.session_wire import IceConfiguration, IceServer
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
 RELAY_PROGRAM: Final = "turnserver"
 RELAY_READY_SECONDS: Final = 10.0
@@ -55,43 +54,43 @@ def _wait_until_relay_listens(port: int) -> None:
 def running_relay(port: int, scratch: Path) -> Iterator[IceConfiguration]:
     """Start a TURN relay on the loopback `port`; the block's end ends it.
 
-    The user and password reach the relay through a file in a directory of its own that
-    is gone once the relay listens, or when it does not; the relay's own log, in
-    `scratch`, is `turn.log`. The relay holds no state a kill would lose.
+    The user and password reach the relay through a file in `scratch` that is gone
+    once the relay listens, or when it does not; its own log, in `scratch`, is
+    `turn.log`. The relay holds no state a kill would lose.
     """
     user, password = secrets.token_hex(8), secrets.token_urlsafe(24)
-    with (
-        tempfile.TemporaryDirectory(prefix="relay-accounts-") as accounts_directory,
-        (scratch / "turn.log").open("wb") as output,
-    ):
-        accounts = Path(accounts_directory) / "turn.conf"
-        accounts.touch(mode=0o600, exist_ok=False)
+    accounts = scratch / "turn.conf"
+    accounts.touch(mode=0o600, exist_ok=False)
+    try:
         accounts.write_text(f"user={user}:{password}\n")
-        process = started_below_this_process(
-            [
-                RELAY_PROGRAM,
-                "-c",
-                str(accounts),
-                "--listening-port",
-                str(port),
-                *_RELAY_FLAGS,
-            ],
-            os.environ,
-            output,
-        )
-        try:
-            _wait_until_relay_listens(port)
-            accounts.unlink()
-            yield IceConfiguration(
-                ice_servers=[
-                    IceServer(
-                        urls=[f"turn:{HOST}:{port}?transport=tcp"],
-                        username=user,
-                        credential=password,
-                    )
+        with (scratch / "turn.log").open("wb") as output:
+            process = started_below_this_process(
+                [
+                    RELAY_PROGRAM,
+                    "-c",
+                    str(accounts),
+                    "--listening-port",
+                    str(port),
+                    *_RELAY_FLAGS,
                 ],
-                ice_transport_policy="relay",
+                os.environ,
+                output,
             )
-        finally:
-            process.kill()
-            process.wait()
+            try:
+                _wait_until_relay_listens(port)
+                accounts.unlink()
+                yield IceConfiguration(
+                    ice_servers=[
+                        IceServer(
+                            urls=[f"turn:{HOST}:{port}?transport=tcp"],
+                            username=user,
+                            credential=password,
+                        )
+                    ],
+                    ice_transport_policy="relay",
+                )
+            finally:
+                process.kill()
+                process.wait()
+    finally:
+        accounts.unlink(missing_ok=True)

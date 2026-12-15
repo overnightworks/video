@@ -9,7 +9,6 @@ import re
 import signal
 import socket
 import sys
-import tempfile
 import types
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
@@ -46,8 +45,10 @@ from video_client.session_wire import (
 from video_client.wire import MAX_OFFER_BYTES, REFUSAL_STATUS, RefusalCode
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    import subprocess
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
+    from typing import IO
 
     from playwright.async_api import Page
 
@@ -486,13 +487,20 @@ def test_a_host_without_coturn_is_refused_before_any_service_starts(
     assert "coturn" in _refusal(given())
 
 
-def test_a_relay_that_does_not_listen_is_refused_loudly(
+def test_a_relay_that_does_not_listen_leaves_no_credential_file_in_the_scratch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(live_relay, "RELAY_READY_SECONDS", 0.5)
-    accounts_root = tmp_path / "accounts"
-    accounts_root.mkdir()
-    monkeypatch.setattr(tempfile, "tempdir", str(accounts_root))
+    started = live_relay.started_below_this_process
+    accounts: list[str] = []
+
+    def start(
+        command: Sequence[str], environment: Mapping[str, str], output: IO[bytes]
+    ) -> subprocess.Popen[bytes]:
+        accounts.append(command[command.index("-c") + 1])
+        return started(command, environment, output)
+
+    monkeypatch.setattr(live_relay, "started_below_this_process", start)
     with socket.socket() as holder:
         holder.bind(("127.0.0.1", 0))
 
@@ -501,7 +509,8 @@ def test_a_relay_that_does_not_listen_is_refused_loudly(
             live_relay.running_relay(holder.getsockname()[1], tmp_path),
         ):
             pass
-    assert list(accounts_root.rglob("turn.conf")) == []
+    assert accounts == [str(tmp_path / "turn.conf")]
+    assert not (tmp_path / "turn.conf").exists()
 
 
 @pytest.fixture
