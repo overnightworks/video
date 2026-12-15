@@ -64,21 +64,6 @@ def cpu_seconds(pid: int) -> float:
     return ticks / os.sysconf("SC_CLK_TCK")
 
 
-def worker_pids(service_pid: int) -> list[int]:
-    """The children of the service that lead a process group of their own."""
-    found = []
-    for entry in Path("/proc").iterdir():
-        if not entry.name.isdigit():
-            continue
-        with suppress(OSError):
-            fields = _process_fields(int(entry.name))
-            if int(fields[_PARENT_FIELD]) == service_pid and int(
-                fields[_GROUP_FIELD]
-            ) == int(entry.name):
-                found.append(int(entry.name))
-    return found
-
-
 def _checked(result: int) -> int:
     """`result` of a libc call, or the `OSError` its `errno` names."""
     if result < 0:
@@ -140,11 +125,22 @@ class Process:
     parent: int
     started: int
     state: str
+    group: int
 
     @property
     def alive(self) -> bool:
         """Whether it still runs; a zombie only waits to be reaped."""
         return self.state != _ZOMBIE
+
+
+def worker_pids(service_pid: int) -> list[int]:
+    """The children of the service that lead a process group of their own."""
+    processes, _ = _all_processes(KERNEL)
+    return [
+        process.pid
+        for process in processes.values()
+        if process.parent == service_pid and process.group == process.pid
+    ]
 
 
 # A process first, then each parent of it up to the child of the top.
@@ -158,7 +154,11 @@ def read_process(pid: int, control: ProcessControl = KERNEL) -> Process | None:
     except FileNotFoundError, ProcessLookupError:
         return None
     return Process(
-        pid, int(fields[_PARENT_FIELD]), int(fields[_START_FIELD]), fields[0]
+        pid,
+        int(fields[_PARENT_FIELD]),
+        int(fields[_START_FIELD]),
+        fields[0],
+        int(fields[_GROUP_FIELD]),
     )
 
 

@@ -77,7 +77,7 @@ _MALFORMED_SDP: Final = (
 # never raises `InvalidStateError`. Any other failure is the service's own.
 _UNTAKABLE_OFFER: Final = (ValueError, AttributeError, OperationError)
 _AUDIO_RATE: Final = 48_000
-_VIDEO_CLOCK_RATE: Final = 90_000
+VIDEO_CLOCK_RATE: Final = 90_000
 
 type PeerFactory = Callable[[RTCConfiguration], RTCPeerConnection]
 """Builds a viewer's peer from its ICE configuration."""
@@ -375,7 +375,7 @@ class Media:
             viewer.feed(
                 _audio_frame(audio, first),
                 _video_frame(
-                    frame, self._video, ticks_before(period, _VIDEO_CLOCK_RATE, rate)
+                    frame, self._video, ticks_before(period, VIDEO_CLOCK_RATE, rate)
                 ),
             )
 
@@ -426,7 +426,7 @@ def _video_frame(frame: Frame, video: VideoFormat, pts: int) -> VideoFrame:
         )
     )
     picture.pts = pts
-    picture.time_base = Fraction(1, _VIDEO_CLOCK_RATE)
+    picture.time_base = Fraction(1, VIDEO_CLOCK_RATE)
     return picture
 
 

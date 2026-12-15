@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-import card_drive
 import card_processes
+import card_stop
 from card_record import MEMORY_STOP, CompilerHome, Reason, StopReason, value_of
 from support.kill_harness import top_command, with_group_hook
 from support.prove_card_support import (
@@ -28,7 +28,7 @@ from support.prove_card_support import (
     is_not_measured,
     lines,
 )
-from support.wait_support import wait_until
+from support.wait_support import ENDS_WITHIN_SECONDS, wait_until
 
 if TYPE_CHECKING:
     import subprocess
@@ -36,14 +36,9 @@ if TYPE_CHECKING:
 
 TEST_MARGIN_SECONDS: Final = 15
 GROUP_RUNS_THROUGH_SECONDS: Final = 240
-TOP_ENDS_WITHIN_SECONDS: Final = 60
 # A stop ends the group by its own teardown, far inside the grace the kill waits.
 STOP_ENDS_WITHIN_SECONDS: Final = 10
-GROUP_FOLLOWS_SECONDS: Final = (
-    card_drive.STOP_WITHIN_SECONDS
-    + card_drive.KILL_MARGIN_SECONDS
-    + TEST_MARGIN_SECONDS
-)
+GROUP_FOLLOWS_SECONDS: Final = card_stop.KILL_GRACE_SECONDS + TEST_MARGIN_SECONDS
 
 # A thread that is no daemon, as aiortc's decoder threads are, keeps the group's process
 # from ending after its cleanups.
@@ -333,11 +328,7 @@ def test_a_top_killed_while_a_group_runs_has_its_service_and_worker_stopped(
     service = run.service_pid()
     group = [service, *card_processes.worker_pids(service)]
     os.kill(command.pid, signal.SIGKILL)
-    bound = (
-        card_drive.STOP_WITHIN_SECONDS
-        + card_drive.KILL_MARGIN_SECONDS
-        + TEST_MARGIN_SECONDS
-    )
+    bound = GROUP_FOLLOWS_SECONDS
 
     run.finish(command)
     gone = wait_until(lambda: all(ended(pid) for pid in group), bound)
@@ -408,7 +399,7 @@ def test_a_kill_that_fails_on_the_breach_path_is_closed_and_the_record_is_writte
     run.environment["WORKER_LOAD_SECONDS"] = str(GROUP_RUNS_THROUGH_SECONDS)
     command = _start_with(run, harness, "refused", "--cells", "lag")
 
-    ended = wait_until(lambda: command.poll() is not None, TOP_ENDS_WITHIN_SECONDS)
+    ended = wait_until(lambda: command.poll() is not None, ENDS_WITHIN_SECONDS)
     assert ended
     # Its exit takes the parent-death chain to the group.
     group_follows = wait_until(lambda: run.processes() == [], GROUP_FOLLOWS_SECONDS)

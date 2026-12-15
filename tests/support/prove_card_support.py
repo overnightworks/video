@@ -28,6 +28,10 @@ if TYPE_CHECKING:
 
 REPOSITORY_ROOT: Final = Path(__file__).resolve().parents[2]
 SCRIPTS: Final = REPOSITORY_ROOT / "scripts"
+# What a script a test writes imports from: the commands and the tests' own support.
+STAND_IN_PYTHON_PATH: Final = os.pathsep.join(
+    [str(SCRIPTS), str(REPOSITORY_ROOT / "tests")]
+)
 COMMAND: Final = SCRIPTS / "prove_card.py"
 RUN_WITHIN_SECONDS: Final = 300
 APPEARS_WITHIN_SECONDS: Final = 120
@@ -164,6 +168,7 @@ from video_provider_contract import ProviderFailedError
 from video_provider_contract.worker import run_worker
 from video_provider_fake import FakeProvider
 from video_provider_fake.worker import settings_from
+from support.wait_support import wait_until
 
 
 def write_reading(name):
@@ -202,8 +207,11 @@ def gate_opened_by(name):
     opened = threading.Event()
 
     def watch():
-        while not Path(os.environ[name]).exists():
-            time.sleep(0.01)
+        wait_until(
+            Path(os.environ[name]).exists,
+            {APPEARS_WITHIN_SECONDS},
+            poll_seconds=0.01,
+        )
         opened.set()
 
     threading.Thread(target=watch, daemon=True).start()
@@ -351,7 +359,7 @@ class Run:
         write_audio(self.audio, seconds=AUDIO_SECONDS)
         self.environment = os.environ | {
             "PATH": f"{binaries}{os.pathsep}{os.environ['PATH']}",
-            "PYTHONPATH": str(SCRIPTS),
+            "PYTHONPATH": STAND_IN_PYTHON_PATH,
             "TMPDIR": str(self.scratch),
             MARKER: self.marker,
             "PROBE_RUN_LOG": str(self.probe_run_log),
