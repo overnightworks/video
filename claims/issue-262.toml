@@ -1,5 +1,5 @@
 claim_id = "770dc30a4f284be385918429fa89489c"
-agent = "Claude bfe270c2-ab6a-40a4-90a3-ae0579a4ecd4"
+agent = "Claude 0d4c5a20-f276-4058-b493-557f6daab5b2"
 role = "builder"
 base = "d18b9834eeb21705018f8438a6b936028bce95b2"
 branch = "claude/issue-262-card-scripts-one-owner-per-value"
