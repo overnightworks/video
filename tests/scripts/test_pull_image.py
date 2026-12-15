@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+pytestmark = pytest.mark.integration
+
 PULL_IMAGE: Final = COMMAND.with_name("pull_image.py")
 IMAGE: Final = "ghcr.io/example/video:1.2.3"
 CREDENTIAL: Final = "ghp_secret-token-value"

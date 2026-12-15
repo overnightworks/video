@@ -21,6 +21,8 @@ from video_client.wire import RefusalCode
 if TYPE_CHECKING:
     from websockets.asyncio.client import ClientConnection
 
+pytestmark = pytest.mark.integration
+
 # A chunk of frames takes one render, shorter than the chunk plays. A value below the
 # render starves a session; one beyond two renders and a frame period does not.
 RENDER_SECONDS: Final = 0.2

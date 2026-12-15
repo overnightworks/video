@@ -34,6 +34,8 @@ if TYPE_CHECKING:
     import subprocess
     from pathlib import Path
 
+pytestmark = pytest.mark.integration
+
 TEST_MARGIN_SECONDS: Final = 15
 GROUP_RUNS_THROUGH_SECONDS: Final = 240
 # A stop ends the group by its own teardown, far inside the grace the kill waits.

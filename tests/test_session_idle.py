@@ -32,6 +32,8 @@ if TYPE_CHECKING:
     from support.scripted_socket import ScriptedSocket
     from video_client.session_wire import ServerEvent
 
+pytestmark = pytest.mark.integration
+
 _FRAME_SECONDS = 1 / FRAME_RATE
 _IDLE_FRAMES = 6
 _IDLE_RENDER_SECONDS = 0.1

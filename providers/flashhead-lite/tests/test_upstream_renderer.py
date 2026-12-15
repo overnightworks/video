@@ -29,6 +29,8 @@ from video_provider_flashhead_lite.upstream_renderer import (
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+pytestmark = pytest.mark.integration
+
 _MEBIBYTE = 1 << 20
 _SMALL_PICTURE = {
     "height": 64,

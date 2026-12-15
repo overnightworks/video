@@ -25,6 +25,8 @@ from video_service.media import FeedTrack
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+pytestmark = pytest.mark.integration
+
 _FRAMES = 12
 _SENTENCE_MS = 200
 _LONG_MS = 20_000

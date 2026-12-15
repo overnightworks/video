@@ -23,6 +23,8 @@ if TYPE_CHECKING:
 
     from support.look_server import LookServer
 
+pytestmark = pytest.mark.integration
+
 _SHA256 = "a" * 64
 
 

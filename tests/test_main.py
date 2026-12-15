@@ -65,6 +65,8 @@ if TYPE_CHECKING:
     from support.look_server import LookServer
     from support.runtime_support import BuildRuntime
 
+pytestmark = pytest.mark.integration
+
 _DRAIN_SECONDS = 1.0
 _EXIT_SLACK_SECONDS = 5.0
 

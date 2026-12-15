@@ -25,6 +25,8 @@ from video_provider_flashhead_lite.upstream import (
     locate_weights,
 )
 
+pytestmark = pytest.mark.integration
+
 _DISTRIBUTION = "overnightworks-video-provider-flashhead-lite"
 _REPOSITORY_ROOT = Path(__file__).parents[3]
 # What a pin may name: configurations, safetensors and notices, and no code or pickle.

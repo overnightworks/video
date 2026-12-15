@@ -42,6 +42,8 @@ if TYPE_CHECKING:
 
     from card_identity import Identity
 
+pytestmark = pytest.mark.integration
+
 ADDRESS = re.compile(r"watch at (http://\S+)")
 # Shorter than the run's own audio, so the log tells which file was spoken.
 SECOND_SECONDS = 1

@@ -11,6 +11,8 @@ import pytest
 
 from video_service.providers import ProviderName, worker_executable
 
+pytestmark = pytest.mark.integration
+
 _PROVIDERS = Path(__file__).resolve().parents[1] / "providers"
 
 

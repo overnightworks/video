@@ -76,6 +76,7 @@ exclude = [".DS_Store"]
 
 [tool.pytest.ini_options]
 addopts = "--strict-config --strict-markers --import-mode=importlib --durations=0 --durations-min=1"
+markers = ["integration: reaches an adapter, a server, a process, a socket or an image decoder"]
 pythonpath = ["tests/support"]
 testpaths = ["tests"]
 

@@ -22,6 +22,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+pytestmark = pytest.mark.integration
+
 
 # Long enough that only the reading's own bound ends a call that waits on it.
 STAND_IN_SECONDS: Final = 60

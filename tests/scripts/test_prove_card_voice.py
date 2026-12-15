@@ -40,6 +40,8 @@ from support.prove_card_support import (
 )
 from support.wait_support import wait_until
 
+pytestmark = pytest.mark.integration
+
 LOADED_SECONDS: Final = 2
 # Beyond a sampling interval of the card, so a sample sees what the voice holds.
 IDLE_SECONDS: Final = 2
