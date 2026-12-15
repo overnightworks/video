@@ -20,6 +20,8 @@ from video_client.wire import RefusalCode
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
 
+pytestmark = pytest.mark.integration
+
 _DELETED_TRACE = "0af7651916cd43dd8448eb211c80319c"
 _ENDED_TRACE = "4bf92f3577b34da6a3ce929d0e0e4736"
 _REFUSED_TRACE = "5bf92f3577b34da6a3ce929d0e0e4737"

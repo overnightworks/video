@@ -17,6 +17,8 @@ if TYPE_CHECKING:
 
     from support.viewer_support import OpenSession
 
+pytestmark = pytest.mark.integration
+
 _FRAMES_AFTER = 5
 
 

@@ -32,6 +32,8 @@ from video_service.runtime import REAL_TIME
 if TYPE_CHECKING:
     from support.scripted_socket import ScriptedSocket
 
+pytestmark = pytest.mark.integration
+
 _FRAME_MS = 40
 _RENDER_SECONDS = 0.118
 _MAX_LAG_MS = 150

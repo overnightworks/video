@@ -28,6 +28,8 @@ if TYPE_CHECKING:
 
     from video_service.runtime import Runtime
 
+pytestmark = pytest.mark.integration
+
 
 def test_the_first_event_names_the_session_its_look_and_the_picture(
     client: TestClient,

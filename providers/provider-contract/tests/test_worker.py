@@ -35,6 +35,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
 
+pytestmark = pytest.mark.integration
+
 _PICTURE_SIDE = 2
 _PICTURE_BYTES = _PICTURE_SIDE * _PICTURE_SIDE * 3
 _SESSION = 3

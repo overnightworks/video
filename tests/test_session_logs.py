@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import suppress
 from typing import TYPE_CHECKING
 
+import pytest
 from logline import Outcome
 from logline.testing import configured
 from starlette.websockets import WebSocketDisconnect
@@ -34,11 +35,12 @@ from video_client.wire import DRAIN_CLOSE_CODE
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    import pytest
     from fastapi.testclient import TestClient
     from video_provider_contract import Frame, ProviderSession
 
     from video_service.runtime import Runtime
+
+pytestmark = pytest.mark.integration
 
 _SENTENCE_MS = 80
 _IDLE_WAIT_SECONDS = 0.2

@@ -47,6 +47,8 @@ from support.prove_card_support import (
 )
 from support.wait_support import wait_until
 
+pytestmark = pytest.mark.integration
+
 FLOOR_ARGUMENT: Final = 3000
 FIRST_SAMPLE_SECONDS: Final = 1
 # Several sample intervals of the card watch.

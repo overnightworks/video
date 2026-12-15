@@ -26,6 +26,8 @@ from video_provider_flashhead_lite.renderer import NoCardError
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+pytestmark = pytest.mark.integration
+
 _WORKER_EXECUTABLE = Path(sys.executable).parent / "video-flashhead-lite-worker"
 _EXIT_WITHIN_SECONDS = 120
 _AN_IMAGE_CAP = "1000"

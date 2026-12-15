@@ -17,6 +17,8 @@ if TYPE_CHECKING:
     from support.runtime_support import BuildRuntime
     from video_service.runtime import Runtime
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def client(

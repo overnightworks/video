@@ -7,6 +7,7 @@ import struct
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+import pytest
 from aiortc import RTCPeerConnection
 
 from support.runtime_support import session_terms
@@ -17,6 +18,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from aiortc import RTCConfiguration
+
+pytestmark = pytest.mark.integration
 
 _STUN_MAGIC_COOKIE = 0x2112A442
 _STUN_HEADER = struct.Struct("!HHI")

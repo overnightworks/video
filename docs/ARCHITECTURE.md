@@ -161,6 +161,10 @@ That module also makes the provider sleep while it waits for the card: upstream
 synchronises the card inside each render, so it replaces `torch.cuda.synchronize` with a
 blocking event, and a render does not spin a CPU the service shares.
 
+The core line runs at the import contract `core-imports-no-adapter` in `pyproject.toml`:
+a core module and its tests import no server, process, socket, image, WebRTC, sign-in or
+settings library, and every other test module that reaches one carries the `integration` mark.
+
 ## Constraints and reasons
 
 - The child process runs from the provider's own executable, so a model may pin a Python and

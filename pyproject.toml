@@ -76,6 +76,7 @@ markers = [
     "flashhead_lite: starts the real FlashHead lite worker from the provider's own environment",
     "image: drives the built image, which VIDEO_IMAGE names",
     "image_card: starts the built image with the card, which only the operator's free card runs",
+    "integration: reaches an adapter, a server, a process, a socket or an image decoder",
 ]
 pythonpath = [".", "scripts", "tests", "providers/flashhead-lite/src"]
 testpaths = [
@@ -150,6 +151,7 @@ exclude_also = ["if __name__ == .__main__.:"]
 
 [tool.importlinter]
 root_packages = ["video_service", "video_client", "video_provider_contract", "video_provider_fake", "video_provider_flashhead_lite"]
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "The client imports no other video package"
@@ -174,3 +176,34 @@ name = "The providers import neither the service nor the client"
 type = "forbidden"
 source_modules = ["video_provider_fake", "video_provider_flashhead_lite"]
 forbidden_modules = ["video_service", "video_client"]
+
+# The core runs without a server, a session, a child process, a socket, an image
+# decoder, a WebRTC stack or the sign-in library, so a core test needs none of them either.
+[[tool.importlinter.contracts]]
+id = "core-imports-no-adapter"
+name = "The core imports no adapter"
+type = "forbidden"
+source_modules = [
+    "video_client.wire",
+    "video_client.outcomes",
+    "video_client.session_wire",
+    "video_provider_contract.protocol",
+    "video_provider_contract.grid",
+    "video_service.toml_file",
+]
+forbidden_modules = [
+    "aiortc",
+    "av",
+    "PIL",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "websockets",
+    "webauth",
+    "pydantic_settings",
+    "socket",
+    "subprocess",
+    "video_provider_fake",
+    "video_provider_flashhead_lite",
+    "video_provider_contract.worker",
+]

@@ -26,6 +26,8 @@ from video_provider_flashhead_lite.driver import FlashHeadLiteProvider
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+pytestmark = pytest.mark.integration
+
 _LOUD = 8192
 _SLICE_FRAMES = SHAPE.frames_per_slice
 _WIRE_RATES = (16_000, 22_050, 24_000, 48_000)

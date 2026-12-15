@@ -44,6 +44,8 @@ if TYPE_CHECKING:
     from support.scripted_socket import ScriptedSocket
     from video_service.runtime import Runtime
 
+pytestmark = pytest.mark.integration
+
 _LONG_MS = 10_000
 _START_UP_SECONDS = 3.0
 _SENTENCE_MS = 3840

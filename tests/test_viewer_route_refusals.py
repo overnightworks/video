@@ -40,6 +40,8 @@ if TYPE_CHECKING:
     import httpx2
     from starlette.types import Message
 
+pytestmark = pytest.mark.integration
+
 _TOO_LARGE = b"v=0\r\n" * (MAX_OFFER_BYTES // 3)
 _NOT_SDP = "text/plain"
 _UNKNOWN_SESSION = "0" * 32
