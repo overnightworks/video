@@ -35,6 +35,8 @@ if TYPE_CHECKING:
 
     from video_service.runtime import Runtime
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.fixture
 def runtime(started: Callable[..., Runtime]) -> Runtime:

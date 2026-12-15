@@ -19,6 +19,8 @@ if TYPE_CHECKING:
     from support.look_server import LookServer
     from support.runtime_support import BuildRuntime
 
+pytestmark = pytest.mark.integration
+
 
 @pytest.mark.parametrize("fmt", ["PNG", "JPEG", "WEBP"])
 def test_each_image_format_a_look_may_have_is_ready(

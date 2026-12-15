@@ -36,6 +36,8 @@ if TYPE_CHECKING:
     from support.identity_support import KeySet
     from video_service.runtime import Runtime
 
+pytestmark = pytest.mark.integration
+
 _UNAUTHORIZED = (HTTPStatus.UNAUTHORIZED, RefusalCode.UNAUTHORIZED)
 _FORBIDDEN = (HTTPStatus.FORBIDDEN, RefusalCode.FORBIDDEN)
 _UNAVAILABLE = (HTTPStatus.SERVICE_UNAVAILABLE, RefusalCode.UNAVAILABLE)

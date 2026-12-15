@@ -6,6 +6,7 @@ import asyncio
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
+import pytest
 from video_provider_contract import ProviderVerb
 from video_provider_fake import FakeBehaviour, FakeProvider
 
@@ -22,6 +23,8 @@ if TYPE_CHECKING:
     from support.runtime_support import BuildRuntime
     from support.worker_support import MakeProvider
     from video_service.runtime import Runtime
+
+pytestmark = pytest.mark.integration
 
 
 def _health(client: TestClient) -> Health:

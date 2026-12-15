@@ -54,6 +54,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
 
+pytestmark = pytest.mark.integration
+
 FIVE: Final = 5
 STOP_BOUND_SECONDS: Final = 1.0
 

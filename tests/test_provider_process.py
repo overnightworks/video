@@ -42,6 +42,8 @@ if TYPE_CHECKING:
 
     from _pytest.mark.structures import ParameterSet
 
+pytestmark = pytest.mark.integration
+
 _RATE = 16_000
 _WAIT_SECONDS = 20.0
 # A bound no test run reaches: a path that waited for it would hang.

@@ -18,6 +18,8 @@ from support.wait_support import wait_until
 if TYPE_CHECKING:
     from support.prove_card_support import Run
 
+pytestmark = pytest.mark.integration
+
 _HOLD_SECONDS = "3"
 # Longer than the test takes to end the session.
 _LONG_HOLD = "120"

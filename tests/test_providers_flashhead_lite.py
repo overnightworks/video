@@ -14,7 +14,7 @@ from video_service.config import Settings
 from video_service.provider_process import ProcessFailure
 from video_service.providers import ProviderName, provider_for
 
-pytestmark = pytest.mark.flashhead_lite
+pytestmark = [pytest.mark.flashhead_lite, pytest.mark.integration]
 
 _PROVIDERS = Path(__file__).resolve().parents[1] / "providers"
 

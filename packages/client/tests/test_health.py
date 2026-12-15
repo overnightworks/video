@@ -19,6 +19,8 @@ if TYPE_CHECKING:
     from support.listener_support import RawListener
     from video_client.health import HealthOutcome
 
+pytestmark = pytest.mark.integration
+
 DEADLINE_SECONDS = 0.5
 MARGIN_SECONDS = 3.0
 GENEROUS_DEADLINE_SECONDS = 30.0

@@ -26,6 +26,8 @@ from video_service.card import CardMemory, CardReadingError
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+pytestmark = pytest.mark.integration
+
 CAP: Final = 500
 FLOOR: Final = 1024
 LEAST_FREE: Final = 2000

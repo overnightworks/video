@@ -22,6 +22,8 @@ if TYPE_CHECKING:
 
     from support.prove_card_support import Run
 
+pytestmark = pytest.mark.integration
+
 
 def _served(identity: card_identity.Identity, name: str) -> tuple[bytes, str]:
     """What the look server answers for `name`, and the digest its looks file names."""

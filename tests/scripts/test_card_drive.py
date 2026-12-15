@@ -33,6 +33,8 @@ if TYPE_CHECKING:
 
     from card_drive import Service
 
+pytestmark = pytest.mark.integration
+
 MARKER: Final = "CARD_DRIVE_TEST_MARKER"
 # Holds the service the way the proof does and reports the pids it should take with it.
 SERVICE_HOLDER: Final = """

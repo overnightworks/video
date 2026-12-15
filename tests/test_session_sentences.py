@@ -49,6 +49,8 @@ if TYPE_CHECKING:
 
     from video_service.runtime import Runtime
 
+pytestmark = pytest.mark.integration
+
 _SHORT_MS = 80
 _STALL_SECONDS = 1.0
 _CHUNK_MS = 40

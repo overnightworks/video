@@ -31,6 +31,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
+pytestmark = pytest.mark.integration
+
 MARKER: Final = "CARD_PROCESSES_TEST_MARKER"
 TREE_PROCESSES: Final = 6
 PARENT_OF_A_SLEEPER: Final = """

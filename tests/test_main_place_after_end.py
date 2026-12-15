@@ -43,6 +43,8 @@ if TYPE_CHECKING:
     from support.viewer_support import Service
     from video_client.wire import Health
 
+pytestmark = pytest.mark.integration
+
 _STILL_WAITING_SECONDS = 0.3
 _MAX_LAG_MS = 150
 

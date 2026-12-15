@@ -8,6 +8,8 @@ from pathlib import Path
 import pytest
 from video_provider_flashhead_lite.upstream import import_inference
 
+pytestmark = pytest.mark.integration
+
 _UPSTREAM_ENTRY_POINTS = (
     "get_pipeline",
     "get_base_data",

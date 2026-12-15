@@ -12,6 +12,8 @@ from video_provider_fake.worker import settings_from
 
 from support.pcm_support import loud_sample_at_period_end
 
+pytestmark = pytest.mark.integration
+
 _RATE = 16_000
 _CHUNK_SECONDS = 0.1
 _SENTENCE_SECONDS = 20
