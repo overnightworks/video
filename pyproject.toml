@@ -166,16 +166,45 @@ source_modules = ["video_provider_contract"]
 forbidden_modules = ["video_service", "video_client", "video_provider_fake", "video_provider_flashhead_lite"]
 
 [[tool.importlinter.contracts]]
-name = "The service imports no provider"
-type = "forbidden"
-source_modules = ["video_service"]
-forbidden_modules = ["video_provider_fake", "video_provider_flashhead_lite"]
+name = "The service and the providers import none of each other"
+type = "independence"
+modules = ["video_service", "video_provider_fake", "video_provider_flashhead_lite"]
 
 [[tool.importlinter.contracts]]
-name = "The providers import neither the service nor the client"
+name = "The providers import no video client"
 type = "forbidden"
 source_modules = ["video_provider_fake", "video_provider_flashhead_lite"]
-forbidden_modules = ["video_service", "video_client"]
+forbidden_modules = ["video_client"]
+
+[[tool.importlinter.contracts]]
+name = "Only the provider process and the card start a process"
+type = "forbidden"
+source_modules = ["video_service"]
+forbidden_modules = ["subprocess", "multiprocessing"]
+allow_indirect_imports = true
+ignore_imports = [
+    "video_service.provider_process -> subprocess",
+    "video_service.card -> subprocess",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only the looks fetch and decode an image in the service"
+type = "forbidden"
+source_modules = ["video_service"]
+forbidden_modules = ["urllib.request", "http.client", "PIL", "requests", "httpx", "aiohttp"]
+allow_indirect_imports = true
+ignore_imports = [
+    "video_service.looks -> urllib.request",
+    "video_service.looks -> http.client",
+    "video_service.looks -> PIL",
+]
+
+[[tool.importlinter.contracts]]
+name = "A provider fetches and decodes no image"
+type = "forbidden"
+source_modules = ["video_provider_fake", "video_provider_flashhead_lite"]
+forbidden_modules = ["PIL", "av", "urllib", "http.client", "requests", "httpx", "aiohttp"]
+allow_indirect_imports = true
 
 # The core runs without a server, a session, a child process, a socket, an image
 # decoder, a WebRTC stack or the sign-in library, so a core test needs none of them either.

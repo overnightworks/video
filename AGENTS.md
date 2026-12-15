@@ -17,8 +17,7 @@ Run each from the repository root.
 ## Rules
 
 - The service imports the wire's types from `packages/client` and copies none.
-- A provider is reached only through the port in `providers/provider-contract`, in a child process only `src/video_service/provider_process.py` starts; the service fetches, checks and decodes every image, a provider never does, and the service imports no provider.
-- `looks.py` is the only module that fetches a look's image, and only at start; nothing fetches during a session.
+- A provider is reached only through the port in `providers/provider-contract`; the service and the providers import none of each other. Import contracts check that only `provider_process.py` and `card.py` in `src/video_service` start a process, that a provider imports no fetch or image-decoding library, and that in the service only `looks.py` does: it fetches a look's image at start only; nothing fetches during a session.
 - The `fake` provider is a development dependency: no image installs it.
 - The submodule `providers/flashhead-lite/soulx-flashhead` stays unchanged; every adaptation lives in the provider's own modules.
 - A new mandatory CI job is added by its display name to `mandatory_jobs` in `quality/config.toml`; the required check is `quality / verdict`.
