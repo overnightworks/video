@@ -11,7 +11,6 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import secrets
 import signal
 import socket
 import subprocess
@@ -34,7 +33,6 @@ from video_client.session_wire import (
     ClientEvent,
     ErrorEvent,
     IceConfiguration,
-    IceServer,
     OutputAudioBufferClear,
     PcmFormat,
     SentenceEnd,
@@ -73,22 +71,9 @@ LINE_WITHIN_SECONDS: Final = 10.0
 DRAIN_SECONDS: Final = 5
 POLL_SECONDS: Final = 0.02
 CHUNK_BYTES: Final = 8192
-_HOST: Final = "127.0.0.1"
+HOST: Final = "127.0.0.1"
 _READY_EVENT: Final = "process.ready"
 _NO_ICE: Final = IceConfiguration(ice_servers=[], ice_transport_policy="all")
-RELAY_PROGRAM: Final = "turnserver"
-RELAY_READY_SECONDS: Final = 10.0
-# The realm and the flags that keep the relay on the loopback: TURN over TCP, no UDP, no
-# TLS, no console, and peers only on 127.0.0.1, where the service's own end lies.
-_RELAY_REALM: Final = "video-relay"
-_RELAY_FLAGS: Final = (
-    *("--listening-ip", _HOST, "--relay-ip", _HOST),
-    *("--no-udp", "--no-tls", "--no-dtls", "--no-cli", "--no-tcp-relay"),
-    *("--allow-loopback-peers", "--allowed-peer-ip", _HOST),
-    *("--denied-peer-ip", "0.0.0.0-255.255.255.255"),
-    *("--lt-cred-mech", "--realm", _RELAY_REALM, "--pidfile", ""),
-    *("--log-file", "stdout", "--verbose"),
-)
 
 
 class DriveError(Exception):
@@ -109,7 +94,7 @@ def free_loopback_ports(count: int) -> list[int]:
     with ExitStack() as held:
         bound = [held.enter_context(socket.socket()) for _ in range(count)]
         for each in bound:
-            each.bind((_HOST, 0))
+            each.bind((HOST, 0))
         return [each.getsockname()[1] for each in bound]
 
 
@@ -195,12 +180,12 @@ class Service:
     def base_url(self) -> str:
         """The service's HTTP origin."""
         # The service speaks plain HTTP on the loopback address and has no TLS.
-        return f"http://{_HOST}:{self.port}"  # NOSONAR(S5332)
+        return f"http://{HOST}:{self.port}"  # NOSONAR(S5332)
 
     def url(self, look: str) -> str:
         """The session upgrade of `look`."""
         # The service speaks plain HTTP on the loopback address and has no TLS.
-        origin = f"ws://{_HOST}:{self.port}"  # NOSONAR(S5332)
+        origin = f"ws://{HOST}:{self.port}"  # NOSONAR(S5332)
         return f"{origin}{SESSIONS_PATH}?{LOOK_PARAM}={look}"
 
 
@@ -305,61 +290,6 @@ def running_service(  # noqa: PLR0913 - each argument is a distinct input of the
     if not stopped_in_time:
         message = "the service did not exit after its stop and was killed"
         raise DriveError(message)
-
-
-def _wait_until_relay_listens(port: int) -> None:
-    started = time.monotonic()
-    while time.monotonic() - started < RELAY_READY_SECONDS:
-        with suppress(OSError), socket.create_connection((_HOST, port)):
-            return
-        time.sleep(POLL_SECONDS)
-    message = f"the relay did not listen on port {port} in time"
-    raise DriveError(message)
-
-
-@contextmanager
-def running_relay(port: int, scratch: Path) -> Iterator[IceConfiguration]:
-    """Start a TURN relay on the loopback `port`; the block's end ends it.
-
-    The relay speaks TCP only and refuses a client without the user and password this
-    makes at random: they are the one server of the configuration it yields, on the
-    policy `relay`, and no log or command line of its holds them. They reach the relay
-    through a file in `scratch` that is gone once the relay listens; its own log, in
-    `scratch`, is `turn.log`. The relay holds no state a kill would lose.
-    """
-    user, password = secrets.token_hex(8), secrets.token_urlsafe(24)
-    accounts = scratch / "turn.conf"
-    accounts.touch(mode=0o600, exist_ok=False)
-    accounts.write_text(f"user={user}:{password}\n")
-    with (scratch / "turn.log").open("wb") as output:
-        process = started_below_this_process(
-            [
-                RELAY_PROGRAM,
-                "-c",
-                str(accounts),
-                "--listening-port",
-                str(port),
-                *_RELAY_FLAGS,
-            ],
-            os.environ,
-            output,
-        )
-        try:
-            _wait_until_relay_listens(port)
-            accounts.unlink()
-            yield IceConfiguration(
-                ice_servers=[
-                    IceServer(
-                        urls=[f"turn:{_HOST}:{port}?transport=tcp"],
-                        username=user,
-                        credential=password,
-                    )
-                ],
-                ice_transport_policy="relay",
-            )
-        finally:
-            process.kill()
-            process.wait()
 
 
 @dataclass(frozen=True)

@@ -50,11 +50,9 @@ from websockets.exceptions import ConnectionClosed
 
 from card_drive import (
     EVENT_WITHIN_SECONDS,
-    RELAY_PROGRAM,
     DriveError,
     free_loopback_ports,
     opened_session,
-    running_relay,
     running_service,
 )
 from card_identity import LOOK_NAMES, throwaway_identity
@@ -82,6 +80,7 @@ from card_supervision import (
     service_started_file,
     started_under_probe_run,
 )
+from live_relay import RELAY_PROGRAM, running_relay
 from video_client.session_wire import ErrorEvent
 from video_client.wire import (
     LOCATION_HEADER,

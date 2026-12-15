@@ -18,6 +18,7 @@ import pytest
 from websockets.exceptions import ConcurrencyError, ConnectionClosedOK
 
 import card_drive
+import live_relay
 import watch_live
 from card_drive import Session
 from card_supervision import CAP_SECONDS, KILL_GRACE_SECONDS
@@ -467,13 +468,13 @@ def test_a_host_without_coturn_is_refused_before_any_service_starts(
 def test_a_relay_that_does_not_listen_is_refused_loudly(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(card_drive, "RELAY_READY_SECONDS", 0.5)
+    monkeypatch.setattr(live_relay, "RELAY_READY_SECONDS", 0.5)
     with socket.socket() as holder:
         holder.bind(("127.0.0.1", 0))
 
         with (
             pytest.raises(card_drive.DriveError, match="relay"),
-            card_drive.running_relay(holder.getsockname()[1], tmp_path),
+            live_relay.running_relay(holder.getsockname()[1], tmp_path),
         ):
             pass
 
