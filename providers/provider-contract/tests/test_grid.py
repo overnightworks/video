@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from video_provider_contract.grid import ticks_before, ticks_in
+from video_provider_contract.grid import periods_filled, ticks_before, ticks_in
 
 _PERIODS = 120
 
@@ -42,3 +42,23 @@ def test_no_period_differs_from_another_by_more_than_one_tick(
     sizes = {ticks_in(period, clock_rate, frame_rate) for period in range(_PERIODS)}
 
     assert max(sizes) - min(sizes) <= 1
+
+
+@pytest.mark.parametrize(("clock_rate", "frame_rate"), _GRIDS)
+def test_the_ticks_before_a_period_fill_the_periods_before_it(
+    clock_rate: int, frame_rate: int
+) -> None:
+    for period in range(_PERIODS):
+        ticks = ticks_before(period, clock_rate, frame_rate)
+
+        assert periods_filled(ticks, clock_rate, frame_rate) == period
+
+
+@pytest.mark.parametrize(("clock_rate", "frame_rate"), _GRIDS)
+def test_one_tick_into_a_period_fills_it(clock_rate: int, frame_rate: int) -> None:
+    for period in range(_PERIODS):
+        if not ticks_in(period, clock_rate, frame_rate):
+            continue
+        ticks = ticks_before(period, clock_rate, frame_rate) + 1
+
+        assert periods_filled(ticks, clock_rate, frame_rate) == period + 1
