@@ -24,6 +24,7 @@ from webauth.service_callers import (
 
 from video_client.wire import (
     AUTHORIZATION_HEADER,
+    BEARER_SCHEME,
     WORKLOAD_TOKEN_HEADER,
     RefusalCode,
 )
@@ -36,7 +37,6 @@ if TYPE_CHECKING:
 
     from video_service.config import CallerConfig
 
-_BEARER_SCHEME: Final = "bearer"
 _REFUSAL_CODE: Final = {
     CallerRefusalClass.UNAUTHENTICATED: RefusalCode.UNAUTHORIZED,
     CallerRefusalClass.UNAVAILABLE: RefusalCode.UNAVAILABLE,
@@ -123,4 +123,4 @@ def _bearer_token(authorization: str | None) -> str | None:
     if authorization is None:
         return None
     scheme, _, token = authorization.partition(" ")
-    return token if scheme.lower() == _BEARER_SCHEME else None
+    return token if scheme.lower() == BEARER_SCHEME.lower() else None
