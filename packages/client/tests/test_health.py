@@ -32,7 +32,7 @@ MARGIN_SECONDS = 3.0
 # Passed by the time the connect arms its timeout: the resolver alone takes longer.
 SPENT_DEADLINE_SECONDS = 1e-9
 # An address reserved for documentation, which the fakes never connect to.
-_DOCUMENTATION_HOST = "192.0.2.1"
+DOCUMENTATION_HOST = "192.0.2.1"
 GENEROUS_DEADLINE_SECONDS = 30.0
 CAP_BYTES = 64 * 1024
 
@@ -197,32 +197,29 @@ def test_a_deadline_spent_before_the_connect_is_past_the_deadline(
     assert outcome == PastDeadline()
 
 
-def test_a_connect_the_kernel_times_out_on_every_address_is_unreachable(
-    raw_listener: RawListener, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("timed_out_count", "expected"),
+    [(2, Unreachable()), (1, Health.model_validate(_HEALTH))],
+    ids=[
+        "every-address-times-out-is-unreachable",
+        "one-address-times-out-the-next-answers",
+    ],
+)
+def test_a_connect_the_kernel_times_out_is_unreachable_after_every_address(
+    timed_out_count: int,
+    expected: HealthOutcome,
+    raw_listener: RawListener,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """WIRE-16."""
     with raw_listener(_ok(_HEALTH)) as (base_url, _):
         listener = address_of(base_url)
-        silent = (_DOCUMENTATION_HOST, listener[1])
+        silent = (DOCUMENTATION_HOST, listener[1])
         resolves_to(monkeypatch, silent, listener)
-        connect_times_out(monkeypatch, silent, listener)
+        connect_times_out(monkeypatch, *(silent, listener)[:timed_out_count])
         outcome = _fetch(base_url)
 
-    assert outcome == Unreachable()
-
-
-def test_a_connect_the_kernel_times_out_on_one_address_tries_the_next(
-    raw_listener: RawListener, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """WIRE-16."""
-    with raw_listener(_ok(_HEALTH)) as (base_url, _):
-        listener = address_of(base_url)
-        silent = (_DOCUMENTATION_HOST, listener[1])
-        resolves_to(monkeypatch, silent, listener)
-        connect_times_out(monkeypatch, silent)
-        outcome = _fetch(base_url)
-
-    assert outcome == Health.model_validate(_HEALTH)
+    assert outcome == expected
 
 
 def test_a_read_the_kernel_times_out_once_connected_is_cut(
