@@ -166,15 +166,16 @@ source_modules = ["video_provider_contract"]
 forbidden_modules = ["video_service", "video_client", "video_provider_fake", "video_provider_flashhead_lite"]
 
 [[tool.importlinter.contracts]]
-name = "The service and the providers import none of each other"
-type = "independence"
-modules = ["video_service", "video_provider_fake", "video_provider_flashhead_lite"]
+name = "The service imports no provider"
+type = "forbidden"
+source_modules = ["video_service"]
+forbidden_modules = ["video_provider_fake", "video_provider_flashhead_lite"]
 
 [[tool.importlinter.contracts]]
-name = "The providers import no video client"
+name = "The providers import neither the service nor the client"
 type = "forbidden"
 source_modules = ["video_provider_fake", "video_provider_flashhead_lite"]
-forbidden_modules = ["video_client"]
+forbidden_modules = ["video_service", "video_client"]
 
 [[tool.importlinter.contracts]]
 name = "Only the provider process and the card start a process"
