@@ -6,26 +6,51 @@ import importlib
 import json
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
-from card_supervision import write_fragment
+from card_supervision import write_fragment, write_replacing
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
-def test_a_fragment_is_whole_or_absent_when_its_rename_is_interrupted(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "write",
+    [
+        lambda path, number: write_fragment(path, {"cells": {"n": number}}),
+        lambda path, number: write_replacing(
+            path, json.dumps({"cells": {"n": number}})
+        ),
+    ],
+    ids=["a fragment", "the record"],
+)
+def test_a_file_is_whole_or_absent_when_its_rename_is_interrupted(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    write: Callable[[Path, int], None],
 ) -> None:
-    fragment = tmp_path / "wire.json"
-    write_fragment(fragment, {"cells": {"first": 1}})
+    target = tmp_path / "wire.json"
+    write(target, 1)
 
     def interrupted(*_arguments: object) -> None:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(Path, "replace", interrupted)
     with pytest.raises(KeyboardInterrupt):
-        write_fragment(fragment, {"cells": {"first": 1, "second": 2}})
+        write(target, 2)
 
-    assert json.loads(fragment.read_text()) == {"cells": {"first": 1}}
+    assert json.loads(target.read_text()) == {"cells": {"n": 1}}
+
+
+def test_a_write_leaves_a_sibling_with_the_same_stem_alone(tmp_path: Path) -> None:
+    sibling = tmp_path / "record.tmp"
+    sibling.write_text("kept")
+
+    write_replacing(tmp_path / "record.json", "{}")
+
+    assert sibling.read_text() == "kept"
 
 
 @pytest.mark.parametrize(
