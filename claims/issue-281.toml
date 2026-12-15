@@ -1,0 +1,8 @@
+claim_id = "7c54fe889e874abdbefb10e2e99bd5a0"
+agent = "Claude 0d4c5a20-f276-4058-b493-557f6daab5b2"
+role = "builder"
+base = "09671736253ed01239fd0269dc554e3cf9686dc2"
+branch = "claude/issue-281-the-card-harness-names-each-file-and-val"
+scope = ["scripts/card_cells.py", "scripts/card_identity.py", "scripts/card_inputs.py", "scripts/card_supervision.py", "scripts/card_voice.py", "scripts/prove_card.py", "scripts/watch_live.py", "tests/scripts", "tests/support"]
+opened_commit = "88b7c1a97b47634a4cf52ecaf18b90a736439067"
+whole_reason = "One ownership cleanup of the card harness: each moved name has its callers and the tests that pin them in the same change."
