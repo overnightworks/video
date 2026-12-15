@@ -1,8 +1,0 @@
-claim_id = "af0faadfd4fb4e09871d0caa90e40cf1"
-agent = "Claude 0d4c5a20-f276-4058-b493-557f6daab5b2"
-role = "builder"
-base = "fc3d2820d47b983c83a3e9145201ac541e98be97"
-branch = "claude/issue-267-the-frame-periods-a-run-of-ticks-fills-h"
-scope = ["providers/fake/src/video_provider_fake/__init__.py", "providers/flashhead-lite/src/video_provider_flashhead_lite/driver.py", "providers/provider-contract/src/video_provider_contract/grid.py", "providers/provider-contract/tests/test_grid.py", "scripts/card_cells.py", "tests/scripts/test_prove_card.py", "tests/support/prove_card_support.py"]
-opened_commit = "ce965c704345fc42889cb29535a77855f3396c5b"
-whole_reason = "One rounding decision, the frame periods a sentence fills: its one owner, its three callers and the two tests that prove it change together."
