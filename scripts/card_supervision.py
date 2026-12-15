@@ -51,6 +51,16 @@ def relay_port_file(fragment: Path) -> Path:
     return fragment.with_suffix(".relay")
 
 
+def voice_file(fragment: Path) -> Path:
+    """Where the voice command's document goes, beside the group's fragment."""
+    return fragment.with_suffix(".voice")
+
+
+def compiler_home(run_directory: Path) -> Path:
+    """The run's one compiler home, in the temporary directory every group shares."""
+    return run_directory / "compiler-home"
+
+
 def checked_fragment(arguments: argparse.Namespace) -> None:
     """Keep the parsed `--fragment` as a file in the parent's own scratch directory.
 
@@ -74,11 +84,16 @@ def checked_fragment(arguments: argparse.Namespace) -> None:
     raise SystemExit(message)
 
 
-def write_fragment(path: Path, fragment: dict[str, object]) -> None:
-    """Write `fragment` whole: to a temporary file, renamed into place."""
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(fragment))
+def write_replacing(path: Path, text: str) -> None:
+    """Write `text` whole: to a temporary file, renamed into place."""
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(text)
     temporary.replace(path)
+
+
+def write_fragment(path: Path, fragment: dict[str, object]) -> None:
+    """Write `fragment` whole, so a reader never sees a part of it."""
+    write_replacing(path, json.dumps(fragment))
 
 
 def read_fragment(path: Path) -> dict[str, object]:

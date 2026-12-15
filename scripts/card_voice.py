@@ -39,7 +39,7 @@ from card_record import (
     completed_cells,
 )
 from card_stop import STOP
-from card_supervision import write_fragment
+from card_supervision import voice_file, write_fragment
 from card_viewer import FIRST_FRAME_WITHIN_SECONDS
 
 if TYPE_CHECKING:
@@ -49,7 +49,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from card_drive import Session
-    from card_processes import ProcessControl
 
 SIGNAL_POLL_SECONDS: Final = 0.1
 # The session's handshake and two events and the viewer's offer each wait
@@ -180,6 +179,7 @@ class Voice:
     process: subprocess.Popen[bytes]
     log: Path
     output: Path
+    grace_seconds: int
 
     @property
     def exited(self) -> bool:
@@ -210,12 +210,12 @@ class Voice:
             message += self.last_log_line()
             raise NotMeasuredError(Reason.VOICE_FAILED, message) from None
 
-    def end(self, control: ProcessControl = KERNEL) -> None:
+    def end(self) -> None:
         """End the command: its TERM runs its teardown; one that stays is killed."""
         if not self.exited:
             self.process.send_signal(signal.SIGTERM)
             try:
-                self.process.wait(control.kill_grace_seconds)
+                self.process.wait(self.grace_seconds)
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait()
@@ -276,7 +276,7 @@ def running_voice(
     beside `fragment`.
     """
     command = [*shlex.split(arguments.voice_command), *_appended_arguments()]
-    output = fragment.with_suffix(".voice")
+    output = voice_file(fragment)
     with log.open("wb") as errors, output.open("wb") as documents:
         process = subprocess.Popen(  # noqa: S603 - setpriv with the operator's own command
             [
@@ -292,7 +292,7 @@ def running_voice(
             stdout=documents,
             stderr=errors,
         )
-        voice = Voice(process, log, output)
+        voice = Voice(process, log, output, KERNEL.kill_grace_seconds)
         try:
             with STOP.stacks_into(errors):
                 _signalled(voice, arguments.voice_signal, fragment)

@@ -49,7 +49,7 @@ _ALGORITHM: Final = "RS256"
 _KEY_BITS: Final = 2048
 _TOKEN_SECONDS: Final = 300
 _CERTIFICATE_DAYS: Final = 1
-_HOST: Final = "127.0.0.1"
+HOST: Final = "127.0.0.1"
 _LOOK_SIZE: Final = (16, 16)
 _AUTHORITY_USAGE: Final = dict.fromkeys(
     (
@@ -151,9 +151,9 @@ def _write_chain(directory: Path) -> tuple[Path, Path, Path]:
     )
     server_key = ec.generate_private_key(ec.SECP256R1())
     server = (
-        _builder(_name(_HOST), authority.subject, server_key)
+        _builder(_name(HOST), authority.subject, server_key)
         .add_extension(
-            x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(_HOST))]),
+            x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(HOST))]),
             critical=False,
         )
         .add_extension(
@@ -246,9 +246,9 @@ def throwaway_identity(
     tls = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.load_cert_chain(chain_file, key_file)
-    server = ThreadingHTTPServer((_HOST, 0), _handler(files))
+    server = ThreadingHTTPServer((HOST, 0), _handler(files))
     server.socket = tls.wrap_socket(server.socket, server_side=True)
-    base = f"https://{_HOST}:{server.server_address[1]}"
+    base = f"https://{HOST}:{server.server_address[1]}"
     config_file = directory / "callers.toml"
     issuer = base + _ISSUER_PATH
     config_file.write_text(_configuration(issuer, base + _KEY_SET_PATH))

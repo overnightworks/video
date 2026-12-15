@@ -433,9 +433,12 @@ def test_a_voice_that_ignores_term_is_killed_after_its_grace(run: Run) -> None:
     try:
         deaf.stdout.readline()
 
-        card_voice.Voice(deaf, run.directory / "log", run.directory / "output").end(
-            quick_kernel
-        )
+        card_voice.Voice(
+            deaf,
+            run.directory / "log",
+            run.directory / "output",
+            quick_kernel.kill_grace_seconds,
+        ).end()
 
         assert deaf.returncode == -signal.SIGKILL
     finally:
