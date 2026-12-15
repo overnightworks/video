@@ -207,12 +207,12 @@ def gate_opened_by(name):
     opened = threading.Event()
 
     def watch():
-        wait_until(
+        if wait_until(
             Path(os.environ[name]).exists,
             {APPEARS_WITHIN_SECONDS},
             poll_seconds=0.01,
-        )
-        opened.set()
+        ):
+            opened.set()
 
     threading.Thread(target=watch, daemon=True).start()
     return opened
