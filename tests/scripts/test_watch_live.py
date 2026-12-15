@@ -36,7 +36,12 @@ from support.prove_card_support import (
     write_audio,
 )
 from support.wait_support import wait_until
-from video_client.session_wire import ErrorEvent, SessionCreated, SessionFailure
+from video_client.session_wire import (
+    ErrorEvent,
+    IceConfiguration,
+    SessionCreated,
+    SessionFailure,
+)
 from video_client.wire import MAX_OFFER_BYTES, REFUSAL_STATUS, RefusalCode
 
 if TYPE_CHECKING:
@@ -795,9 +800,14 @@ def test_a_press_while_the_session_ends_answers_503(tmp_path: Path) -> None:
             ends.append(reason)
 
         page = watch_live.LivePage(
-            httpx2.AsyncClient(), cast("Identity", None), session, {}, over
+            httpx2.AsyncClient(),
+            cast("Identity", None),
+            session,
+            {},
+            over,
         )
-        application = watch_live.application(page, tmp_path)
+        no_ice = IceConfiguration(ice_servers=[], ice_transport_policy="all")
+        application = watch_live.application(page, tmp_path, no_ice)
         transport = httpx2.ASGITransport(application, raise_app_exceptions=False)
         async with httpx2.AsyncClient(
             transport=transport, base_url="http://127.0.0.1"

@@ -146,10 +146,7 @@ class LivePage:
         audio: Mapping[str, Audio],
         over: Over,
     ) -> None:
-        """Serve `session`, whose service `client` reaches, and speak `audio`.
-
-        The session's ICE servers go to the page, over the page's own loopback route.
-        """
+        """Serve `session`, whose service `client` reaches, and speak `audio`."""
         self.admitted = 0
         self._client = client
         self._identity = identity
@@ -164,7 +161,6 @@ class LivePage:
         return [
             Route(VIEWERS_PATH, self._offer, methods=["POST"]),
             Route(f"{VIEWERS_PATH}/{{viewer}}", self._delete, methods=["DELETE"]),
-            Route("/ice", self._ice_servers),
             Route("/files", self._files),
             Route("/speak/{name}", self._speak, methods=["POST"]),
             Route("/clear", self._clear, methods=["POST"]),
@@ -208,14 +204,6 @@ class LivePage:
             headers=self._identity.headers(),
         )
         return Response(status_code=relayed.status_code)
-
-    def _ice_servers(self, _request: Request) -> Response:
-        return JSONResponse(
-            [
-                server.model_dump(exclude_none=True)
-                for server in self._session.ice.ice_servers
-            ]
-        )
 
     def _files(self, _request: Request) -> Response:
         return JSONResponse(list(self._audio))
@@ -321,10 +309,20 @@ class _SameOrigin:
         await self._app(scope, receive, send)
 
 
-def application(page: LivePage, package: Path) -> Starlette:
-    """The page's routes, answered only for the loopback host and the page's origin."""
+def _ice_route(ice: IceConfiguration) -> Route:
+    """The route that hands the page the servers of `ice` for its `watch`."""
+    servers = [server.model_dump(exclude_none=True) for server in ice.ice_servers]
+    return Route("/ice", lambda _request: JSONResponse(servers))
+
+
+def application(page: LivePage, package: Path, ice: IceConfiguration) -> Starlette:
+    """The page's routes, answered only for the loopback host and the page's origin.
+
+    `ice` is the configuration the session was updated with: its servers go to the page
+    over the page's own loopback route.
+    """
     return Starlette(
-        routes=page.routes(package),
+        routes=[_ice_route(ice), *page.routes(package)],
         middleware=[
             Middleware(TrustedHostMiddleware, allowed_hosts=[HOST]),
             Middleware(_SameOrigin),
@@ -357,7 +355,7 @@ async def _show(
         page = LivePage(client, identity, session, audio, over)
         server = CallerStoppedServer(
             uvicorn.Config(
-                application(page, arguments.package),
+                application(page, arguments.package, ice),
                 log_config=None,
                 timeout_graceful_shutdown=PAGE_CLOSE_SECONDS,
             )

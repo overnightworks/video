@@ -343,12 +343,10 @@ class Session:
         self,
         connection: ClientConnection,
         created: SessionCreated,
-        ice: IceConfiguration = _NO_ICE,
     ) -> None:
-        """Wrap the connection that has read `session.created`; `ice` is its update."""
+        """Wrap the connection that has read `session.created`."""
         self.socket = connection
         self.created = created
-        self.ice = ice
         self.opening_ms = 0
         self._watched = False
 
@@ -442,7 +440,7 @@ async def opened_session(
         if not isinstance(first, SessionCreated):
             message = "the session did not start with session.created"
             raise DriveError(message)
-        session = Session(socket_, first, ice)
+        session = Session(socket_, first)
         update = SessionUpdate(type="session.update", session=ice)
         with suppress(ConnectionClosed):
             await session.send(update)
