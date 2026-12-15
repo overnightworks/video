@@ -37,7 +37,7 @@ _RELAY_FLAGS: Final = (
     *("--allow-loopback-peers", "--allowed-peer-ip", HOST),
     *("--denied-peer-ip", "0.0.0.0-255.255.255.255"),
     *("--lt-cred-mech", "--realm", _RELAY_REALM, "--pidfile", ""),
-    *("--log-file", "stdout"),
+    *("--log-file", "stdout", "--verbose"),
 )
 
 

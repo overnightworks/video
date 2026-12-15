@@ -780,9 +780,9 @@ def test_the_relays_credential_reaches_no_log_no_output_and_no_process_listing(
     seen["output"] = run.printed()
     seen["error output"] = error
     assert status == 0
-    # The page reached `live` under the policy `relay`, so the relay carried the media
-    # on this credential; its log is there to be searched.
-    assert seen["relay log"]
+    # The relay carried the media on this user, so its verbose log holds session lines
+    # that the password could leak into.
+    assert server["username"] in seen["relay log"]
     # Only the names of the sources that hold the credential are asserted on: a failure
     # must not print the credential.
     assert [name for name, text in seen.items() if server["credential"] in text] == []
