@@ -12,12 +12,12 @@ Run each from the repository root.
 - In `packages/browser`: `pnpm install --frozen-lockfile`, `pnpm run check` and `pnpm run build` (emits `dist` for the browser layer, build first); `node scripts/pack-release.js <empty directory>` packs the tarball and installs it into an empty project; `node --test --test-randomize scripts/*.test.js` tests them.
 - `uv run --locked playwright install chromium` once, then `probe-run uv run --locked pytest -q -m browser tests`: the browser layer in headless Chromium, one worker.
 - With `VIDEO_BROWSER_COVERAGE_DIR` naming a directory, the browser layer writes Chromium's page coverage there; `node scripts/page-coverage-report.js <it>` in `packages/browser` makes `coverage/coverage-browser.lcov`.
-- `quality check`: the static check, run after `git add` (it reads the index); `--fix` records the debt baseline.
+- `quality check`: the static check. Run it after `git add` (it reads the index); `--fix` records the debt baseline.
 
 ## Rules
 
 - The service imports the wire's types from `packages/client` and copies none.
-- A provider is reached only through the port in `providers/provider-contract`; service and providers import none of each other. Import contracts check that only `provider_process.py` and `card.py` of the service start a process, that a provider imports no fetch or decoding library, and only `looks.py` does in the service: it fetches a look's image at start; nothing fetches during a session.
+- A provider is reached only through the port in `providers/provider-contract`, in a child process only `src/video_service/provider_process.py` starts; the service fetches, checks and decodes every image, a provider never does, the service imports no provider, and a provider imports neither the service nor the client. `looks.py` alone fetches, at start, and nothing fetches during a session.
 - The `fake` provider is a development dependency: no image installs it.
 - The submodule `providers/flashhead-lite/soulx-flashhead` stays unchanged; every adaptation lives in the provider's own modules.
 - A new mandatory CI job is added by its display name to `mandatory_jobs` in `quality/config.toml`; the required check is `quality / verdict`.
