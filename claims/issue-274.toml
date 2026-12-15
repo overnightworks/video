@@ -1,0 +1,7 @@
+claim_id = "bc22bd1f72f944bda503a8aef4334a56"
+agent = "Claude 0d4c5a20-f276-4058-b493-557f6daab5b2"
+role = "builder"
+base = "1dfd586acacf760e6d4e0ace738af7a97ee45e1f"
+branch = "claude/issue-274-video-takes-logline-v1-21-0-a-malformed"
+scope = ["pyproject.toml", "uv.lock"]
+opened_commit = "b3da95961898d48d9467baaec35e47b2506cd41e"
