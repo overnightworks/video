@@ -439,6 +439,31 @@ def test_a_bad_input_ends_the_command_with_one_line_before_any_group_starts(
     assert run.processes() == []
 
 
+def test_a_record_outside_the_start_folder_is_refused_and_nothing_is_written(
+    run: Run, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    outside = tmp_path_factory.mktemp("outside")
+    run.record = outside / "record.json"
+
+    status, error = run.finish(run.start("--dry-run"))
+
+    assert status == 1
+    assert len(error.strip().splitlines()) == 1
+    assert "start folder" in error
+    assert list(outside.iterdir()) == []
+    assert not run.probe_run_log.exists()
+
+
+def test_a_record_below_the_start_folder_is_written(run: Run) -> None:
+    run.record = run.directory / "below" / "record.json"
+    run.record.parent.mkdir()
+
+    status, _ = run.finish(run.start("--dry-run"))
+
+    assert status == 0
+    assert run.record.is_file()
+
+
 def test_a_service_that_stops_in_time_takes_its_worker_with_it(tmp_path: Path) -> None:
     with (
         card_identity.throwaway_identity(tmp_path) as identity,

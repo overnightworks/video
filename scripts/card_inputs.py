@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import wave
 from dataclasses import dataclass
+from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, override
 
@@ -21,7 +22,6 @@ from video_service.providers import ProviderName
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-    from pathlib import Path
 
     from pydantic_settings import PydanticBaseSettingsSource
 
@@ -86,6 +86,18 @@ def checked_record(path: Path, option: str = "--record") -> Path:
     ):
         message = (
             f"{option} {path}: it must name a file in an existing writable directory"
+        )
+        raise SystemExit(message)
+    return record
+
+
+def record_below_start_folder(path: Path) -> Path:
+    """The checked record, once it lies below the folder the command started in."""
+    record = checked_record(path)
+    if not record.is_relative_to(Path.cwd().resolve()):
+        message = (
+            f"--record {path}: it must lie below the start folder; "
+            "start the command in the record's folder"
         )
         raise SystemExit(message)
     return record
