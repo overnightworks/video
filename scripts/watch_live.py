@@ -77,10 +77,11 @@ from card_supervision import (
     checked_fragment,
     child_began,
     ended_below,
+    relay_port_file,
     service_started_file,
     started_under_probe_run,
 )
-from live_relay import RELAY_PROGRAM, relay_port_file, running_relay
+from live_relay import RELAY_PROGRAM, running_relay
 from video_client.session_wire import ErrorEvent
 from video_client.wire import (
     LOCATION_HEADER,
@@ -544,8 +545,8 @@ def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) ->
     )
     with tempfile.TemporaryDirectory(prefix="watch-live-") as scratch:
         (Path(scratch) / "compiler-home").mkdir()
-        # Only its names are used: the service-started file and the identity
-        # directory lie beside it.
+        # Only its name is used: the files beside it are the service-started file, the
+        # identity directory and the relay's port file, which the parent writes.
         fragment = Path(scratch) / "watch.json"
         status = _under_probe_run(
             arguments, fragment, Supervision(stops, control, watch)

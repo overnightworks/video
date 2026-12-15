@@ -46,6 +46,11 @@ def identity_directory(fragment: Path) -> Path:
     return fragment.with_suffix(".identity")
 
 
+def relay_port_file(fragment: Path) -> Path:
+    """Where the group's starter leaves the relay's port for the group's process."""
+    return fragment.with_suffix(".relay")
+
+
 def checked_fragment(arguments: argparse.Namespace) -> None:
     """Keep the parsed `--fragment` as a file in the parent's own scratch directory.
 

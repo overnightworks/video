@@ -41,11 +41,6 @@ _RELAY_FLAGS: Final = (
 )
 
 
-def relay_port_file(fragment: Path) -> Path:
-    """Where the group's starter leaves the relay's port for its process."""
-    return fragment.with_suffix(".relay")
-
-
 def _wait_until_relay_listens(port: int) -> None:
     started = time.monotonic()
     while time.monotonic() - started < RELAY_READY_SECONDS:
