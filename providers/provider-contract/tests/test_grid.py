@@ -57,8 +57,6 @@ def test_the_ticks_before_a_period_fill_the_periods_before_it(
 @pytest.mark.parametrize(("clock_rate", "frame_rate"), _GRIDS)
 def test_one_tick_into_a_period_fills_it(clock_rate: int, frame_rate: int) -> None:
     for period in range(_PERIODS):
-        if not ticks_in(period, clock_rate, frame_rate):
-            continue
         ticks = ticks_before(period, clock_rate, frame_rate) + 1
 
         assert periods_filled(ticks, clock_rate, frame_rate) == period + 1
