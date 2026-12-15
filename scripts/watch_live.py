@@ -80,7 +80,7 @@ from card_supervision import (
     service_started_file,
     started_under_probe_run,
 )
-from live_relay import RELAY_PROGRAM, running_relay
+from live_relay import RELAY_PROGRAM, relay_port_file, running_relay
 from video_client.session_wire import ErrorEvent
 from video_client.wire import (
     LOCATION_HEADER,
@@ -427,7 +427,6 @@ def _arguments(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--package", type=Path, default=PACKAGE_BUILD)
     parser.add_argument("--fragment", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--port", type=int, default=0, help=argparse.SUPPRESS)
-    parser.add_argument("--relay-port", type=int, default=0, help=argparse.SUPPRESS)
     arguments = parser.parse_args(argv)
     checked_fragment(arguments)
     return arguments
@@ -458,8 +457,9 @@ def _child(arguments: argparse.Namespace) -> int:
     """Run the relay, the service and the page where `probe-run` started them."""
     identity_directory = begun_child(arguments.fragment)
     audio, look_image = _checked(arguments)
+    relay_port = int(relay_port_file(arguments.fragment).read_text())
     with (
-        running_relay(arguments.relay_port, arguments.fragment.parent) as ice,
+        running_relay(relay_port, arguments.fragment.parent) as ice,
         throwaway_identity(
             identity_directory, look_image, looks=LOOK_NAMES[:1]
         ) as identity,
@@ -492,6 +492,7 @@ def _under_probe_run(
     and not retried.
     """
     page_port, relay_port = free_loopback_ports(2)
+    relay_port_file(fragment).write_text(str(relay_port))
     tail = [
         sys.executable,
         str(Path(__file__).resolve()),
@@ -505,8 +506,6 @@ def _under_probe_run(
         str(arguments.package),
         "--port",
         str(page_port),
-        "--relay-port",
-        str(relay_port),
         "--audio",
         *map(str, arguments.audio),
         *(["--look-image", str(arguments.look_image)] if arguments.look_image else []),

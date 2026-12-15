@@ -9,6 +9,7 @@ import re
 import signal
 import socket
 import sys
+import tempfile
 import types
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
@@ -440,20 +441,19 @@ def test_a_card_that_falls_below_the_floor_ends_the_service(
     assert "watchdog breach" in error
 
 
-@pytest.mark.parametrize("held", ["--port", "--relay-port"], ids=["page", "relay"])
+@pytest.mark.parametrize("held", [0, 1], ids=["page", "relay"])
 def test_a_forwarded_port_another_process_holds_ends_the_command_with_a_failure(
-    held: str, live: Callable[..., Live], run: Run, tmp_path: Path
+    held: int, live: Callable[..., Live], run: Run, tmp_path: Path
 ) -> None:
     release = tmp_path / "release"
     run.environment["PROBE_RUN_HOLD"] = str(release)
     command = live(card=True)
     assert wait_until(run.probe_run_log.exists, APPEARS_WITHIN_SECONDS)
-    forwarded = re.findall(r"(?<!\S)-p (\d+)", run.probe_run_log.read_text())
-    port = re.search(rf"(?<!\S){held} (\d+)", run.probe_run_log.read_text())
-    assert port is not None
-    assert port.group(1) in forwarded
+    page_port, relay_port = re.findall(
+        r"(?<!\S)-p (\d+)", run.probe_run_log.read_text()
+    )
 
-    with socket.create_server(("127.0.0.1", int(port.group(1)))):
+    with socket.create_server(("127.0.0.1", int((page_port, relay_port)[held]))):
         release.touch()
         status, error = command.ended()
 
@@ -490,6 +490,9 @@ def test_a_relay_that_does_not_listen_is_refused_loudly(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(live_relay, "RELAY_READY_SECONDS", 0.5)
+    accounts_root = tmp_path / "accounts"
+    accounts_root.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(accounts_root))
     with socket.socket() as holder:
         holder.bind(("127.0.0.1", 0))
 
@@ -498,7 +501,7 @@ def test_a_relay_that_does_not_listen_is_refused_loudly(
             live_relay.running_relay(holder.getsockname()[1], tmp_path),
         ):
             pass
-    assert not (tmp_path / "turn.conf").exists()
+    assert list(accounts_root.rglob("turn.conf")) == []
 
 
 @pytest.fixture
