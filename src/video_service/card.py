@@ -22,11 +22,10 @@ class CardReadingError(Exception):
 
 @dataclass(frozen=True)
 class CardMemory:
-    """GPU 0's memory in mebibytes."""
+    """GPU 0's used and free memory in mebibytes."""
 
     used_mb: int
     free_mb: int
-    total_mb: int
 
 
 def read_card_memory() -> CardMemory:
@@ -101,4 +100,4 @@ def _parsed(output: str) -> CardMemory:
     if min(used, free, total) < 0:
         message = "nvidia-smi printed a negative memory figure"
         raise CardReadingError(message)
-    return CardMemory(used_mb=used, free_mb=free, total_mb=total)
+    return CardMemory(used_mb=used, free_mb=free)

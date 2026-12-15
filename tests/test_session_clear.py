@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 from typing import TYPE_CHECKING
 
+import pytest
 from video_provider_fake import FakeBehaviour, FakeProvider
 
 from support.chunk_support import (
@@ -17,6 +18,7 @@ from support.clock_support import FakeClock
 from support.scripted_session import FRAME_RATE, SessionScenario, play, played, scripted
 from support.session_support import (
     EVENT_WITHIN_SECONDS,
+    ClearCountingProvider,
     failure_of,
     opened,
     pcm,
@@ -36,7 +38,6 @@ from video_client.wire import RefusalCode
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    import pytest
     from fastapi.testclient import TestClient
     from starlette.testclient import WebSocketTestSession
 
@@ -108,8 +109,14 @@ def test_the_playing_sentence_reports_the_audio_that_had_left_in_whole_frames(
     assert playing.audio_end_ms % (1000 // frame_rate) == 0
 
 
+@pytest.fixture
+def provider() -> ClearCountingProvider:
+    """The provider a `client` runs over, counting the clears it receives."""
+    return ClearCountingProvider(FakeProvider())
+
+
 def test_a_cleared_sentence_never_stops_and_the_provider_forgets_it(
-    client: TestClient, provider: FakeProvider
+    client: TestClient, provider: ClearCountingProvider
 ) -> None:
     """WIRE-6."""
     with opened(client) as session:
@@ -197,7 +204,7 @@ def test_a_clear_while_a_chunk_renders_drops_every_frame_of_the_sentence(
 ) -> None:
     """WIRE-6."""
     clock = FakeClock()
-    chunked_provider = chunked(clock)
+    chunked_provider = ClearCountingProvider(chunked(clock))
     leaves = record_leaves(monkeypatch, clock)
     cleared_at: list[float] = []
 

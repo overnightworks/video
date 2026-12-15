@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 STAND_IN_SECONDS: Final = 60
 # What a loaded machine may add to the bounds before the reading counts as held up.
 MARGIN_SECONDS: Final = 10
+TOTAL_MB: Final = 24576
 # The stand-in's `PATH` holds no other tool.
 SLEEP: Final = shutil.which("sleep")
 
@@ -34,12 +35,12 @@ SLEEP: Final = shutil.which("sleep")
 @pytest.fixture
 def memory() -> CardMemory:
     """A card's memory as one scenario states it."""
-    return CardMemory(used_mb=7123, free_mb=17000, total_mb=24576)
+    return CardMemory(used_mb=7123, free_mb=17000)
 
 
 def _line_of(memory: CardMemory) -> str:
-    """The line `nvidia-smi` prints for `memory`."""
-    return f"{memory.used_mb}, {memory.free_mb}, {memory.total_mb}"
+    """The line `nvidia-smi` prints for `memory`, its total after used and free."""
+    return f"{memory.used_mb}, {memory.free_mb}, {TOTAL_MB}"
 
 
 def _program(directory: Path, text: str) -> None:

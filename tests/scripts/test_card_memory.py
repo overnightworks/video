@@ -28,13 +28,12 @@ if TYPE_CHECKING:
 
 CAP: Final = 500
 FLOOR: Final = 1024
-TOTAL: Final = 24576
 LEAST_FREE: Final = 2000
 NOTHING_LEFT: Final = Kill(processes_left=1, processes_alive=0, failed=False)
 
 
 def _memory(*, used: int, free: int) -> CardMemory:
-    return CardMemory(used_mb=used, free_mb=free, total_mb=TOTAL)
+    return CardMemory(used_mb=used, free_mb=free)
 
 
 def _sampler(*readings: CardMemory | type[Exception]) -> Callable[[], CardMemory]:

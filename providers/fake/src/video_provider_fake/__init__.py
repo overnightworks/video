@@ -91,13 +91,10 @@ class FakeSession:
         self._rate = 1
         self._drawn = 0
         self.finishing = threading.Event()
-        self.idle_frames = 0
-        self.clears = 0
         self.closed = False
 
     def idle_frame(self) -> Frame:
         """Draw the face at rest."""
-        self.idle_frames += 1
         if not self._idle_left:
             if self._idle_render_seconds:
                 self._sleep(self._idle_render_seconds)
@@ -126,7 +123,6 @@ class FakeSession:
 
     def clear(self) -> None:
         """Forget the sentence."""
-        self.clears += 1
         self._reset()
 
     def close(self) -> None:
