@@ -50,6 +50,7 @@ from websockets.exceptions import ConnectionClosed
 
 from card_drive import (
     EVENT_WITHIN_SECONDS,
+    HOST,
     DriveError,
     free_loopback_ports,
     opened_session,
@@ -108,7 +109,6 @@ REPOSITORY: Final = Path(__file__).resolve().parents[1]
 PAGE_FILES: Final = Path(__file__).resolve().parent / "watch_live_page"
 PACKAGE_BUILD: Final = REPOSITORY / "packages/browser/dist"
 VIEWERS_PATH: Final = "/viewers"
-HOST: Final = "127.0.0.1"
 # What a live test gives the service: the provider's cap on the card and the lag it
 # tolerates.
 CARD_MEMORY_MB: Final = 7168
