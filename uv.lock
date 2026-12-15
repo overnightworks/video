@@ -576,7 +576,7 @@ requires-dist = [
     { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.19.1" },
     { name = "overnightworks-video-client", editable = "packages/client" },
     { name = "overnightworks-video-provider-contract", editable = "providers/provider-contract" },
-    { name = "overnightworks-webauth", git = "https://github.com/overnightworks/webauth?tag=v0.59.0" },
+    { name = "overnightworks-webauth", git = "https://github.com/overnightworks/webauth?tag=v0.60.0" },
     { name = "pillow", specifier = "==13.0.0" },
     { name = "pydantic-settings", specifier = "==2.16.4" },
     { name = "uvicorn", specifier = "==0.56.0" },
@@ -599,8 +599,8 @@ dev = [
 
 [[package]]
 name = "overnightworks-webauth"
-version = "0.59.0"
-source = { git = "https://github.com/overnightworks/webauth?tag=v0.59.0#5f1e967e43641dc89df3fb9423eb3c4693524d34" }
+version = "0.60.0"
+source = { git = "https://github.com/overnightworks/webauth?tag=v0.60.0#8a20835945a6b18cf5e16e35b4a17b098c57cc95" }
 dependencies = [
     { name = "anyio" },
     { name = "cryptography" },

@@ -45,8 +45,8 @@ from card_inputs import (
     card_provider,
     checked_lags,
     checked_look_image,
-    checked_record,
     read_audio,
+    record_below_start_folder,
 )
 from card_memory import GroupWatch, peaks_of_a_failed_group
 from card_processes import KERNEL, Kill, ProcessControl
@@ -642,7 +642,7 @@ def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) ->
     if group := os.environ.get(CHILD_MARKER):
         _give_look_image(arguments)
         return _child(group, arguments)
-    arguments.record = checked_record(arguments.record)
+    arguments.record = record_below_start_folder(arguments.record)
     read_audio(arguments.audio)
     _give_look_image(arguments)
     arguments.limits = (
@@ -665,8 +665,7 @@ def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) ->
         cells=gathered.recorded_cells,
         services=gathered.services,
     )
-    # The operator names the record's path; writing it is this command's job.
-    arguments.record.write_text(json.dumps(record, indent=2) + "\n")  # NOSONAR(S8707)
+    arguments.record.write_text(json.dumps(record, indent=2) + "\n")
     print(f"record written to {arguments.record}")
     for name in gathered.files:
         print(f"beside it: {arguments.record.with_name(name)}")

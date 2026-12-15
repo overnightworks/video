@@ -32,6 +32,10 @@ VIDEO_PROVIDER_ROOT=$PWD/providers VIDEO_CARD_MEMORY_MB=7168 \
   --look-image face.png --lag-ms 500 1000
 ```
 
+- `--record` must lie below the folder the command starts in; any other path is refused
+  before anything runs. To write the record elsewhere, start in its folder and name the
+  project and the checkout's paths absolutely:
+  `cd <record's folder> && VIDEO_PROVIDER_ROOT=<checkout>/providers uv run --locked --project <checkout> python <checkout>/scripts/prove_card.py --audio speech.wav --record record.json`.
 - `--look-image` serves a head-and-shoulders, centred, square PNG, JPEG or WebP as the
   look `alpha`; without it the cells use a stand-in square.
 - `--cells` picks cells (`sentences`, `clear`, `looks`, `viewer`, `viewers`, `lag`,

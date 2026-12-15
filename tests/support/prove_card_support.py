@@ -28,6 +28,10 @@ if TYPE_CHECKING:
 
 REPOSITORY_ROOT: Final = Path(__file__).resolve().parents[2]
 SCRIPTS: Final = REPOSITORY_ROOT / "scripts"
+# What a script a test writes imports from: the commands and the tests' own support.
+STAND_IN_PYTHON_PATH: Final = os.pathsep.join(
+    [str(SCRIPTS), str(REPOSITORY_ROOT / "tests")]
+)
 COMMAND: Final = SCRIPTS / "prove_card.py"
 RUN_WITHIN_SECONDS: Final = 300
 APPEARS_WITHIN_SECONDS: Final = 120
@@ -162,6 +166,7 @@ from video_provider_contract import ProviderFailedError
 from video_provider_contract.worker import run_worker
 from video_provider_fake import FakeProvider
 from video_provider_fake.worker import settings_from
+from support.wait_support import wait_until
 
 
 def write_reading(name):
@@ -200,9 +205,12 @@ def gate_opened_by(name):
     opened = threading.Event()
 
     def watch():
-        while not Path(os.environ[name]).exists():
-            time.sleep(0.01)
-        opened.set()
+        if wait_until(
+            Path(os.environ[name]).exists,
+            {APPEARS_WITHIN_SECONDS},
+            poll_seconds=0.01,
+        ):
+            opened.set()
 
     threading.Thread(target=watch, daemon=True).start()
     return opened
@@ -349,7 +357,7 @@ class Run:
         write_audio(self.audio, seconds=AUDIO_SECONDS)
         self.environment = os.environ | {
             "PATH": f"{binaries}{os.pathsep}{os.environ['PATH']}",
-            "PYTHONPATH": str(SCRIPTS),
+            "PYTHONPATH": STAND_IN_PYTHON_PATH,
             "TMPDIR": str(self.scratch),
             MARKER: self.marker,
             "PROBE_RUN_LOG": str(self.probe_run_log),
@@ -517,11 +525,12 @@ class Run:
         return self.launch(self.arguments(*extra))
 
     def launch(self, arguments: list[str]) -> subprocess.Popen[bytes]:
-        """Start `arguments` as the command, in a process group of its own."""
+        """Start `arguments` as the command in the run folder, in its own group."""
         with self.output.open("wb") as output:
             return subprocess.Popen(  # noqa: S603 - this checkout's interpreter and script
                 arguments,
                 env=self.environment,
+                cwd=self.directory,
                 stdout=output,
                 stderr=subprocess.PIPE,
                 start_new_session=True,

@@ -10,6 +10,8 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
 POLL_SECONDS: Final = 0.05
+# How long a started process may take to end.
+ENDS_WITHIN_SECONDS: Final = 60
 
 
 def wait_until(

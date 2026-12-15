@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Final
 import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from webauth.https_client import KeySetFetchError
+from webauth.issuer_exchange import KeySetFetchError
 
 from video_client.wire import caller_headers
 from video_service.callers import VideoCallers

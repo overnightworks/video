@@ -64,8 +64,6 @@ if TYPE_CHECKING:
 # On top of the service's own bounds for the provider's start and each preparation.
 READY_SLACK_SECONDS: Final = 30.0
 STOP_WITHIN_SECONDS: Final = 20.0
-# What the unwinding of the drive may take after the kill of a service that stayed.
-KILL_MARGIN_SECONDS: Final = 10.0
 EVENT_WITHIN_SECONDS: Final = 10.0
 LINE_WITHIN_SECONDS: Final = 10.0
 DRAIN_SECONDS: Final = 5

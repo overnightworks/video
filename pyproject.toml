@@ -67,7 +67,7 @@ overnightworks-logline = { git = "https://github.com/overnightworks/logline", ta
 overnightworks-video-client = { workspace = true }
 overnightworks-video-provider-contract = { workspace = true }
 overnightworks-video-provider-fake = { workspace = true }
-overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.59.0" }
+overnightworks-webauth = { git = "https://github.com/overnightworks/webauth", tag = "v0.60.0" }
 
 [tool.pytest.ini_options]
 addopts = "--strict-config --strict-markers --import-mode=importlib -m 'not browser and not flashhead_lite and not image and not image_card' --durations=0 --durations-min=1"
@@ -88,9 +88,10 @@ testpaths = [
 [tool.coverage.run]
 branch = true
 patch = ["subprocess", "_exit"]
-include = ["src/*", "packages/*/src/*", "providers/*/src/*", "scripts/*"]
+# Patterns lead with a wildcard: a relative one resolves against the working directory, which a measured subprocess may not share with the checkout.
+include = ["*/src/video_*/*", "*/scripts/*"]
 # The calls that need a card cannot run on a CI runner; the card proof drives them.
-omit = ["providers/flashhead-lite/src/video_provider_flashhead_lite/card.py"]
+omit = ["*/tests/*", "*/video_provider_flashhead_lite/card.py"]
 
 [tool.ruff]
 target-version = "py314"

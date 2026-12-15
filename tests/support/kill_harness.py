@@ -31,11 +31,11 @@ import os
 import signal
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import card_processes
 from card_record import Reason, not_measured
+from support.wait_support import wait_until
 
 command = importlib.import_module(sys.argv[1])
 mode = sys.argv[2]
@@ -93,10 +93,11 @@ class PopenStoppedAtStart(subprocess.Popen):
         super().__init__(*arguments, **keywords)
         # The stop lands before the top forwards stops; `probe-run` has logged its
         # line by then, so the stop lands in its run.
-        deadline = time.monotonic() + APPEARS_WITHIN_SECONDS
-        while not Path(os.environ["PROBE_RUN_LOG"]).exists():
-            assert time.monotonic() < deadline, "probe-run logged no line"
-            time.sleep(0.01)
+        assert wait_until(
+            Path(os.environ["PROBE_RUN_LOG"]).exists,
+            APPEARS_WITHIN_SECONDS,
+            poll_seconds=0.01,
+        ), "probe-run logged no line"
         signal.raise_signal(signal.SIGTERM)
 
 
