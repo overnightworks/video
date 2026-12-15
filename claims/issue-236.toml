@@ -1,8 +1,0 @@
-claim_id = "32800b96bcd84f3ba5bd13694ee012f2"
-agent = "Claude 0d4c5a20-f276-4058-b493-557f6daab5b2"
-role = "builder"
-base = "fc3d2820d47b983c83a3e9145201ac541e98be97"
-branch = "claude/issue-236-dead-python-code-goes-before-quality-s-d"
-scope = ["providers/fake/src/video_provider_fake/__init__.py", "providers/flashhead-lite/src/video_provider_flashhead_lite/upstream.py", "providers/flashhead-lite/tests/test_fetch_weights.py", "src/video_service/card.py", "tests/scripts/test_card_memory.py", "tests/support", "tests/test_card.py", "tests/test_session_clear.py"]
-opened_commit = "4fd189715b42fc255e3df79bd30fe76b16b111ef"
-whole_reason = "One cleanup the gate's dead-code rule makes due at once: four production names only tests read and the tests that read them."
