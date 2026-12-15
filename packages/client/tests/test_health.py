@@ -166,7 +166,7 @@ def test_an_answer_that_is_not_http_is_malformed(raw_listener: RawListener) -> N
 
 
 def test_a_server_that_stalls_is_past_the_deadline(raw_listener: RawListener) -> None:
-    """WIRE-12."""
+    """WIRE-12 and WIRE-15."""
     with raw_listener(_stalls) as (base_url, _):
         began = time.monotonic()
         outcome = _fetch(base_url, deadline_seconds=DEADLINE_SECONDS)
@@ -178,7 +178,7 @@ def test_a_server_that_stalls_is_past_the_deadline(raw_listener: RawListener) ->
 def test_a_response_that_never_stops_arriving_is_past_the_deadline(
     raw_listener: RawListener,
 ) -> None:
-    """WIRE-12."""
+    """WIRE-12 and WIRE-15."""
     with raw_listener(_floods_trailers) as (base_url, _):
         began = time.monotonic()
         outcome = _fetch(base_url, deadline_seconds=DEADLINE_SECONDS)
@@ -228,7 +228,7 @@ def test_a_connect_the_kernel_times_out_on_one_address_tries_the_next(
 def test_a_read_the_kernel_times_out_once_connected_is_cut(
     raw_listener: RawListener, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """WIRE-16."""
+    """WIRE-15 and WIRE-16."""
     with raw_listener(_ok(_HEALTH)) as (base_url, _):
         reads_time_out(monkeypatch, address_of(base_url))
         outcome = _fetch(base_url)
