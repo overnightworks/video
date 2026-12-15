@@ -26,6 +26,13 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
     from starlette.testclient import TestClient, WebSocketTestSession
+    from video_provider_contract import (
+        DecodedImage,
+        Frame,
+        Provider,
+        ProviderInfo,
+        ProviderSession,
+    )
 
 EVENT_WITHIN_SECONDS: Final = 10.0
 RATE: Final = 16000
@@ -135,3 +142,60 @@ def close_code(session: WebSocketTestSession) -> int:
     with pytest.raises(WebSocketDisconnect) as closed:
         receive(session)
     return closed.value.code
+
+
+class ClearCountingSession:
+    """A provider session that counts the clears it receives and forwards all calls."""
+
+    def __init__(self, inner: ProviderSession) -> None:
+        """Wrap `inner`."""
+        self._inner = inner
+        self.clears = 0
+
+    def idle_frame(self) -> Frame:
+        """The inner session's face at rest."""
+        return self._inner.idle_frame()
+
+    def feed(self, pcm: bytes, rate: int) -> Iterator[Frame]:
+        """The inner session's frames for `pcm`."""
+        return self._inner.feed(pcm, rate)
+
+    def finish_sentence(self) -> Iterator[Frame]:
+        """The inner session's last frames of the sentence."""
+        return self._inner.finish_sentence()
+
+    def clear(self) -> None:
+        """Count the clear, then forward it."""
+        self.clears += 1
+        self._inner.clear()
+
+    def close(self) -> None:
+        """Close the inner session."""
+        self._inner.close()
+
+
+class ClearCountingProvider:
+    """A provider whose sessions count their clears; every call goes to `inner`."""
+
+    def __init__(self, inner: Provider) -> None:
+        """Wrap `inner`."""
+        self._inner = inner
+        self.sessions: list[ClearCountingSession] = []
+
+    def start(self) -> ProviderInfo:
+        """Start the inner provider."""
+        return self._inner.start()
+
+    def prepare(self, look: str, image: DecodedImage) -> None:
+        """Prepare `look` on the inner provider."""
+        self._inner.prepare(look, image)
+
+    def open_session(self, look: str) -> ClearCountingSession:
+        """Open an inner session on `look`, counted."""
+        session = ClearCountingSession(self._inner.open_session(look))
+        self.sessions.append(session)
+        return session
+
+    def close(self) -> None:
+        """Close the inner provider."""
+        self._inner.close()
