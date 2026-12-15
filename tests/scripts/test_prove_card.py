@@ -443,6 +443,16 @@ def test_a_bad_input_ends_the_command_with_one_line_before_any_group_starts(
     assert run.processes() == []
 
 
+def test_a_record_write_that_fails_leaves_the_old_record_whole(run: Run) -> None:
+    run.record.write_text('{"old": true}')
+    run.record.with_name(f"{run.record.name}.tmp").mkdir()
+
+    status, _error = run.finish(run.start("--dry-run", "--cells", "viewers"))
+
+    assert status != 0
+    assert json.loads(run.record.read_text()) == {"old": True}
+
+
 def test_a_record_outside_the_start_folder_is_refused_and_nothing_is_written(
     run: Run, tmp_path: Path
 ) -> None:

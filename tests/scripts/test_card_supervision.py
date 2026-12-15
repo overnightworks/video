@@ -6,40 +6,25 @@ import importlib
 import json
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pytest
 
 from card_supervision import write_fragment, write_replacing
 
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
-
-@pytest.mark.parametrize(
-    "write",
-    [
-        lambda path, number: write_fragment(path, {"cells": {"n": number}}),
-        lambda path, number: write_replacing(
-            path, json.dumps({"cells": {"n": number}})
-        ),
-    ],
-    ids=["a fragment", "the record"],
-)
-def test_a_file_is_whole_or_absent_when_its_rename_is_interrupted(
+def test_a_fragment_is_whole_or_absent_when_its_rename_is_interrupted(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    write: Callable[[Path, int], None],
 ) -> None:
     target = tmp_path / "wire.json"
-    write(target, 1)
+    write_fragment(target, {"cells": {"n": 1}})
 
     def interrupted(*_arguments: object) -> None:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(Path, "replace", interrupted)
     with pytest.raises(KeyboardInterrupt):
-        write(target, 2)
+        write_fragment(target, {"cells": {"n": 2}})
 
     assert json.loads(target.read_text()) == {"cells": {"n": 1}}
 
