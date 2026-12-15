@@ -36,7 +36,7 @@ A SIGKILL of `watch_live` itself leaves its scratch, `watch-live-*` in the tempo
 directory (`$TMPDIR`, else `/tmp`). Its largest entry is the compiler home, which the
 service and the provider use as `HOME` and `TMPDIR`. Beside it lie small state files:
 `turn.log`, the relay's log, which names the per-run user; the identity directory with the
-server key; the relay's port file; the `watch.json`, `.serving` and `.voice` files; and, if
+server key; the relay's port file; `watch.json` and its siblings `watch.serving` and `watch.voice`; and, if
 the command was killed before the relay listened, the relay's credential file (mode 0600).
 Nothing sweeps it: another run may own a directory of that name. Check that no
 `watch_live` is running, then remove the directories of the dead run:
