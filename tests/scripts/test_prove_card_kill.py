@@ -328,10 +328,9 @@ def test_a_top_killed_while_a_group_runs_has_its_service_and_worker_stopped(
     service = run.service_pid()
     group = [service, *card_processes.worker_pids(service)]
     os.kill(command.pid, signal.SIGKILL)
-    bound = GROUP_FOLLOWS_SECONDS
 
     run.finish(command)
-    gone = wait_until(lambda: all(ended(pid) for pid in group), bound)
+    gone = wait_until(lambda: all(ended(pid) for pid in group), GROUP_FOLLOWS_SECONDS)
 
     assert serving
     assert len(group) > 1

@@ -509,7 +509,12 @@ def test_a_service_that_cannot_answer_its_stop_is_gone_within_the_stop_and_kill_
     # A stopped process holds the TERM the stop sends and never acts on it.
     os.kill(service, signal.SIGSTOP)
     os.kill(command.pid, signal.SIGINT)
-    bound = STOP_BOUND_SECONDS + card_stop.KILL_GRACE_SECONDS
+    # The top's own grace kill must not be what ends the group.
+    bound = (
+        STOP_BOUND_SECONDS
+        + card_stop.KILL_GRACE_SECONDS
+        - card_drive.STOP_WITHIN_SECONDS
+    )
 
     gone = wait_until(lambda: all(ended(pid) for pid in group), bound)
     status, error = run.finish(command)
