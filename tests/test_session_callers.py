@@ -21,6 +21,7 @@ from support.session_support import connect, denial, opened, receive, session_ur
 from video_client.session_wire import SessionCreated
 from video_client.wire import (
     AUTHORIZATION_HEADER,
+    BEARER_SCHEME,
     BUSY_RETRY_AFTER_SECONDS,
     SESSIONS_PATH,
     WORKLOAD_TOKEN_HEADER,
@@ -118,6 +119,26 @@ def test_an_upgrade_without_two_valid_tokens_of_a_member_is_refused(
     denied = denial(client, session_url(), headers)
 
     assert (denied.status, denied.code) == expected
+
+
+@pytest.mark.parametrize(
+    "scheme",
+    [BEARER_SCHEME.lower(), BEARER_SCHEME.upper()],
+    ids=["lower-case-scheme", "upper-case-scheme"],
+)
+def test_a_bearer_scheme_in_any_case_is_admitted(
+    client: TestClient, scheme: str
+) -> None:
+    """WIRE-2."""
+    headers = {
+        **valid_headers(),
+        AUTHORIZATION_HEADER: f"{scheme} {person_token()}",
+    }
+
+    with client.websocket_connect(session_url(), headers=headers) as session:
+        created = receive(session)
+
+    assert isinstance(created, SessionCreated)
 
 
 def test_an_upgrade_is_refused_unavailable_while_the_issuer_keys_are_down(

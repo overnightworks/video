@@ -393,10 +393,11 @@ class Runtime:
     def _admit(self, look: str) -> VideoFormat | RefusalCode | None:
         """Take a place on `look` and return the picture it draws, or refuse.
 
-        Returns `None` only for a known look on a serving, undrained provider whose
-        open sessions are below the most admitted while every place is held, some by
-        sessions that have ended: the place comes back once their provider session is
-        closed.
+        Returns `None` only while the look is known and ready, the service serves and
+        is not draining, fewer sessions are open than the most admitted, and every
+        place is held, some by ended sessions. Such a place comes back once its
+        provider session closes, once the close outlasts the lag limit, or at once
+        when the session is cut.
         """
         offer = self._serving()
         if look not in self._looks:
