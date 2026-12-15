@@ -1,0 +1,7 @@
+claim_id = "65be6af54dd9451492cd437cbf812428"
+agent = "Claude 0d4c5a20-f276-4058-b493-557f6daab5b2"
+role = "builder"
+base = "e0c22dba9bbabfe6398f51f69896abc3615ac43c"
+branch = "claude/issue-279-agents-md-s-provider-fetch-and-process-r"
+scope = ["AGENTS.md", "docs/ARCHITECTURE.md", "pyproject.toml"]
+opened_commit = "1d8aa75bd4ed4cd3ff184d23d30cf90dd6974981"
