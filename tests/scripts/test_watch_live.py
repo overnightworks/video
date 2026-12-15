@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import dataclasses
 import json
 import os
 import re
@@ -21,8 +20,6 @@ from websockets.exceptions import ConcurrencyError, ConnectionClosedOK
 import card_drive
 import watch_live
 from card_drive import Session
-from card_processes import KERNEL
-from card_stop import STOP_SIGNALS
 from card_supervision import CAP_SECONDS, KILL_GRACE_SECONDS
 from support.browser_support import PACKAGE_BUILD, opened
 from support.kill_harness import top_command
@@ -34,6 +31,7 @@ from support.prove_card_support import (
     SCRIPTS,
     USED_MB,
     Run,
+    lines,
     write_audio,
 )
 from support.wait_support import wait_until
@@ -41,7 +39,7 @@ from video_client.session_wire import ErrorEvent, SessionCreated, SessionFailure
 from video_client.wire import MAX_OFFER_BYTES, REFUSAL_STATUS, RefusalCode
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable
     from pathlib import Path
 
     from playwright.async_api import Page
@@ -436,39 +434,25 @@ def test_a_card_that_falls_below_the_floor_ends_the_service(
     assert "watchdog breach" in error
 
 
-@pytest.fixture
-def stops_kept() -> Iterator[None]:
-    """Put the stop handlers back after a command that ran in this process."""
-    kept = {stopping: signal.getsignal(stopping) for stopping in STOP_SIGNALS}
-    yield
-    for stopping, handler in kept.items():
-        signal.signal(stopping, handler)
-
-
-@pytest.mark.usefixtures("stops_kept")
-@pytest.mark.parametrize("held", ["the page's", "the relay's"])
+@pytest.mark.parametrize("held", ["--port", "--relay-port"], ids=["page", "relay"])
 def test_a_forwarded_port_another_process_holds_ends_the_command_with_a_failure(
-    held: str,
-    run: Run,
-    given: Callable[..., list[str]],
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    held: str, live: Callable[..., Live], run: Run, tmp_path: Path
 ) -> None:
-    for name, value in run.environment.items():
-        monkeypatch.setenv(name, value)
-    this_process = dataclasses.replace(
-        KERNEL, become_subreaper=lambda: None, list_processes=list
-    )
-    (free,) = card_drive.free_loopback_ports(1)
-    with socket.create_server(("127.0.0.1", 0)) as holder:
-        taken = holder.getsockname()[1]
-        ports = [taken, free] if held == "the page's" else [free, taken]
-        monkeypatch.setattr(watch_live, "free_loopback_ports", lambda _count: ports)
+    release = tmp_path / "release"
+    run.environment["PROBE_RUN_HOLD"] = str(release)
+    command = live(card=True)
+    assert wait_until(run.probe_run_log.exists, APPEARS_WITHIN_SECONDS)
+    forwarded = re.findall(r"(?<!\S)-p (\d+)", run.probe_run_log.read_text())
+    port = re.search(rf"(?<!\S){held} (\d+)", run.probe_run_log.read_text())
+    assert port is not None
+    assert port.group(1) in forwarded
 
-        status = watch_live.main(given(), this_process)
+    with socket.create_server(("127.0.0.1", int(port.group(1)))):
+        release.touch()
+        status, error = command.ended()
 
     assert status != 0
-    assert "probe-run could not forward" in capsys.readouterr().err
+    assert sum("probe-run could not forward" in line for line in lines(error)) == 1
     assert run.processes() == []
 
 
