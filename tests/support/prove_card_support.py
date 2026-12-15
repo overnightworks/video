@@ -517,11 +517,12 @@ class Run:
         return self.launch(self.arguments(*extra))
 
     def launch(self, arguments: list[str]) -> subprocess.Popen[bytes]:
-        """Start `arguments` as the command, in a process group of its own."""
+        """Start `arguments` as the command in the run folder, in its own group."""
         with self.output.open("wb") as output:
             return subprocess.Popen(  # noqa: S603 - this checkout's interpreter and script
                 arguments,
                 env=self.environment,
+                cwd=self.directory,
                 stdout=output,
                 stderr=subprocess.PIPE,
                 start_new_session=True,
