@@ -228,6 +228,7 @@ def test_main_refuses_to_start_on_a_bad_setting_and_names_it(
 def test_main_refuses_to_start_on_a_key_set_url_that_is_not_https_and_names_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """CONFIG-6."""
     config_file = write_caller_config(
         tmp_path, caller_config_text().replace("https://", "http://")
     )
