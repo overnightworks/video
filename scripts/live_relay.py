@@ -2,8 +2,8 @@
 
 The relay speaks TCP on the loopback only and refuses a client without the user and
 password it makes at random for the run. They are the one server of the ICE
-configuration it yields, on the policy `relay`, and no log or command line of the
-relay holds them.
+configuration it yields, on the policy `relay`. No log or command line of the relay
+holds the password; only its verbose log names the user.
 
 The relay's port is chosen by the command that starts the group, which forwards it, and
 reaches the group's process in a file beside the fragment, not as a command option.
