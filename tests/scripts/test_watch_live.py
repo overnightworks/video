@@ -45,10 +45,8 @@ from video_client.session_wire import (
 from video_client.wire import MAX_OFFER_BYTES, REFUSAL_STATUS, RefusalCode
 
 if TYPE_CHECKING:
-    import subprocess
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable
     from pathlib import Path
-    from typing import IO
 
     from playwright.async_api import Page
 
@@ -490,17 +488,16 @@ def test_a_host_without_coturn_is_refused_before_any_service_starts(
 def test_a_relay_that_does_not_listen_leaves_no_credential_file_in_the_scratch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    binaries = tmp_path / "bin"
+    binaries.mkdir()
+    seen = tmp_path / "seen"
+    stand_in = binaries / live_relay.RELAY_PROGRAM
+    stand_in.write_text(
+        f'#!/bin/sh\nprintf "%s %s" "$2" "$(stat -c %a "$2")" > {seen}\n'
+    )
+    stand_in.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{binaries}:{os.environ['PATH']}")
     monkeypatch.setattr(live_relay, "RELAY_READY_SECONDS", 0.5)
-    started = live_relay.started_below_this_process
-    accounts: list[str] = []
-
-    def start(
-        command: Sequence[str], environment: Mapping[str, str], output: IO[bytes]
-    ) -> subprocess.Popen[bytes]:
-        accounts.append(command[command.index("-c") + 1])
-        return started(command, environment, output)
-
-    monkeypatch.setattr(live_relay, "started_below_this_process", start)
     with socket.socket() as holder:
         holder.bind(("127.0.0.1", 0))
 
@@ -509,7 +506,7 @@ def test_a_relay_that_does_not_listen_leaves_no_credential_file_in_the_scratch(
             live_relay.running_relay(holder.getsockname()[1], tmp_path),
         ):
             pass
-    assert accounts == [str(tmp_path / "turn.conf")]
+    assert seen.read_text() == f"{tmp_path / 'turn.conf'} 600"
     assert not (tmp_path / "turn.conf").exists()
 
 
