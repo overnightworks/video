@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Final, NamedTuple
 import pytest
 
 from support.prove_card_support import COMMAND
+from support.wait_support import ENDS_WITHIN_SECONDS
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -24,7 +25,6 @@ PULL_IMAGE: Final = COMMAND.with_name("pull_image.py")
 IMAGE: Final = "ghcr.io/example/video:1.2.3"
 CREDENTIAL: Final = "ghp_secret-token-value"
 LOGIN: Final = "octocat"
-WITHIN_SECONDS: Final = 60
 
 # The stand-ins fail a step named in STAND_IN_FAILS, and a pull holds on a fifo the
 # test names in STAND_IN_HOLD after it has written to the fifo named in STAND_IN_HELD.
@@ -127,7 +127,7 @@ class Pull:
         """Return once the pull has started and waits."""
         descriptor = os.open(self.held, os.O_RDONLY | os.O_NONBLOCK)
         try:
-            ready, _, _ = select.select([descriptor], [], [], WITHIN_SECONDS)
+            ready, _, _ = select.select([descriptor], [], [], ENDS_WITHIN_SECONDS)
         finally:
             os.close(descriptor)
         assert ready, "the pull never started"
@@ -164,7 +164,7 @@ def test_a_pull_logs_in_and_pulls_inside_one_directory_that_is_gone_afterwards(
     pull: Pull,
 ) -> None:
     command = pull.start()
-    output, error = command.communicate(timeout=WITHIN_SECONDS)
+    output, error = command.communicate(timeout=ENDS_WITHIN_SECONDS)
 
     login, pulled = pull.docker_calls()
     assert command.returncode == 0
@@ -196,7 +196,7 @@ def test_a_failed_step_ends_with_one_line_naming_it_and_leaves_nothing(
 ) -> None:
     pull.fail(stand_in)
     command = pull.start()
-    output, error = command.communicate(timeout=WITHIN_SECONDS)
+    output, error = command.communicate(timeout=ENDS_WITHIN_SECONDS)
 
     assert command.returncode != 0
     assert len(error.splitlines()) == 1
@@ -209,7 +209,7 @@ def test_a_failed_step_ends_with_one_line_naming_it_and_leaves_nothing(
 def test_a_missing_tool_ends_with_one_line_naming_it(pull: Pull) -> None:
     (pull.binaries / "gh").unlink()
     command = pull.start()
-    _, error = command.communicate(timeout=WITHIN_SECONDS)
+    _, error = command.communicate(timeout=ENDS_WITHIN_SECONDS)
 
     assert command.returncode != 0
     assert len(error.splitlines()) == 1
@@ -227,7 +227,7 @@ def test_a_stop_during_the_pull_ends_the_run_and_removes_the_directory(
     pull.wait_until_held()
 
     command.send_signal(stop)
-    output, error = command.communicate(timeout=WITHIN_SECONDS)
+    output, error = command.communicate(timeout=ENDS_WITHIN_SECONDS)
 
     assert command.returncode == 128 + stop
     assert CREDENTIAL not in output + error

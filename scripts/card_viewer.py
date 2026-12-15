@@ -30,6 +30,7 @@ from card_record import (
     not_measured,
     value_of,
 )
+from video_service.media import VIDEO_CLOCK_RATE
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
@@ -43,7 +44,6 @@ if TYPE_CHECKING:
 
 FIRST_FRAME_WITHIN_SECONDS: Final = 15.0
 CLOSE_WITHIN_SECONDS: Final = 1.0
-VIDEO_CLOCK_HZ: Final = 90_000
 LOUD_PEAK: Final = 2_000
 SAMPLE_BYTES: Final = 2
 SHEET_INTERVAL_SECONDS: Final = 0.5
@@ -259,7 +259,7 @@ def figures(
     viewer: Viewer, *, sentence: Window, idle: Window, frame_rate: int, dry_run: bool
 ) -> dict[str, object]:
     """One viewer's frames per second in a sentence and between, silence and gaps."""
-    gap_ticks = GAP_FRAME_PERIODS * VIDEO_CLOCK_HZ / frame_rate
+    gap_ticks = GAP_FRAME_PERIODS * VIDEO_CLOCK_RATE / frame_rate
     steps = viewer.timestamp_steps()
     width, height = viewer.received.frame_size
     return {
@@ -276,7 +276,7 @@ def figures(
         "loud_audio_frames_between_sentences": value_of(viewer.loud_frames_in(idle)),
         "video_timestamp_gaps": value_of(sum(step > gap_ticks for step in steps)),
         "longest_video_timestamp_gap_ms": value_of(
-            round(max(steps, default=0) * 1000 / VIDEO_CLOCK_HZ)
+            round(max(steps, default=0) * 1000 / VIDEO_CLOCK_RATE)
         ),
         "frame_size": value_of({"width": width, "height": height}),
     }

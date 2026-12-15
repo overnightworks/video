@@ -24,7 +24,7 @@ from support.prove_card_support import (
     ended,
     marked_processes,
 )
-from support.wait_support import wait_until
+from support.wait_support import ENDS_WITHIN_SECONDS, wait_until
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -34,7 +34,6 @@ if TYPE_CHECKING:
     from card_drive import Service
 
 MARKER: Final = "CARD_DRIVE_TEST_MARKER"
-ENDS_WITHIN_SECONDS: Final = 60
 # Holds the service the way the proof does and reports the pids it should take with it.
 SERVICE_HOLDER: Final = """
 import json

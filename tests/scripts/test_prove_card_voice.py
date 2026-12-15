@@ -18,6 +18,7 @@ import pytest
 
 import card_drive
 import card_processes
+import card_stop
 import card_voice
 from card_record import (
     VOICE_LINES,
@@ -47,9 +48,7 @@ FINAL_ROUTES: Final = 2
 LONG_SECONDS: Final = 120
 VOICE_USED_MB: Final = USED_MB + 3000
 GROWTH_BEYOND_THE_CAP_MB: Final = 500
-TOP_ENDS_WITHIN_SECONDS: Final = (
-    card_drive.STOP_WITHIN_SECONDS + card_drive.KILL_MARGIN_SECONDS + 15
-)
+VOICE_TOP_ENDS_WITHIN_SECONDS: Final = card_stop.KILL_GRACE_SECONDS + 15
 NOISE_BYTES: Final = 300_000
 
 
@@ -408,9 +407,9 @@ def test_a_top_killed_outright_leaves_no_voice_and_no_face(
     run.finish(command)
 
     assert waiting
-    assert wait_until(run.voice_was_told_to_end, TOP_ENDS_WITHIN_SECONDS)
-    assert wait_until(lambda: not run.voice_alive(), TOP_ENDS_WITHIN_SECONDS)
-    assert wait_until(lambda: run.processes() == [], TOP_ENDS_WITHIN_SECONDS)
+    assert wait_until(run.voice_was_told_to_end, VOICE_TOP_ENDS_WITHIN_SECONDS)
+    assert wait_until(lambda: not run.voice_alive(), VOICE_TOP_ENDS_WITHIN_SECONDS)
+    assert wait_until(lambda: run.processes() == [], VOICE_TOP_ENDS_WITHIN_SECONDS)
 
 
 def test_a_voice_that_ignores_term_is_killed_after_its_grace(run: Run) -> None:

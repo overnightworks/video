@@ -20,19 +20,18 @@ import pytest
 from support.prove_card_support import (
     APPEARS_WITHIN_SECONDS,
     GONE_WITHIN_SECONDS,
-    SCRIPTS,
+    STAND_IN_PYTHON_PATH,
     ended,
     marked_processes,
     process_state,
 )
-from support.wait_support import wait_until
+from support.wait_support import ENDS_WITHIN_SECONDS, wait_until
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
 MARKER: Final = "CARD_PROCESSES_TEST_MARKER"
-ENDS_WITHIN_SECONDS: Final = 60
 TREE_PROCESSES: Final = 6
 PARENT_OF_A_SLEEPER: Final = """
 import subprocess
@@ -62,14 +61,14 @@ import time
 from pathlib import Path
 
 import card_processes
+from support.wait_support import wait_until
 
 directory = Path(sys.argv[1])
 mode = sys.argv[2]
 
 
 def wait_for(name):
-    while not (directory / name).exists():
-        time.sleep(0.01)
+    assert wait_until((directory / name).exists, ENDS_WITHIN_SECONDS, poll_seconds=0.01)
 
 
 def report(result):
@@ -241,7 +240,7 @@ class StandInTop:
         self.script.write_text(script)
         self.environment = os.environ | {
             MARKER: self.marker,
-            "PYTHONPATH": str(SCRIPTS),
+            "PYTHONPATH": STAND_IN_PYTHON_PATH,
         }
         self.process: subprocess.Popen[bytes] | None = None
 
@@ -288,6 +287,7 @@ def top(tmp_path: Path) -> Iterator[StandInTop]:
     children = (
         f"PARENT_OF_A_SLEEPER = {PARENT_OF_A_SLEEPER!r}\n"
         f"NAMED_WITH_A_SPLIT_LETTER = {NAMED_WITH_A_SPLIT_LETTER!r}\n"
+        f"ENDS_WITHIN_SECONDS = {ENDS_WITHIN_SECONDS}\n"
     )
     stand_in = StandInTop(tmp_path, children + STAND_IN_TOP)
     yield stand_in
