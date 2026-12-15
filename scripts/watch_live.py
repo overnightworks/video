@@ -547,9 +547,10 @@ def _under_probe_run(
     if status not in {0, None, *PROBE_RUN_UNSTARTED_STATUSES} and not (
         child_began(fragment) or supervision.stops.recorded
     ):
+        named, holder = _unforwardable(page_port, relay_port)
         print(
-            f"probe-run could not forward {_unforwardable(page_port, relay_port)} "
-            f"(status {status}); another process may hold it",
+            f"probe-run could not forward {named} "
+            f"(status {status}); another process may hold {holder}",
             file=sys.stderr,
         )
     return status
@@ -564,14 +565,14 @@ def _bindable(port: int) -> bool:
     return True
 
 
-def _unforwardable(page_port: int, relay_port: int) -> str:
-    """The forwarded port(s) that cannot be bound now; both when neither is told."""
+def _unforwardable(page_port: int, relay_port: int) -> tuple[str, str]:
+    """The forwarded port that cannot be bound now, or both when neither is told."""
     page = f"the page's port {page_port}"
     relay = f"the relay's port {relay_port}"
     return {
-        (False, True): page,
-        (True, False): relay,
-    }.get((_bindable(page_port), _bindable(relay_port)), f"{page} or {relay}")
+        (False, True): (page, "it"),
+        (True, False): (relay, "it"),
+    }.get((_bindable(page_port), _bindable(relay_port)), (f"{page} or {relay}", "one"))
 
 
 def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) -> int:
