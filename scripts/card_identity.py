@@ -224,8 +224,6 @@ def throwaway_identity(
 ) -> Iterator[Identity]:
     """Serve the issuer and the looks `looks` on `host` until the block ends.
 
-    The certificates and the served files are written under `directory`.
-
     `alpha_image` is served unchanged as the look `alpha`, in place of its square, when
     `looks` has it.
     """
