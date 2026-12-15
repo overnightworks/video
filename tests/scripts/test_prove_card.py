@@ -443,6 +443,16 @@ def test_a_bad_input_ends_the_command_with_one_line_before_any_group_starts(
     assert run.processes() == []
 
 
+def test_a_record_write_that_fails_leaves_the_old_record_whole(run: Run) -> None:
+    run.record.write_text('{"old": true}')
+    run.record.with_name(f"{run.record.name}.tmp").mkdir()
+
+    status, _error = run.finish(run.start("--dry-run", "--cells", "viewers"))
+
+    assert status != 0
+    assert json.loads(run.record.read_text()) == {"old": True}
+
+
 def test_a_record_outside_the_start_folder_is_refused_and_nothing_is_written(
     run: Run, tmp_path: Path
 ) -> None:
@@ -471,7 +481,7 @@ def test_a_record_below_the_start_folder_is_written(run: Run) -> None:
 
 def test_a_service_that_stops_in_time_takes_its_worker_with_it(tmp_path: Path) -> None:
     with (
-        card_identity.throwaway_identity(tmp_path) as identity,
+        card_identity.throwaway_identity(tmp_path, card_drive.HOST) as identity,
         card_drive.running_service(
             identity,
             tmp_path / "service.log",
@@ -491,7 +501,7 @@ def test_a_service_that_stops_in_time_takes_its_worker_with_it(tmp_path: Path) -
 
 def _stop_a_service_that_cannot_stop(directory: Path, pids: list[int]) -> None:
     with (
-        card_identity.throwaway_identity(directory) as identity,
+        card_identity.throwaway_identity(directory, card_drive.HOST) as identity,
         card_drive.running_service(
             identity,
             directory / "service.log",

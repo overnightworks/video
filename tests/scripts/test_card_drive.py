@@ -49,7 +49,7 @@ import card_processes
 
 directory = Path(sys.argv[1])
 with (
-    card_identity.throwaway_identity(directory) as identity,
+    card_identity.throwaway_identity(directory, card_drive.HOST) as identity,
     card_drive.running_service(
         identity,
         directory / "service.log",
@@ -126,7 +126,7 @@ def service_on(
 def service(tmp_path: Path) -> Iterator[tuple[Service, card_identity.Identity]]:
     """A running service on the fake provider, with the identity its callers use."""
     with (
-        card_identity.throwaway_identity(tmp_path) as identity,
+        card_identity.throwaway_identity(tmp_path, card_drive.HOST) as identity,
         service_on(tmp_path, identity) as running,
     ):
         yield running, identity
@@ -164,7 +164,7 @@ def test_a_service_that_does_not_become_ready_is_a_drive_error_and_leaves_no_pro
     monkeypatch.setenv(MARKER, marker)
 
     with (
-        card_identity.throwaway_identity(tmp_path) as identity,
+        card_identity.throwaway_identity(tmp_path, card_drive.HOST) as identity,
         pytest.raises(card_drive.DriveError, match=message),
         service_on(tmp_path, identity, provider),
     ):

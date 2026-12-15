@@ -38,7 +38,7 @@ from card_cells import (
     Hold,
 )
 from card_contention import cpu_set
-from card_drive import running_service
+from card_drive import HOST, running_service
 from card_identity import throwaway_identity
 from card_inputs import (
     FAKE_PROVIDER,
@@ -76,11 +76,13 @@ from card_supervision import (
     become_subreaper,
     begun_child,
     checked_fragment,
+    compiler_home,
     ended_below,
     read_fragment,
     service_started_file,
     started_under_probe_run,
     write_fragment,
+    write_replacing,
 )
 from card_voice import (
     VOICE_CELL,
@@ -362,7 +364,7 @@ def run_group(
     cells: dict[str, object] = {}
     with (
         voice_of_group(group.kind, arguments) as voice,
-        throwaway_identity(scratch, arguments.look_image_bytes) as identity,
+        throwaway_identity(scratch, HOST, arguments.look_image_bytes) as identity,
         start_service(
             identity,
             log,
@@ -400,14 +402,9 @@ def run_group(
     return outcome
 
 
-def _compiler_home(run_directory: Path) -> Path:
-    """The run's one compiler home, in the temporary directory every group shares."""
-    return run_directory / "compiler-home"
-
-
 def _compiler_home_at_start(run_directory: Path) -> CompilerHome:
     """Whether the compiler home holds an entry an earlier service wrote."""
-    held = any(_compiler_home(run_directory).iterdir())
+    held = any(compiler_home(run_directory).iterdir())
     return CompilerHome.FILLED if held else CompilerHome.EMPTY
 
 
@@ -418,7 +415,7 @@ def _child(name: str, arguments: argparse.Namespace) -> int:
         # Inherited by the service, its provider and the busy workers started below.
         os.sched_setaffinity(0, arguments.cpus)
     outcome = run_group(
-        name, arguments, identity_directory, _compiler_home(arguments.fragment.parent)
+        name, arguments, identity_directory, compiler_home(arguments.fragment.parent)
     )
     return 0 if outcome is GroupOutcome.DONE else 1
 
@@ -657,7 +654,7 @@ def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) ->
         signal.signal(stopping, _interrupted)
     gathered = _Gathered()
     with tempfile.TemporaryDirectory(prefix="prove-card-record-") as scratch:
-        _compiler_home(Path(scratch)).mkdir()
+        compiler_home(Path(scratch)).mkdir()
         for group in _groups(arguments):
             _gather(group, arguments, Path(scratch), gathered, control)
     record = closed_record(
@@ -665,7 +662,7 @@ def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) ->
         cells=gathered.recorded_cells,
         services=gathered.services,
     )
-    arguments.record.write_text(json.dumps(record, indent=2) + "\n")
+    write_replacing(arguments.record, json.dumps(record, indent=2) + "\n")
     print(f"record written to {arguments.record}")
     for name in gathered.files:
         print(f"beside it: {arguments.record.with_name(name)}")

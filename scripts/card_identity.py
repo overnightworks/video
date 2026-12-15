@@ -49,7 +49,6 @@ _ALGORITHM: Final = "RS256"
 _KEY_BITS: Final = 2048
 _TOKEN_SECONDS: Final = 300
 _CERTIFICATE_DAYS: Final = 1
-_HOST: Final = "127.0.0.1"
 _LOOK_SIZE: Final = (16, 16)
 _AUTHORITY_USAGE: Final = dict.fromkeys(
     (
@@ -136,7 +135,7 @@ def _builder(
     )
 
 
-def _write_chain(directory: Path) -> tuple[Path, Path, Path]:
+def _write_chain(directory: Path, host: str) -> tuple[Path, Path, Path]:
     """Write the authority's certificate and a server certificate and key it signed."""
     authority_key = ec.generate_private_key(ec.SECP256R1())
     authority = (
@@ -151,9 +150,9 @@ def _write_chain(directory: Path) -> tuple[Path, Path, Path]:
     )
     server_key = ec.generate_private_key(ec.SECP256R1())
     server = (
-        _builder(_name(_HOST), authority.subject, server_key)
+        _builder(_name(host), authority.subject, server_key)
         .add_extension(
-            x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(_HOST))]),
+            x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(host))]),
             critical=False,
         )
         .add_extension(
@@ -219,10 +218,11 @@ def _configuration(issuer: str, key_set_url: str) -> str:
 @contextmanager
 def throwaway_identity(
     directory: Path,
+    host: str,
     alpha_image: bytes | None = None,
     looks: Sequence[str] = LOOK_NAMES,
 ) -> Iterator[Identity]:
-    """Serve the issuer and the looks `looks` under `directory` until the block ends.
+    """Serve the issuer and the looks `looks` on `host` until the block ends.
 
     `alpha_image` is served unchanged as the look `alpha`, in place of its square, when
     `looks` has it.
@@ -242,13 +242,13 @@ def throwaway_identity(
     files = {_KEY_SET_PATH: json.dumps({"keys": [jwk]}).encode()} | {
         f"{LOOKS_PATH}{name}": data for name, data in images.items()
     }
-    ca_file, chain_file, key_file = _write_chain(directory)
+    ca_file, chain_file, key_file = _write_chain(directory, host)
     tls = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     tls.minimum_version = ssl.TLSVersion.TLSv1_2
     tls.load_cert_chain(chain_file, key_file)
-    server = ThreadingHTTPServer((_HOST, 0), _handler(files))
+    server = ThreadingHTTPServer((host, 0), _handler(files))
     server.socket = tls.wrap_socket(server.socket, server_side=True)
-    base = f"https://{_HOST}:{server.server_address[1]}"
+    base = f"https://{host}:{server.server_address[1]}"
     config_file = directory / "callers.toml"
     issuer = base + _ISSUER_PATH
     config_file.write_text(_configuration(issuer, base + _KEY_SET_PATH))

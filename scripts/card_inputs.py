@@ -41,9 +41,14 @@ class Audio:
     pcm: bytes
 
     @property
+    def samples(self) -> int:
+        """How many samples the audio holds."""
+        return len(self.pcm) // BYTES_PER_SAMPLE
+
+    @property
     def milliseconds(self) -> int:
         """The audio's length."""
-        return len(self.pcm) * 1000 // (BYTES_PER_SAMPLE * self.rate)
+        return self.samples * 1000 // self.rate
 
 
 def read_audio(path: Path) -> Audio:

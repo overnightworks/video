@@ -77,6 +77,7 @@ from card_supervision import (
     begun_child,
     checked_fragment,
     child_began,
+    compiler_home,
     ended_below,
     relay_port_file,
     service_started_file,
@@ -477,13 +478,13 @@ def _child(arguments: argparse.Namespace) -> int:
     with (
         running_relay(relay_port, arguments.fragment.parent) as ice,
         throwaway_identity(
-            identity_directory, look_image, looks=LOOK_NAMES[:1]
+            identity_directory, HOST, look_image, looks=LOOK_NAMES[:1]
         ) as identity,
         running_service(
             identity,
             arguments.log,
             max_lag_ms=MAX_LAG_MS,
-            compiler_home=arguments.fragment.parent / "compiler-home",
+            compiler_home=compiler_home(arguments.fragment.parent),
             service_started_file=service_started_file(arguments.fragment),
             provider=_provider_of(arguments),
         ) as service,
@@ -559,7 +560,7 @@ def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) ->
         else GroupWatch(read_card_memory, CARD_MEMORY_MB, int(FREE_MEMORY_LINE.limit))
     )
     with tempfile.TemporaryDirectory(prefix="watch-live-") as scratch:
-        (Path(scratch) / "compiler-home").mkdir()
+        compiler_home(Path(scratch)).mkdir()
         # Only its name is used: the files beside it are the service-started file, the
         # identity directory and the relay's port file, which the parent writes.
         fragment = Path(scratch) / "watch.json"

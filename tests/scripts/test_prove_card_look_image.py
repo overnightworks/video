@@ -11,6 +11,7 @@ import httpx2
 import pytest
 from PIL import Image
 
+import card_drive
 import card_identity
 from support.images import picture
 from video_service.config import Settings
@@ -38,7 +39,9 @@ def test_the_given_image_is_served_unchanged_as_alpha_and_beta_stays_a_square(
 ) -> None:
     face = picture(32, 24, fmt="JPEG").data
 
-    with card_identity.throwaway_identity(tmp_path, alpha_image=face) as identity:
+    with card_identity.throwaway_identity(
+        tmp_path, card_drive.HOST, alpha_image=face
+    ) as identity:
         alpha, alpha_digest = _served(identity, "alpha")
         beta, _ = _served(identity, "beta")
 
@@ -49,7 +52,7 @@ def test_the_given_image_is_served_unchanged_as_alpha_and_beta_stays_a_square(
 
 
 def test_without_an_image_both_looks_are_squares(tmp_path: Path) -> None:
-    with card_identity.throwaway_identity(tmp_path) as identity:
+    with card_identity.throwaway_identity(tmp_path, card_drive.HOST) as identity:
         served = [_served(identity, name)[0] for name in card_identity.LOOK_NAMES]
 
     for data in served:
@@ -58,7 +61,9 @@ def test_without_an_image_both_looks_are_squares(tmp_path: Path) -> None:
 
 
 def test_only_the_looks_asked_for_are_in_the_looks_file(tmp_path: Path) -> None:
-    with card_identity.throwaway_identity(tmp_path, looks=("beta",)) as identity:
+    with card_identity.throwaway_identity(
+        tmp_path, card_drive.HOST, looks=("beta",)
+    ) as identity:
         assert list(read_look_file(identity.looks_file)) == ["beta"]
 
 

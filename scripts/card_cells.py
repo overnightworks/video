@@ -37,7 +37,6 @@ from card_record import (
 from card_viewer import Recording, attached, clear_figure, figures
 from card_voice import VOICE_CELL, VOICE_GROUP, exited_while_rendering
 from video_client.session_wire import (
-    BYTES_PER_SAMPLE,
     OutputAudioBufferCleared,
     OutputAudioBufferStarted,
     OutputAudioBufferStopped,
@@ -98,12 +97,11 @@ def _sentence_figures(
     line: dict[str, object], audio: Audio, frame_rate: int, *, dry_run: bool
 ) -> dict[str, object]:
     """What a sentence's own log line says, against the frames its audio fills."""
-    samples = len(audio.pcm) // BYTES_PER_SAMPLE
     return (
         {name: value_of(line[name]) for name in _SENTENCE_COLUMNS}
         | {
             "frames_the_audio_needs": value_of(
-                periods_filled(samples, audio.rate, frame_rate)
+                periods_filled(audio.samples, audio.rate, frame_rate)
             )
         }
         | {
