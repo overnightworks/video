@@ -18,8 +18,10 @@ permissions:
 jobs:
   video:
     name: "Video: lint, tests"
-    # The card proof's stand-in forms a user namespace through pasta; the passt of Ubuntu 24.04
-    # has no AppArmor profile that allows it under the runner's restriction of user namespaces.
+    # The stand-in for probe-run, which the card proof's and the live page's tests run their
+    # commands through (this job and the browser layer), forms a user namespace through pasta;
+    # the passt of Ubuntu 24.04 has no AppArmor profile that allows it under the runner's
+    # restriction of user namespaces.
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -193,7 +195,8 @@ jobs:
 
   browser-layer:
     name: "Video: browser layer"
-    runs-on: ubuntu-24.04
+    # The stand-in's user namespace needs the runner of the video job; its reason stands there.
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - name: Check out the event commit
