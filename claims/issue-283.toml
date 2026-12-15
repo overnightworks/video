@@ -1,7 +1,0 @@
-claim_id = "01eadf3dd51a4a01b77692cb62784d41"
-agent = "Claude 0d4c5a20-f276-4058-b493-557f6daab5b2"
-role = "builder"
-base = "e76849bbd5206eecd9670d4aeda23ebe497c5cf3"
-branch = "claude/issue-283-watch-live-ends-quietly-and-names-the-po"
-scope = ["docs/runbooks/watch-live.md", "scripts/watch_live.py", "tests/scripts/test_watch_live.py"]
-opened_commit = "ee81a0556175ed21de7836c843d828439cab6143"
