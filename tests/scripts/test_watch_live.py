@@ -21,7 +21,7 @@ import card_drive
 import live_relay
 import watch_live
 from card_drive import Session
-from card_supervision import CAP_SECONDS, KILL_GRACE_SECONDS
+from card_supervision import CAP_SECONDS, KILL_GRACE_SECONDS, relay_port_file
 from support.browser_support import PACKAGE_BUILD, opened
 from support.kill_harness import top_command
 from support.prove_card_support import (
@@ -508,6 +508,44 @@ def test_a_relay_that_ends_without_listening_leaves_no_credential_file_in_the_sc
             pass
     assert seen.read_text() == f"{tmp_path / 'turn.conf'} 600"
     assert not (tmp_path / "turn.conf").exists()
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param("", id="empty"),
+        pytest.param("not a port", id="text"),
+        pytest.param("-5000", id="negative"),
+        pytest.param("5000.0", id="fraction"),
+        pytest.param("0x1388", id="hexadecimal"),
+        pytest.param("\u0665\u0660\u0660\u0660", id="non-ascii-digits"),
+        pytest.param(str(watch_live.MIN_RELAY_PORT - 1), id="below-the-range"),
+        pytest.param(str(watch_live.MAX_RELAY_PORT + 1), id="above-the-range"),
+        pytest.param("5000 --no-auth", id="trailing-argument"),
+    ],
+)
+def test_a_relay_port_file_that_holds_no_port_in_range_is_refused_with_one_line(
+    tmp_path: Path, content: str
+) -> None:
+    fragment = tmp_path / "fragment.html"
+    relay_port_file(fragment).write_text(content)
+
+    with pytest.raises(SystemExit, match=r"^the relay port file holds [^\n]*$"):
+        watch_live.checked_relay_port(fragment)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [str(watch_live.MIN_RELAY_PORT), str(watch_live.MAX_RELAY_PORT)],
+    ids=["lowest", "highest"],
+)
+def test_a_relay_port_file_with_a_port_in_range_gives_that_port(
+    tmp_path: Path, content: str
+) -> None:
+    fragment = tmp_path / "fragment.html"
+    relay_port_file(fragment).write_text(content)
+
+    assert watch_live.checked_relay_port(fragment) == int(content)
 
 
 @pytest.fixture

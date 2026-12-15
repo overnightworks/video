@@ -120,6 +120,8 @@ PAGE_CLOSE_SECONDS: Final = 2
 # `timeout`'s status for a command it ended at the cap.
 CAP_STATUS: Final = 124
 GROUP_NAME: Final = "watch"
+MIN_RELAY_PORT: Final = 1024
+MAX_RELAY_PORT: Final = 65535
 # The statuses `probe-run` ends with itself before it starts the command: bad arguments,
 # the starter gone, a missing namespace tool, the load wait expired and an interrupt in
 # the wait. It prints its reason for each.
@@ -454,11 +456,24 @@ def _checked(arguments: argparse.Namespace) -> tuple[dict[str, Audio], bytes | N
     return audio, checked_look_image(arguments.look_image)
 
 
+def checked_relay_port(fragment: Path) -> int:
+    """The relay's port the group's starter left for this process, or one line."""
+    text = relay_port_file(fragment).read_text()
+    port = int(text) if text.isascii() and text.isdecimal() else 0
+    if not MIN_RELAY_PORT <= port <= MAX_RELAY_PORT:
+        message = (
+            f"the relay port file holds {text[:20]!r}, not a decimal port from "
+            f"{MIN_RELAY_PORT} to {MAX_RELAY_PORT}"
+        )
+        raise SystemExit(message)
+    return port
+
+
 def _child(arguments: argparse.Namespace) -> int:
     """Run the relay, the service and the page where `probe-run` started them."""
     identity_directory = begun_child(arguments.fragment)
     audio, look_image = _checked(arguments)
-    relay_port = int(relay_port_file(arguments.fragment).read_text())
+    relay_port = checked_relay_port(arguments.fragment)
     with (
         running_relay(relay_port, arguments.fragment.parent) as ice,
         throwaway_identity(
