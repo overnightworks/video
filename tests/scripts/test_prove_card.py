@@ -344,6 +344,7 @@ def test_a_finished_run_leaves_each_groups_log_beside_the_record_and_prints_the_
     command = subprocess.run(  # noqa: S603 - this checkout's interpreter and script
         run.arguments("--dry-run", "--cells", "viewer"),
         env=run.environment,
+        cwd=run.directory,
         capture_output=True,
         text=True,
         check=True,
