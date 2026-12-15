@@ -8,6 +8,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from packages.client.tests.support.kernel_support import (
+    address_of,
+    connect_times_out,
+    reads_time_out,
+    resolves_to,
+)
 from video_client.health import UnexpectedStatus, fetch_health
 from video_client.outcomes import Cut, Malformed, OverCap, PastDeadline, Unreachable
 from video_client.wire import HEALTH_PATH, Health
@@ -23,6 +29,10 @@ pytestmark = pytest.mark.integration
 
 DEADLINE_SECONDS = 0.5
 MARGIN_SECONDS = 3.0
+# Passed by the time the connect arms its timeout: the resolver alone takes longer.
+SPENT_DEADLINE_SECONDS = 1e-9
+# An address reserved for documentation, which the fakes never connect to.
+DOCUMENTATION_HOST = "192.0.2.1"
 GENEROUS_DEADLINE_SECONDS = 30.0
 CAP_BYTES = 64 * 1024
 
@@ -156,7 +166,7 @@ def test_an_answer_that_is_not_http_is_malformed(raw_listener: RawListener) -> N
 
 
 def test_a_server_that_stalls_is_past_the_deadline(raw_listener: RawListener) -> None:
-    """WIRE-12."""
+    """WIRE-12 and WIRE-15."""
     with raw_listener(_stalls) as (base_url, _):
         began = time.monotonic()
         outcome = _fetch(base_url, deadline_seconds=DEADLINE_SECONDS)
@@ -168,13 +178,59 @@ def test_a_server_that_stalls_is_past_the_deadline(raw_listener: RawListener) ->
 def test_a_response_that_never_stops_arriving_is_past_the_deadline(
     raw_listener: RawListener,
 ) -> None:
-    """WIRE-12."""
+    """WIRE-12 and WIRE-15."""
     with raw_listener(_floods_trailers) as (base_url, _):
         began = time.monotonic()
         outcome = _fetch(base_url, deadline_seconds=DEADLINE_SECONDS)
 
     assert outcome == PastDeadline()
     assert time.monotonic() - began < DEADLINE_SECONDS + MARGIN_SECONDS
+
+
+def test_a_deadline_spent_before_the_connect_is_past_the_deadline(
+    raw_listener: RawListener,
+) -> None:
+    """WIRE-15."""
+    with raw_listener(_ok(_HEALTH)) as (base_url, _):
+        outcome = _fetch(base_url, deadline_seconds=SPENT_DEADLINE_SECONDS)
+
+    assert outcome == PastDeadline()
+
+
+@pytest.mark.parametrize(
+    ("timed_out_count", "expected"),
+    [(2, Unreachable()), (1, Health.model_validate(_HEALTH))],
+    ids=[
+        "every-address-times-out-is-unreachable",
+        "one-address-times-out-the-next-answers",
+    ],
+)
+def test_a_connect_the_kernel_times_out_is_unreachable_after_every_address(
+    timed_out_count: int,
+    expected: HealthOutcome,
+    raw_listener: RawListener,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WIRE-16."""
+    with raw_listener(_ok(_HEALTH)) as (base_url, _):
+        listener = address_of(base_url)
+        silent = (DOCUMENTATION_HOST, listener[1])
+        resolves_to(monkeypatch, silent, listener)
+        connect_times_out(monkeypatch, *(silent, listener)[:timed_out_count])
+        outcome = _fetch(base_url)
+
+    assert outcome == expected
+
+
+def test_a_read_the_kernel_times_out_once_connected_is_cut(
+    raw_listener: RawListener, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """WIRE-15 and WIRE-16."""
+    with raw_listener(_ok(_HEALTH)) as (base_url, _):
+        reads_time_out(monkeypatch, address_of(base_url))
+        outcome = _fetch(base_url)
+
+    assert outcome == Cut()
 
 
 def test_a_body_above_the_cap_is_over_the_cap(raw_listener: RawListener) -> None:
