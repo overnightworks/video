@@ -441,9 +441,10 @@ def test_a_bad_input_ends_the_command_with_one_line_before_any_group_starts(
 
 
 def test_a_record_outside_the_start_folder_is_refused_and_nothing_is_written(
-    run: Run, tmp_path_factory: pytest.TempPathFactory
+    run: Run, tmp_path: Path
 ) -> None:
-    outside = tmp_path_factory.mktemp("outside")
+    outside = tmp_path.with_name(f"{tmp_path.name}-outside")
+    outside.mkdir()
     run.record = outside / "record.json"
 
     status, error = run.finish(run.start("--dry-run"))
