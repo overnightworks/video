@@ -1,8 +1,0 @@
-claim_id = "bfe7fd70701e4eff972a7fa3b990ab6b"
-agent = "Claude 0d4c5a20-f276-4058-b493-557f6daab5b2"
-role = "builder"
-base = "09671736253ed01239fd0269dc554e3cf9686dc2"
-branch = "claude/issue-282-the-service-takes-the-bearer-scheme-and"
-scope = ["docs/wire.md", "packages/client/src/video_client/wire.py", "packages/client/tests", "src/video_service/callers.py", "src/video_service/refusals.py", "src/video_service/runtime.py", "tests/test_app_refusals.py", "tests/test_session_callers.py"]
-opened_commit = "d9d1556f8ed54bd6ce2c0e68b571ac1384af9383"
-whole_reason = "One wire value moves to its owner: the client's new exports, the service modules that stop spelling them and the tests that pin them change together."
