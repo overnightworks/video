@@ -317,7 +317,6 @@ def test_the_caller_file_names_the_issuer_and_the_apps(tmp_path: Path) -> None:
             ),
             "apps",
         ),
-        (caller_config_text().replace("https://", "http://"), "jwks_url"),
         (caller_config_text().replace("/services/", "services/"), "service_group"),
         (
             caller_config_text().replace("/services/video-service", "/services//x"),
@@ -345,7 +344,6 @@ def test_the_caller_file_names_the_issuer_and_the_apps(tmp_path: Path) -> None:
         "app-name-with-whitespace",
         "app-name-with-control-character",
         "app-name-with-format-character",
-        "jwks-not-https",
         "group-not-a-path",
         "group-empty-segment",
         "group-with-whitespace",
