@@ -1,0 +1,8 @@
+claim_id = "e30ceb41b3a540749f90c8645dd75284"
+agent = "Claude 0d4c5a20-f276-4058-b493-557f6daab5b2"
+role = "builder"
+base = "dc263768d5a199eae3f25eec4a349e8a4389041c"
+branch = "claude/issue-273-video-adopts-core-imports-no-adapter-and"
+scope = ["docs/ARCHITECTURE.md", "packages/client/tests", "providers/fake/tests", "providers/flashhead-lite/pyproject.toml", "providers/flashhead-lite/tests", "providers/provider-contract/pyproject.toml", "providers/provider-contract/tests", "pyproject.toml", "tests"]
+opened_commit = "6ace5138a97a3faab2d4037d66a74156c68f9a6f"
+whole_reason = "quality's integration-marker rule judges every adapter-bound test module the moment the contract exists, so the contract, the three marker registrations and every module mark land in one change."
