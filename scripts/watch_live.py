@@ -478,7 +478,7 @@ def _child(arguments: argparse.Namespace) -> int:
     with (
         running_relay(relay_port, arguments.fragment.parent) as ice,
         throwaway_identity(
-            identity_directory, look_image, looks=LOOK_NAMES[:1]
+            identity_directory, HOST, look_image, looks=LOOK_NAMES[:1]
         ) as identity,
         running_service(
             identity,

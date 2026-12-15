@@ -38,7 +38,7 @@ from card_cells import (
     Hold,
 )
 from card_contention import cpu_set
-from card_drive import running_service
+from card_drive import HOST, running_service
 from card_identity import throwaway_identity
 from card_inputs import (
     FAKE_PROVIDER,
@@ -364,7 +364,7 @@ def run_group(
     cells: dict[str, object] = {}
     with (
         voice_of_group(group.kind, arguments) as voice,
-        throwaway_identity(scratch, arguments.look_image_bytes) as identity,
+        throwaway_identity(scratch, HOST, arguments.look_image_bytes) as identity,
         start_service(
             identity,
             log,

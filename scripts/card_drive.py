@@ -25,7 +25,7 @@ import httpx2
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
-from card_identity import HOST, LOOK_NAMES
+from card_identity import LOOK_NAMES
 from card_inputs import ENVIRONMENT_PREFIX, FAKE_PROVIDER, Audio
 from card_processes import cpu_seconds, parent_death_command, worker_pids
 from card_stop import STOP
@@ -69,6 +69,7 @@ LINE_WITHIN_SECONDS: Final = 10.0
 DRAIN_SECONDS: Final = 5
 POLL_SECONDS: Final = 0.02
 CHUNK_BYTES: Final = 8192
+HOST: Final = "127.0.0.1"
 _READY_EVENT: Final = "process.ready"
 _NO_ICE: Final = IceConfiguration(ice_servers=[], ice_transport_policy="all")
 

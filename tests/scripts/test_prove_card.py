@@ -471,7 +471,7 @@ def test_a_record_below_the_start_folder_is_written(run: Run) -> None:
 
 def test_a_service_that_stops_in_time_takes_its_worker_with_it(tmp_path: Path) -> None:
     with (
-        card_identity.throwaway_identity(tmp_path) as identity,
+        card_identity.throwaway_identity(tmp_path, card_drive.HOST) as identity,
         card_drive.running_service(
             identity,
             tmp_path / "service.log",
@@ -491,7 +491,7 @@ def test_a_service_that_stops_in_time_takes_its_worker_with_it(tmp_path: Path) -
 
 def _stop_a_service_that_cannot_stop(directory: Path, pids: list[int]) -> None:
     with (
-        card_identity.throwaway_identity(directory) as identity,
+        card_identity.throwaway_identity(directory, card_drive.HOST) as identity,
         card_drive.running_service(
             identity,
             directory / "service.log",
