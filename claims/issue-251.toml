@@ -1,8 +1,0 @@
-claim_id = "e22311b66ddd47839fcba0689b034b41"
-agent = "Claude 0d4c5a20-f276-4058-b493-557f6daab5b2"
-role = "builder"
-base = "d18b9834eeb21705018f8438a6b936028bce95b2"
-branch = "claude/issue-251-the-card-proof-s-record-write-needs-no-n"
-scope = ["docs/runbooks/card-proof.md", "pyproject.toml", "scripts/card_inputs.py", "scripts/prove_card.py", "tests/scripts/test_prove_card.py", "tests/support/prove_card_support.py"]
-opened_commit = "28cd5a6692cb14f84add7baf7b9879cef73ffefb"
-whole_reason = "One rule, the record only below the start folder: the check, its one caller, the tests that start the command, the runbook command and the coverage include that must work from another folder change together."
