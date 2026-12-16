@@ -520,7 +520,7 @@ wheels = [
 
 [[package]]
 name = "mediapipe"
-version = "1.2.3"
+version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "absl-py" },
@@ -531,7 +531,7 @@ dependencies = [
     { name = "sounddevice" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/31/2a/5217e7c5d9984f71fedcc6b33862f6141178ac598d06b0d4b81ea647b9fc/mediapipe-1.2.3-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:1fcda646cc7b96f73453acc416ce31d0fba287d0f1fc095865272a7ea6986497", size = 43342798, upload-time = "2026-11-11T22:42:48.222Z" },
+    { url = "https://files.pythonhosted.org/packages/14/e0/bbdf6948cc8013ba8fd694c3ea91759b2d077d1fb91fe71eef91e19cb6cf/mediapipe-1.4.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:cb7847db594a20f00b057105000508492d00af1036824528c9a206e29a8f6b76", size = 41896337, upload-time = "2026-12-11T21:39:05.231Z" },
 ]
 
 [[package]]
@@ -759,7 +759,7 @@ requires-dist = [
     { name = "einops", specifier = "==0.8.2" },
     { name = "huggingface-hub", specifier = "==1.33.0" },
     { name = "loguru", specifier = "==0.8.0" },
-    { name = "mediapipe", specifier = "==1.2.3" },
+    { name = "mediapipe", specifier = "==1.4.0" },
     { name = "numpy", specifier = "==2.5.5" },
     { name = "opencv-python-headless", specifier = "==5.1.0.95" },
     { name = "overnightworks-video-provider-contract", editable = "../provider-contract" },
