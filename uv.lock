@@ -504,8 +504,8 @@ wheels = [
 
 [[package]]
 name = "overnightworks-logline"
-version = "1.21.0"
-source = { git = "https://github.com/overnightworks/logline?tag=v1.21.0#7049f1c69cd3b6ecb131ca4d4b9da66925eec378" }
+version = "1.22.0"
+source = { git = "https://github.com/overnightworks/logline?tag=v1.22.0#b13ab82f197729e1f1dc74ef1d2215f0420f4cbb" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "structlog" },
@@ -573,7 +573,7 @@ dev = [
 requires-dist = [
     { name = "aiortc", specifier = "==1.16.0" },
     { name = "fastapi", specifier = "==0.168.0" },
-    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.21.0" },
+    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.22.0" },
     { name = "overnightworks-video-client", editable = "packages/client" },
     { name = "overnightworks-video-provider-contract", editable = "providers/provider-contract" },
     { name = "overnightworks-webauth", git = "https://github.com/overnightworks/webauth?tag=v0.60.0" },
