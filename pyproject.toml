@@ -11,14 +11,14 @@ license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
     "aiortc==1.16.0",
-    "fastapi==0.168.0",
+    "fastapi==0.168.1",
     "overnightworks-logline",
     "overnightworks-video-client",
     "overnightworks-video-provider-contract",
     "overnightworks-webauth",
     "pillow==13.0.0",
     "pydantic-settings==2.16.4",
-    "uvicorn==0.56.0",
+    "uvicorn==0.57.0",
     "websockets==17.4",
 ]
 
