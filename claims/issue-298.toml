@@ -1,0 +1,7 @@
+claim_id = "d5ff7f3e84244eaf8215d8891542bee9"
+agent = "Claude 5b640b76-a234-4dfe-ac0b-7837a6d7a0f5"
+role = "builder"
+base = "40fcefc3fd34568921f7c94bee53054a1fb77e42"
+branch = "claude/issue-298-offer-cap-test-measures-the-copy"
+scope = ["tests/test_viewer_route_refusals.py"]
+opened_commit = "d9198b0107caf274f42bb39adbe7e36cdb13bb0e"
