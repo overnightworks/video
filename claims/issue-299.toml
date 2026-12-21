@@ -1,0 +1,8 @@
+claim_id = "d0106248cb2e4b3282813c68847cb67c"
+agent = "Claude 5b640b76-a234-4dfe-ac0b-7837a6d7a0f5"
+role = "builder"
+base = "322b2e549f29512a2200ab4ed35aece49134c148"
+branch = "claude/issue-299-client-deadline-test-holds-on-every-314"
+scope = ["packages/client/tests"]
+opened_commit = "d9ac86c4929162dcc26c178e0684701737e4aab9"
+whole_reason = "One test module and the support it imports: the endless answer it sends and the way it reaches its fakes."
