@@ -1,8 +1,10 @@
 """The bounded transport of the health fetch: one origin, one deadline, one body cap.
 
-Every connect, send and read is bounded by one deadline. At connect any `OSError`,
-a timeout included, is `Unreachable`; once connected a timeout is `PastDeadline`,
-then `OSError` and `IncompleteRead` are `Cut`, then `HTTPException` is `Malformed`.
+Every connect, send and read is bounded by one deadline. At connect the caller's own
+deadline is `PastDeadline` and any `OSError`, a timeout the network reports included,
+is `Unreachable`; once connected the caller's own deadline is `PastDeadline`, then
+`OSError`, a timeout the network reports included, and `IncompleteRead` are `Cut`,
+then `HTTPException` is `Malformed`.
 """
 
 from __future__ import annotations
@@ -87,6 +89,11 @@ class _DeadlineSocket(socket.socket):
         return super().recv_into(buffer, nbytes, flags)
 
 
+def _is_own_deadline(error: OSError) -> bool:
+    """Whether `error` is our deadline's timeout; the kernel's carries ETIMEDOUT."""
+    return isinstance(error, TimeoutError) and error.errno is None
+
+
 def _connect(origin: Origin, deadline: float) -> socket.socket:
     failure = OSError("the name resolved to no address")
     for family, kind, protocol, _, address in socket.getaddrinfo(
@@ -98,6 +105,8 @@ def _connect(origin: Origin, deadline: float) -> socket.socket:
             candidate.connect(address)
         except OSError as error:
             candidate.close()
+            if _is_own_deadline(error):
+                raise
             failure = error
         else:
             return candidate
@@ -127,15 +136,15 @@ def get(
     """`GET path` on one connection to `origin`, or the outcome that stopped it."""
     try:
         connected = _connect(origin, time.monotonic() + deadline_seconds)
-    except OSError:
-        return Unreachable()
+    except OSError as error:
+        return PastDeadline() if _is_own_deadline(error) else Unreachable()
     connection = HTTPConnection(origin.host, origin.port)
     connection.sock = connected
     try:
         return _read_within(connection, path, cap_bytes)
-    except TimeoutError:
-        return PastDeadline()
-    except OSError, IncompleteRead:
+    except OSError as error:
+        return PastDeadline() if _is_own_deadline(error) else Cut()
+    except IncompleteRead:
         return Cut()
     except HTTPException:
         return Malformed()

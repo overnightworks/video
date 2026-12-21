@@ -306,6 +306,15 @@ Ruled by the operator.
   queried.
 - A reader ignores the keys it does not know.
 
+`video_client.health.fetch_health` ends in one outcome (`video_client.outcomes`).
+Decided by the head.
+
+- WIRE-15: `PastDeadline` ends the call only when the caller's own deadline has
+  passed, at connect or once connected.
+- WIRE-16: A timeout the network reports ends the call as `Unreachable` before the
+  connection is up, after every address of the name was tried, and as `Cut` once the
+  connection is up.
+
 ## Not offered
 
 Decided by the head.
