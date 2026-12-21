@@ -1,5 +1,5 @@
 claim_id = "b493edb082af4cf9a2527ac8765c3642"
-agent = "Claude 0d4c5a20-f276-4058-b493-557f6daab5b2"
+agent = "Claude 5b640b76-a234-4dfe-ac0b-7837a6d7a0f5"
 role = "builder"
 base = "40fcefc3fd34568921f7c94bee53054a1fb77e42"
 branch = "claude/issue-287-the-client-s-connect-timeout-outcome-is"
