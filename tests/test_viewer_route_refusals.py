@@ -279,7 +279,7 @@ async def _offer_grouped(groups: str) -> str:
     ["zz 0 1", "0 1 zz", "0 1, zz"],
     ids=["as the tag", "at the end", "in a second group"],
 )
-def test_a_bundle_group_naming_no_section_is_invalid_and_holds_no_place(
+def test_a_bundle_group_naming_a_mid_of_no_section_is_invalid_and_holds_no_place(
     live: Callable[..., None], groups: str
 ) -> None:
     """WIRE-9."""
@@ -325,6 +325,7 @@ def test_a_bundle_group_naming_only_sections_is_admitted(
             response.headers["Location"], headers=valid_headers()
         )
         assert deleted.status_code == HTTPStatus.OK
+        await service.logged.wait_for("viewer.ended")
 
     live(scenario)
 
