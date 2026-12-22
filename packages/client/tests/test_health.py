@@ -8,27 +8,30 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from packages.client.tests.support.kernel_support import (
+from video_client.health import UnexpectedStatus, fetch_health
+from video_client.outcomes import Cut, Malformed, OverCap, PastDeadline, Unreachable
+from video_client.wire import HEALTH_PATH, Health
+
+from .support.kernel_support import (
     address_of,
     connect_times_out,
     reads_time_out,
     resolves_to,
 )
-from video_client.health import UnexpectedStatus, fetch_health
-from video_client.outcomes import Cut, Malformed, OverCap, PastDeadline, Unreachable
-from video_client.wire import HEALTH_PATH, Health
 
 if TYPE_CHECKING:
     import socket
     import threading
 
-    from support.listener_support import RawListener
     from video_client.health import HealthOutcome
+
+    from .support.listener_support import Answer, RawListener
 
 pytestmark = pytest.mark.integration
 
 DEADLINE_SECONDS = 0.5
 MARGIN_SECONDS = 3.0
+DRIP_SECONDS = 0.05
 # Passed by the time the connect arms its timeout: the resolver alone takes longer.
 SPENT_DEADLINE_SECONDS = 1e-9
 # An address reserved for documentation, which the fakes never connect to.
@@ -75,12 +78,12 @@ def _stalls(connection: socket.socket, stopped: threading.Event) -> None:
     stopped.wait()
 
 
-def _floods_trailers(connection: socket.socket, stopped: threading.Event) -> None:
-    """Answer chunked, then send trailer lines without a pause past the deadline."""
-    connection.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n")
+def _drips_a_body(connection: socket.socket, stopped: threading.Event) -> None:
+    """Declare a long body and send it a few bytes at a time past the deadline."""
+    connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\n\r\n")
     ends = time.monotonic() + DEADLINE_SECONDS + MARGIN_SECONDS
-    while time.monotonic() < ends and not stopped.is_set():
-        connection.sendall(b"X-Trailer: 1\r\n" * 100_000)
+    while time.monotonic() < ends and not stopped.wait(DRIP_SECONDS):
+        connection.sendall(b" " * 8)
 
 
 def test_a_200_health_is_the_health(raw_listener: RawListener) -> None:
@@ -165,26 +168,23 @@ def test_an_answer_that_is_not_http_is_malformed(raw_listener: RawListener) -> N
     assert outcome == Malformed()
 
 
-def test_a_server_that_stalls_is_past_the_deadline(raw_listener: RawListener) -> None:
-    """WIRE-12 and WIRE-15."""
-    with raw_listener(_stalls) as (base_url, _):
-        began = time.monotonic()
-        outcome = _fetch(base_url, deadline_seconds=DEADLINE_SECONDS)
-
-    assert outcome == PastDeadline()
-    assert time.monotonic() - began < DEADLINE_SECONDS + MARGIN_SECONDS
-
-
-def test_a_response_that_never_stops_arriving_is_past_the_deadline(
-    raw_listener: RawListener,
+@pytest.mark.parametrize(
+    "answer",
+    [_stalls, _drips_a_body],
+    ids=["a-server-that-stalls", "an-answer-that-never-stops-arriving"],
+)
+def test_an_answer_unfinished_at_the_deadline_is_past_the_deadline(
+    answer: Answer, raw_listener: RawListener
 ) -> None:
     """WIRE-12 and WIRE-15."""
-    with raw_listener(_floods_trailers) as (base_url, _):
+    with raw_listener(answer) as (base_url, _):
         began = time.monotonic()
         outcome = _fetch(base_url, deadline_seconds=DEADLINE_SECONDS)
 
     assert outcome == PastDeadline()
-    assert time.monotonic() - began < DEADLINE_SECONDS + MARGIN_SECONDS
+    assert (
+        DEADLINE_SECONDS <= time.monotonic() - began < DEADLINE_SECONDS + MARGIN_SECONDS
+    )
 
 
 def test_a_deadline_spent_before_the_connect_is_past_the_deadline(
