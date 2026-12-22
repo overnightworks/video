@@ -215,7 +215,7 @@ def test_a_body_over_the_cap_is_too_large_even_though_it_does_not_parse(
         "unknown setup",
         "fingerprint without value",
         "max message size without value",
-        "fmtp for an unoffered payload type",
+        "rejected section",
     ],
 )
 def test_an_offer_that_is_not_acceptable_is_invalid_even_at_the_viewer_limit(
@@ -251,9 +251,7 @@ def test_an_offer_that_is_not_acceptable_is_invalid_even_at_the_viewer_limit(
             "max message size without value": offer.replace(
                 "a=mid:", "a=max-message-size\r\na=mid:", 1
             ),
-            "fmtp for an unoffered payload type": offer.replace(
-                "a=mid:", "a=fmtp:1 x\r\na=mid:", 1
-            ),
+            "rejected section": re.sub(r"m=audio \d+", "m=audio 0", offer),
         }
 
         response = await service.post(session, offers[kind])

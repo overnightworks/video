@@ -8,8 +8,6 @@ import logging
 import os
 import signal
 import socket
-import subprocess
-import sys
 import threading
 import time
 from dataclasses import replace
@@ -37,6 +35,7 @@ from support.service_support import (
     free_port,
     health_of,
     open_session,
+    running_service,
     speak,
     start_service,
 )
@@ -146,53 +145,21 @@ def test_a_port_that_is_taken_ends_the_process_nonzero(
 
 
 def test_the_process_serves_the_configured_looks_and_stops_on_a_signal(
-    source: LookServer,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+    process_port: int, tmp_path: Path
 ) -> None:
-    shown = source.host("mozart.png", picture().data)
-    looks_file = tmp_path / "looks.toml"
-    looks_file.write_text(
-        f'[mozart]\nurl = "{shown.url}"\nsha256 = "{shown.sha256}"\n', encoding="utf-8"
-    )
-    port = free_port()
-    monkeypatch.setenv("VIDEO_PROVIDER", "fake")
-    monkeypatch.setenv("VIDEO_CONFIG_FILE", str(write_caller_config(tmp_path)))
-    monkeypatch.setenv("VIDEO_PORT", str(port))
-    monkeypatch.setenv("VIDEO_LOOKS_FILE", str(looks_file))
-    monkeypatch.setenv("VIDEO_LOOK_SOURCES", json.dumps([source.base_url]))
+    log = tmp_path / "service.log"
 
-    with subprocess.Popen(
-        [sys.executable, "-m", "video_service"],
-        stdout=subprocess.PIPE,
-        text=True,
-    ) as process:
-        assert process.stdout is not None
-        watchdog = threading.Timer(READY_WITHIN_SECONDS, process.kill)
-        watchdog.start()
-        try:
-            announced = []
-            for line in process.stdout:
-                announced.append(line)
-                if (
-                    line.startswith("{")
-                    and json.loads(line)["event"] == "process.ready"
-                ):
-                    break
-            health = health_of(base_url_of(port))
-            process.send_signal(signal.SIGTERM)
-            rest, _ = process.communicate(timeout=READY_WITHIN_SECONDS)
-            output = "".join(announced) + rest
-        finally:
-            watchdog.cancel()
-            process.kill()
+    with running_service(log) as process:
+        health = health_of(base_url_of(process_port))
+        process.send_signal(signal.SIGTERM)
+        process.wait(timeout=READY_WITHIN_SECONDS)
 
     assert health is not None
     assert health.looks["mozart"].ready
     assert process.returncode == 0
     events = {
         json.loads(line)["event"]
-        for line in output.splitlines()
+        for line in log.read_text(encoding="utf-8").splitlines()
         if line.startswith("{")
     }
     assert {"process.started", "process.ready", "look_preparation.ended"} <= events

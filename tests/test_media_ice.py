@@ -1,21 +1,41 @@
-"""A viewer's peer uses exactly the ICE servers its session was given."""
+"""A viewer's ICE: exactly its session's servers, and a failure that ends it alone.
+
+A viewer whose ICE fails at once can leave the service's event loop spinning, and a
+starved loop fires no timeout of its own, so those tests run the service in a process
+of its own and judge it from outside.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import struct
+import sys
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from http import HTTPStatus
+from typing import TYPE_CHECKING, Final
 
+import httpx2
 import pytest
+from aioice import stun
 from aiortc import RTCPeerConnection
 
+from support.identity_support import KEY_SET_ADDRESS, KeySet
 from support.runtime_support import session_terms
-from support.session_support import ICE_SERVERS
-from support.viewer_support import Service, offer_of
+from support.service_support import (
+    base_url_of,
+    free_port,
+    lines_in,
+    running_service,
+)
+from support.session_support import ICE_SERVERS, session_url
+from support.viewer_support import Service, offer_of, post_offer, session_at
+from support.wait_support import wait_until
+from video_client.wire import RefusalCode
+from video_service.media import ViewerEnd
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable, Iterator
+    from pathlib import Path
 
     from aiortc import RTCConfiguration
 
@@ -121,7 +141,8 @@ def test_the_session_s_ice_servers_and_policy_are_the_peer_s(
         session = await service.open_session(update=False)
         await session.update(ICE_SERVERS, "relay")
 
-        await service.post(session, await offer_of())
+        # A refused offer: the peer is built, and gathers nothing from relay.test.
+        await service.post(session, "not an offer")
 
         (configuration,) = peers.configurations
         assert [
@@ -134,3 +155,166 @@ def test_the_session_s_ice_servers_and_policy_are_the_peer_s(
         assert configuration.iceTransportPolicy.value == "relay"
 
     live(scenario, terms=replace(session_terms(), peers=peers))
+
+
+# What the service gets to answer or to write a line; a healthy one needs a fraction.
+_ANSWERS_WITHIN_SECONDS: Final = 10.0
+# The service's own entry, but for the key fetch: the scenario issuer serves no HTTPS.
+_SERVICE_WITH_THE_SCENARIO_KEYS: Final = (
+    "import sys, video_service.__main__ as entry\n"
+    "entry.fetch_key_set_over_https = lambda _url: sys.argv[1].encode()\n"
+    "entry.main()"
+)
+
+
+@pytest.fixture
+def service_log(
+    process_port: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[Path]:
+    """The lines of a service process that admits one viewer a session."""
+    del process_port
+    monkeypatch.setenv("VIDEO_MAX_VIEWERS", "1")
+    log = tmp_path / "service.log"
+    keys = KeySet()(KEY_SET_ADDRESS).decode()
+    command = (sys.executable, "-c", _SERVICE_WITH_THE_SCENARIO_KEYS, keys)
+    with running_service(log, command):
+        yield log
+
+
+def _turn_server(port: int) -> list[dict[str, object]]:
+    return [
+        {
+            "urls": [f"turn:127.0.0.1:{port}?transport=tcp"],
+            "username": "u",
+            "credential": "c",
+        }
+    ]
+
+
+def _without_candidates(offer: str) -> str:
+    """`offer` as a peer sends it that found no way to be reached."""
+    return "".join(
+        line
+        for line in offer.splitlines(keepends=True)
+        if not line.startswith("a=candidate:")
+    )
+
+
+async def _answer(request: Awaitable[httpx2.Response]) -> httpx2.Response:
+    try:
+        return await request
+    except httpx2.TimeoutException:
+        pytest.fail("the service stopped answering")
+
+
+def _line(log: Path, event: str) -> dict:
+    """The first line of `event` the service writes."""
+    assert wait_until(lambda: bool(lines_in(log, event)), _ANSWERS_WITHIN_SECONDS), (
+        f"the service wrote no {event}"
+    )
+    return lines_in(log, event)[0]
+
+
+@pytest.mark.parametrize(
+    ("ice_servers", "policy", "offered"),
+    [
+        (_turn_server(free_port()), "relay", str),
+        ([], "all", _without_candidates),
+    ],
+    ids=["relay-through-an-unreachable-turn-server", "offer-that-names-no-candidate"],
+)
+def test_a_viewer_whose_ice_fails_at_once_ends_and_frees_its_place(
+    service_log: Path,
+    process_port: int,
+    ice_servers: list[dict[str, object]],
+    policy: str,
+    offered: Callable[[str], str],
+) -> None:
+    """WIRE-9, WIRE-10: a relay policy gathers no host candidate."""
+
+    async def scenario() -> None:
+        offer = offered(await offer_of())
+        session = await session_at(f"ws://127.0.0.1:{process_port}{session_url()}")
+        async with (
+            session.socket,
+            httpx2.AsyncClient(
+                base_url=base_url_of(process_port), timeout=_ANSWERS_WITHIN_SECONDS
+            ) as http,
+        ):
+            await session.update(ice_servers, policy)
+
+            admitted = await _answer(post_offer(http, session, offer))
+            ended = _line(service_log, "viewer.ended")
+            replacement = await _answer(post_offer(http, session, offer))
+            health = await _answer(http.get("/health"))
+
+        assert admitted.status_code == HTTPStatus.CREATED, admitted.text
+        assert "a=candidate:" not in admitted.text
+        assert ended["ended_by"] == ViewerEnd.PEER_CLOSED
+        assert replacement.status_code == HTTPStatus.CREATED, replacement.text
+        assert health.status_code == HTTPStatus.OK
+
+    asyncio.run(scenario())
+
+
+class _SilentTurnServer:
+    """A TURN server that answers the service's allocation only when told to."""
+
+    def __init__(self) -> None:
+        self._asked: asyncio.Future[tuple[stun.Message, asyncio.StreamWriter]] = (
+            asyncio.get_running_loop().create_future()
+        )
+
+    async def serve(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        self._asked.set_result((stun.parse_message(await reader.read(2048)), writer))
+
+    async def asked(self) -> None:
+        """Wait for the allocation request: the service is gathering."""
+        async with asyncio.timeout(_ANSWERS_WITHIN_SECONDS):
+            await asyncio.shield(self._asked)
+
+    def refuse(self) -> None:
+        """Answer the allocation with an error, which ends the gathering."""
+        request, writer = self._asked.result()
+        response = stun.Message(
+            message_method=request.message_method,
+            message_class=stun.Class.ERROR,
+            transaction_id=request.transaction_id,
+        )
+        response.attributes["ERROR-CODE"] = (500, "Server Error")
+        writer.write(bytes(response))
+        writer.close()
+
+
+def test_a_session_that_ends_while_its_viewer_is_admitted_leaves_the_service_answering(
+    service_log: Path, process_port: int
+) -> None:
+    async def scenario() -> None:
+        offer = await offer_of()
+        turn = _SilentTurnServer()
+        session = await session_at(f"ws://127.0.0.1:{process_port}{session_url()}")
+        async with (
+            await asyncio.start_server(turn.serve, "127.0.0.1", 0) as server,
+            session.socket,
+            httpx2.AsyncClient(
+                base_url=base_url_of(process_port), timeout=_ANSWERS_WITHIN_SECONDS
+            ) as http,
+        ):
+            port = server.sockets[0].getsockname()[1]
+            await session.update(_turn_server(port), "relay")
+            admitting = asyncio.create_task(post_offer(http, session, offer))
+            await turn.asked()
+
+            await session.socket.close()
+            _line(service_log, "session.ended")
+            turn.refuse()
+            refused = await _answer(admitting)
+            health = await _answer(http.get("/health"))
+
+        assert refused.status_code == HTTPStatus.NOT_FOUND, refused.text
+        assert _line(service_log, "viewer.ended")["reason"] == RefusalCode.NOT_FOUND
+        assert health.status_code == HTTPStatus.OK
+
+    asyncio.run(scenario())
