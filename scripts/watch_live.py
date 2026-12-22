@@ -52,6 +52,7 @@ from card_drive import (
     EVENT_WITHIN_SECONDS,
     HOST,
     DriveError,
+    ServiceStart,
     free_loopback_ports,
     opened_session,
     running_service,
@@ -494,12 +495,14 @@ def _child(arguments: argparse.Namespace) -> int:
             identity_directory, HOST, look_image, looks=LOOK_NAMES[:1]
         ) as identity,
         running_service(
-            identity,
-            arguments.log,
-            max_lag_ms=MAX_LAG_MS,
-            compiler_home=compiler_home(arguments.fragment.parent),
-            service_started_file=service_started_file(arguments.fragment),
-            provider=_provider_of(arguments),
+            ServiceStart(
+                identity=identity,
+                log=arguments.log,
+                max_lag_ms=MAX_LAG_MS,
+                compiler_home=compiler_home(arguments.fragment.parent),
+                service_started_file=service_started_file(arguments.fragment),
+                provider=_provider_of(arguments),
+            )
         ) as service,
     ):
         ended = STOP.run_until_stopped(

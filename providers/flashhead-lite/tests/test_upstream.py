@@ -6,6 +6,9 @@ import sys
 from pathlib import Path
 
 import pytest
+import torch
+from flash_head.audio_analysis.wav2vec2 import Wav2Vec2Model
+from transformers import Wav2Vec2Config
 from video_provider_flashhead_lite.upstream import import_inference
 
 pytestmark = pytest.mark.integration
@@ -71,16 +74,10 @@ def test_audio_encoder_returns_the_hidden_states_of_every_layer(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import torch  # noqa: PLC0415 - after the module's fixture hid the card
-    from transformers import Wav2Vec2Config  # noqa: PLC0415
-
     monkeypatch.chdir(tmp_path)
     import_inference()
     # A second import must leave the encoder as the first one did.
     import_inference()
-    from flash_head.audio_analysis.wav2vec2 import (  # noqa: PLC0415
-        Wav2Vec2Model,
-    )
 
     layers = 2
     hidden_size = 16
