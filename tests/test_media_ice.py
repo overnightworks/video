@@ -8,6 +8,7 @@ of its own and judge it from outside.
 from __future__ import annotations
 
 import asyncio
+import socket
 import struct
 from dataclasses import dataclass, replace
 from http import HTTPStatus
@@ -22,7 +23,6 @@ from card_identity import LOOK_NAMES, throwaway_identity
 from support.runtime_support import session_terms
 from support.service_support import (
     base_url_of,
-    free_port,
     lines_in,
     running_service,
 )
@@ -215,6 +215,19 @@ def _turn_server(port: int) -> list[dict[str, object]]:
     ]
 
 
+def _no_server(port: int) -> list[dict[str, object]]:
+    del port
+    return []
+
+
+@pytest.fixture
+def refusing_port() -> Iterator[int]:
+    """A loopback port that refuses every connection until the test ends."""
+    with socket.socket() as held:  # bound and never listening, so no one can take it
+        held.bind(("127.0.0.1", 0))
+        yield held.getsockname()[1]
+
+
 def _without(attribute: str) -> Callable[[str], str]:
     """A change of an offer that drops its lines of `attribute`."""
 
@@ -246,10 +259,10 @@ def _line(log: Path, event: str) -> dict:
 @pytest.mark.parametrize(
     ("ice_servers", "policy", "offered"),
     [
-        (_turn_server(free_port()), "relay", str),
-        ([], "all", _without("a=candidate:")),
+        (_turn_server, "relay", str),
+        (_no_server, "all", _without("a=candidate:")),
         # As Chromium sends it, even after its gathering is complete.
-        (_turn_server(free_port()), "relay", _without("a=end-of-candidates")),
+        (_turn_server, "relay", _without("a=end-of-candidates")),
     ],
     ids=[
         "relay-through-an-unreachable-turn-server",
@@ -259,7 +272,8 @@ def _line(log: Path, event: str) -> dict:
 )
 def test_a_viewer_whose_ice_fails_at_once_ends_and_frees_its_place(
     service_process: _ServiceProcess,
-    ice_servers: list[dict[str, object]],
+    refusing_port: int,
+    ice_servers: Callable[[int], list[dict[str, object]]],
     policy: str,
     offered: Callable[[str], str],
 ) -> None:
@@ -275,7 +289,7 @@ def test_a_viewer_whose_ice_fails_at_once_ends_and_frees_its_place(
                 timeout=_ANSWERS_WITHIN_SECONDS,
             ) as http,
         ):
-            await session.update(ice_servers, policy)
+            await session.update(ice_servers(refusing_port), policy)
 
             admitted = await _answer(
                 post_offer(http, session, offer, headers=service_process.headers)
