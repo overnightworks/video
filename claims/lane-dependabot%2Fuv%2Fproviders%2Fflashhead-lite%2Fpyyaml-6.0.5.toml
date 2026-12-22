@@ -1,0 +1,8 @@
+claim_id = "b3637969262d43319af6404b6f6113bf"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
+role = "builder"
+base = "28a3241df28bf2ffdb02fd0a4f3e1a7d454072fa"
+branch = "dependabot/uv/providers/flashhead-lite/pyyaml-6.0.5"
+scope = ["providers/flashhead-lite/pyproject.toml", "providers/flashhead-lite/uv.lock"]
+opened_commit = "10aabfd6c33f9fdd96b4df6bdb95784d88ee0ab6"
+whole_reason = "One provider bump, manifest and lock together."
