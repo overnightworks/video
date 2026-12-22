@@ -1,0 +1,7 @@
+claim_id = "84bc4c0d54124d28a9273e7f0da4ae89"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
+role = "builder"
+base = "b391e06ab8564f42c9a0e79cbd70bccccb32f0c0"
+branch = "claude/issue-319-an-offer-whose-bundle-group-names-an-unk"
+scope = ["src/video_service/media.py", "tests/test_viewer_route_refusals.py"]
+opened_commit = "7973327f39b287469ac26eb48623aba197d49407"
