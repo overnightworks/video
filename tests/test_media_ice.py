@@ -215,13 +215,17 @@ def _turn_server(port: int) -> list[dict[str, object]]:
     ]
 
 
-def _without_candidates(offer: str) -> str:
-    """`offer` as a peer sends it that found no way to be reached."""
-    return "".join(
-        line
-        for line in offer.splitlines(keepends=True)
-        if not line.startswith("a=candidate:")
-    )
+def _without(attribute: str) -> Callable[[str], str]:
+    """A change of an offer that drops its lines of `attribute`."""
+
+    def drop(offer: str) -> str:
+        return "".join(
+            line
+            for line in offer.splitlines(keepends=True)
+            if not line.startswith(attribute)
+        )
+
+    return drop
 
 
 async def _answer(request: Awaitable[httpx2.Response]) -> httpx2.Response:
@@ -243,9 +247,15 @@ def _line(log: Path, event: str) -> dict:
     ("ice_servers", "policy", "offered"),
     [
         (_turn_server(free_port()), "relay", str),
-        ([], "all", _without_candidates),
+        ([], "all", _without("a=candidate:")),
+        # As Chromium sends it, even after its gathering is complete.
+        (_turn_server(free_port()), "relay", _without("a=end-of-candidates")),
     ],
-    ids=["relay-through-an-unreachable-turn-server", "offer-that-names-no-candidate"],
+    ids=[
+        "relay-through-an-unreachable-turn-server",
+        "offer-that-names-no-candidate",
+        "offer-that-never-ends-its-candidates",
+    ],
 )
 def test_a_viewer_whose_ice_fails_at_once_ends_and_frees_its_place(
     service_process: _ServiceProcess,

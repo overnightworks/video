@@ -193,7 +193,12 @@ class _Viewer:
     async def answer(self) -> str:
         """The answer to the offer taken: Opus and VP8 only, with every candidate."""
         await self._peer.setLocalDescription(await self._peer.createAnswer())
-        return self._peer.localDescription.sdp
+        answer = self._peer.localDescription.sdp
+        if "a=candidate:" not in answer:
+            # No connection is possible without a candidate of its own, yet ICE waits
+            # for the offer to end its candidates, which a browser's never does.
+            await self._peer.addIceCandidate(None)
+        return answer
 
     def feed(self, audio: MediaFrame, video: MediaFrame) -> None:
         self._audio.feed(audio)
