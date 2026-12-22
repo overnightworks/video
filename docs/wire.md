@@ -197,9 +197,15 @@ its peer closes (DTLS close or ICE failure), and with its session, whatever ends
 the session. A connected peer that goes silent without a DTLS close, a browser
 killed for one, ends its viewer through ICE consent expiry (RFC 7675), as WHEP
 requires of a server; its timing is the ICE library's, about 39 s at worst with
-aioice 0.13.0. The service sets no deadline on a connection that is never
+aioice 0.15.1. The service sets no deadline on a connection that is never
 established: a viewer whose peer never applies the answer holds its place until it
-is deleted or its session ends.
+is deleted or its session ends, unless ICE fails it first, which ends it as
+`peer_closed`. ICE gives up on an offer's candidates only if the offer ended them
+(`a=end-of-candidates`) and none of the service's checks is answered. A viewer with
+no candidate to connect by fails at once: the service gathers none for it (a `relay`
+policy that reaches no TURN server), or its offer names none and says
+`a=end-of-candidates`. An offer that names none without that line may still connect,
+and its viewer holds its place like any other.
 
 - WIRE-10: A viewer receives one Opus audio track and one VP8 video track in one
 stream with one CNAME, so the browser keeps sound and picture together (RFC 3550,

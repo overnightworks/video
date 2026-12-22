@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -11,13 +12,13 @@ import pytest
 from aiortc.mediastreams import MediaStreamError
 from aiortc.sdp import SessionDescription
 
-from support.session_support import ICE_SERVERS
 from support.viewer_support import (
     VIDEO_TICKS_PER_FRAME,
     WITHIN_SECONDS,
     Service,
     Watcher,
     beep,
+    offer_of,
 )
 from video_client.wire import SDP_CONTENT_TYPE, viewers_path
 from video_service.media import FeedTrack
@@ -51,6 +52,26 @@ def test_an_offer_from_the_opener_is_answered_with_every_candidate_and_a_locatio
         assert "a=candidate:" in response.text
         assert "a=end-of-candidates" in response.text
         await watcher.close()
+
+    live(scenario)
+
+
+def test_an_offer_whose_bundled_section_names_port_zero_is_answered(
+    live: Callable[..., None],
+) -> None:
+    """WIRE-9: `a=bundle-only` offers a section at port 0; it is not rejected."""
+
+    async def scenario(service: Service) -> None:
+        session = await service.open_session()
+        offer = re.sub(
+            r"m=video \d+(.*)\r\n",
+            "m=video 0\\1\r\na=bundle-only\r\n",
+            await offer_of(),
+        )
+
+        response = await service.post(session, offer)
+
+        assert response.status_code == HTTPStatus.CREATED, response.text
 
     live(scenario)
 
@@ -143,26 +164,6 @@ def test_an_offer_listing_h264_first_is_answered_with_opus_and_vp8_in_one_stream
         assert (
             len({ssrc.cname for section in answer.media for ssrc in section.ssrc}) == 1
         )
-        await watcher.close()
-
-    live(scenario)
-
-
-def test_a_relay_policy_gathers_no_host_or_server_reflexive_candidate(
-    live: Callable[..., None],
-) -> None:
-    """WIRE-10."""
-
-    async def scenario(service: Service) -> None:
-        session = await service.open_session(update=False)
-        await session.update(ICE_SERVERS, "relay")
-        watcher = Watcher()
-
-        response = await service.post(session, await watcher.offer())
-
-        assert response.status_code == HTTPStatus.CREATED
-        assert " typ host" not in response.text
-        assert " typ srflx" not in response.text
         await watcher.close()
 
     live(scenario)

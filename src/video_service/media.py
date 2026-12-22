@@ -27,7 +27,6 @@ from aiortc import (
     RTCRtpSender,
     RTCSessionDescription,
 )
-from aiortc.exceptions import OperationError
 from aiortc.mediastreams import MediaStreamError, MediaStreamTrack
 from aiortc.rtcconfiguration import RTCIceTransportPolicy
 from aiortc.sdp import SessionDescription
@@ -54,30 +53,15 @@ for _library in ("aioice", "aiortc"):
 
 _AUDIO: Final = "audio"
 _VIDEO: Final = "video"
-_CODEC: Final = {_AUDIO: "audio/opus", _VIDEO: "video/vp8"}
-_RECVONLY: Final = "recvonly"
-# What aiortc's SDP parser raises for a malformed line: a number or address that does
-# not parse or a body that is not text (`ValueError`, `UnicodeDecodeError` is one),
-# a failed `assert` on an `m=` or `c=` line or a payload type, a short attribute
-# (`IndexError`), an unknown `a=setup` (`KeyError`), an attribute that needs a value
-# and has none (`AttributeError`, `TypeError`), an `a=fmtp` for a payload type that is
-# not offered (`StopIteration`).
-_MALFORMED_SDP: Final = (
-    ValueError,
-    AssertionError,
-    IndexError,
-    KeyError,
-    AttributeError,
-    TypeError,
-    StopIteration,
-)
-# What `setRemoteDescription` raises for a parsed offer it cannot take: no ICE
-# credentials or no RTCP mux (`ValueError`), no `a=setup`, which leaves no DTLS
-# parameters (`AttributeError`), no common codec (`OperationError`). A fresh peer
-# never raises `InvalidStateError`. Any other failure is the service's own.
-_UNTAKABLE_OFFER: Final = (ValueError, AttributeError, OperationError)
 _AUDIO_RATE: Final = 48_000
 VIDEO_CLOCK_RATE: Final = 90_000
+_CODEC: Final = {_AUDIO: "audio/opus", _VIDEO: "video/vp8"}
+_CLOCK_RATE: Final = {_AUDIO: _AUDIO_RATE, _VIDEO: VIDEO_CLOCK_RATE}
+_RECVONLY: Final = "recvonly"
+# What `setRemoteDescription` raises for a parsed offer it cannot take: no ICE
+# credentials or no RTCP mux (`ValueError`), no `a=setup`, which leaves no DTLS
+# parameters (`AttributeError`). Any other failure is the service's own.
+_UNTAKABLE_OFFER: Final = (ValueError, AttributeError)
 
 type PeerFactory = Callable[[RTCConfiguration], RTCPeerConnection]
 """Builds a viewer's peer from its ICE configuration."""
@@ -110,18 +94,27 @@ def parse_offer(body: bytes) -> Offer | None:
     """The offer in `body`; `None` unless it is recvonly with one Opus and one VP8.
 
     Each section carries its own `a=mid`: the peer answers sections it can tell apart.
+    Neither section is rejected (port 0 without `a=bundle-only`) and each names its
+    codec at the clock rate the peer sends: the peer would not refuse such a section,
+    it would answer without its media or fail while answering.
     """
     try:
         text = body.decode()
         description = SessionDescription.parse(text)
-    except _MALFORMED_SDP:
+    except ValueError:
         return None
     sections = {section.kind: section for section in description.media}
     if len(description.media) != len(_CODEC) or sections.keys() != _CODEC.keys():
         return None
     for kind, section in sections.items():
-        offered = {codec.mimeType.lower() for codec in section.rtp.codecs}
-        if section.direction != _RECVONLY or _CODEC[kind] not in offered:
+        offered = {
+            (codec.mimeType.lower(), codec.clockRate) for codec in section.rtp.codecs
+        }
+        if (
+            section.direction != _RECVONLY
+            or (section.port == 0 and not section.bundle_only)
+            or (_CODEC[kind], _CLOCK_RATE[kind]) not in offered
+        ):
             return None
     mids = {section.rtp.muxId for section in sections.values()}
     if "" in mids or len(mids) != len(sections):
@@ -200,7 +193,12 @@ class _Viewer:
     async def answer(self) -> str:
         """The answer to the offer taken: Opus and VP8 only, with every candidate."""
         await self._peer.setLocalDescription(await self._peer.createAnswer())
-        return self._peer.localDescription.sdp
+        answer = self._peer.localDescription.sdp
+        if "a=candidate:" not in answer:
+            # No connection is possible without a candidate of its own, yet ICE waits
+            # for the offer to end its candidates, which Chromium's never does.
+            await self._peer.addIceCandidate(None)
+        return answer
 
     def feed(self, audio: MediaFrame, video: MediaFrame) -> None:
         self._audio.feed(audio)
@@ -329,6 +327,10 @@ class Media:
         self, viewer_id: str, viewer: _Viewer, on_end: Callable[[ViewerEnd], None]
     ) -> None:
         reason = await viewer.ended
+        # ICE can fail before aiortc's queued ICE monitor has run once, and a monitor
+        # that starts on a closed connection loops without yielding, which starves the
+        # event loop; this yield lets it start first.
+        await asyncio.sleep(0)
         self._viewers.pop(viewer_id, None)
         await viewer.close()
         on_end(reason)
