@@ -27,7 +27,13 @@ from support.service_support import (
     running_service,
 )
 from support.session_support import ICE_SERVERS, session_url
-from support.viewer_support import Service, offer_of, post_offer, session_at
+from support.viewer_support import (
+    Service,
+    Watcher,
+    offer_of,
+    post_offer,
+    session_at,
+)
 from support.wait_support import wait_until
 from video_client.wire import RefusalCode
 from video_service.media import ViewerEnd
@@ -307,6 +313,26 @@ def test_a_viewer_whose_ice_fails_at_once_ends_and_frees_its_place(
         assert health.status_code == HTTPStatus.OK
 
     asyncio.run(scenario())
+
+
+def test_an_offer_that_names_no_candidate_and_does_not_end_them_still_connects(
+    live: Callable[..., None],
+) -> None:
+    """WIRE-9: the viewer is reached through the checks its peer sends."""
+
+    async def scenario(service: Service) -> None:
+        session = await service.open_session()
+        watcher = Watcher()
+        service.stack.push_async_callback(watcher.close)
+        offer = _without("a=candidate:")(await watcher.offer())
+
+        response = await service.post(session, _without("a=end-of-candidates")(offer))
+
+        assert response.status_code == HTTPStatus.CREATED, response.text
+        await watcher.accept(response.text)
+        await watcher.received.until(lambda received: bool(received.video_pts))
+
+    live(scenario)
 
 
 class _SilentTurnServer:
