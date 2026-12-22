@@ -39,10 +39,6 @@ updates:
       default-days: 3
       exclude:
         - "overnightworks-*"
-    ignore:
-      # From 1.17 on, aiortc's ICE monitor spins without yielding once ICE fails for lack of a local candidate, which starves the service's event loop
-      - dependency-name: "aiortc"
-        versions: [">=1.17"]
     groups:
       # Dependabot gives a dependency to its most specific group, not the first; the general group excludes the fleet names
       fleet:
