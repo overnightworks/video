@@ -1,0 +1,8 @@
+claim_id = "76d94eb0790f48deaef50c661f93d5d1"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
+role = "builder"
+base = "727bd27f1f26d2133fe35fd8a6187438a7f73681"
+branch = "dependabot/uv/fleet-58350e486a"
+scope = ["pyproject.toml", "uv.lock"]
+opened_commit = "d7320c4854c0138d0e9936d88195ed19db46c7b3"
+whole_reason = "One group bump of two fleet pins, manifest and lock together."
