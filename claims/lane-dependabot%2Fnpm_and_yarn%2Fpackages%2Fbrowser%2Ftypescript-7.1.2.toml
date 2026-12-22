@@ -1,8 +1,0 @@
-claim_id = "fe2d945d7aaf4bdb92ff02a0e2b6725d"
-agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
-role = "builder"
-base = "585d345cca661632d02a7a06591bcd22706167b1"
-branch = "dependabot/npm_and_yarn/packages/browser/typescript-7.1.2"
-scope = ["packages/browser/package.json", "packages/browser/pnpm-lock.yaml"]
-opened_commit = "ddcb0db4873760c96e0dfcc7a685ac81b2c6bf08"
-whole_reason = "One npm bump, manifest and lock together."
