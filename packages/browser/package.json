@@ -27,7 +27,7 @@
     "build": "tsc -p tsconfig.build.json"
   },
   "devDependencies": {
-    "monocart-coverage-reports": "^3.3.1",
+    "monocart-coverage-reports": "^3.3.2",
     "typescript": "^7.0.2"
   }
 }
