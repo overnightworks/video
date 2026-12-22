@@ -74,6 +74,17 @@ def tone(tone_ms: int, total_ms: int, rate: int = 16_000) -> bytes:
     )
 
 
+def turn_server(port: int, transport: str = "tcp") -> list[dict[str, object]]:
+    """An ICE configuration of one TURN server on the loopback `port`."""
+    return [
+        {
+            "urls": [f"turn:127.0.0.1:{port}?transport={transport}"],
+            "username": "u",
+            "credential": "c",
+        }
+    ]
+
+
 class Logged(logging.Handler):
     """Notes the lines written, and lets a test wait for one."""
 

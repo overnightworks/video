@@ -245,7 +245,14 @@ route relays to WIRE-9 with the session's tokens. Its contract:
   route that cannot be reached, a refused `play()` (the autoplay policy) and a peer
   connection that fails or closes each end the viewer: `show` gets `ended`, once,
   and `watch` throws nothing. `show` otherwise gets `loading`, then `drawn` once a
-  frame is painted. A refused `play()` is `ended`, never a muted picture.
+  frame is painted. A refused `play()` is still `ended`, and `watch` never sets
+  `muted`; the caller may.
+- `watch` appends exactly one `<video>` to `host`. `show('loading')` is called before
+  `watch` returns. `show('ended')` is called before the `<video>` leaves the host, in
+  the same task.
+- No sound of the stream plays before `show('drawn')` has returned. A hidden page
+  paints no frame, so it stays `loading` and silent; once it becomes visible it
+  draws, reports `drawn` and then sounds.
 - Every end after the route has answered 201, a failure as much as `stop()`, sends
   the `DELETE` to its `Location`, so the viewer frees its place without the app.
 - When its page goes away (`pagehide`), `watch` ends the viewer: after the 201 it
@@ -256,11 +263,14 @@ route relays to WIRE-9 with the session's tokens. Its contract:
   has answered waits for the answer, then deletes: an aborted POST may already have
   made a viewer, which would hold one of the session's `VIDEO_MAX_VIEWERS` places
   until it is deleted or its session ends (WIRE-9).
-- `watch` sets no deadline on the POST: a route that never answers stays `loading`
-  until the app calls `stop()`.
-- `watch` waits for ICE gathering to complete before the POST, with no deadline
-  either: with STUN or TURN servers that do not answer, the page stays `loading`
-  until the browser gives up on them, about 40 s in Chromium.
+- A start has one limit, counted from the call of `watch`: ICE gathering, the POST
+  and the connection all fall under it. If the peer connection has not once been
+  `connected` by then, the start ends like every failure: `ended`, once. A viewer the
+  route has made, or makes with a later answer, gets its `DELETE`. Once the
+  connection has been up, the limit no longer applies, whether or not a frame has
+  been painted.
+- The limit also ends a start that is still waiting for a STUN or TURN server that
+  does not answer, even when another server would have given a path.
 
 ## Drain
 

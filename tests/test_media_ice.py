@@ -33,6 +33,7 @@ from support.viewer_support import (
     offer_of,
     post_offer,
     session_at,
+    turn_server,
 )
 from support.wait_support import wait_until
 from video_client.wire import RefusalCode
@@ -211,16 +212,6 @@ def service_process(
         yield _ServiceProcess(process_port, log, issuer.headers())
 
 
-def _turn_server(port: int) -> list[dict[str, object]]:
-    return [
-        {
-            "urls": [f"turn:127.0.0.1:{port}?transport=tcp"],
-            "username": "u",
-            "credential": "c",
-        }
-    ]
-
-
 def _no_server(port: int) -> list[dict[str, object]]:
     del port
     return []
@@ -258,10 +249,10 @@ def _line(log: Path, event: str) -> dict:
 @pytest.mark.parametrize(
     ("ice_servers", "policy", "offered"),
     [
-        (_turn_server, "relay", str),
+        (turn_server, "relay", str),
         (_no_server, "all", _without("a=candidate:")),
         # As Chromium sends it, even after its gathering is complete.
-        (_turn_server, "relay", _without("a=end-of-candidates")),
+        (turn_server, "relay", _without("a=end-of-candidates")),
     ],
     ids=[
         "relay-through-an-unreachable-turn-server",
@@ -375,7 +366,7 @@ def test_a_session_that_ends_while_its_viewer_is_admitted_leaves_the_service_ans
             ) as http,
         ):
             port = server.sockets[0].getsockname()[1]
-            await session.update(_turn_server(port), "relay")
+            await session.update(turn_server(port), "relay")
             admitting = asyncio.create_task(
                 post_offer(http, session, offer, headers=service_process.headers)
             )
