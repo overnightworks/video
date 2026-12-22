@@ -11,14 +11,14 @@ license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
     "aiortc==1.18.0",
-    "fastapi==0.168.0",
+    "fastapi==0.168.3",
     "overnightworks-logline",
     "overnightworks-video-client",
     "overnightworks-video-provider-contract",
     "overnightworks-webauth",
     "pillow==13.0.0",
     "pydantic-settings==2.16.4",
-    "uvicorn==0.56.0",
+    "uvicorn==0.58.0",
     "websockets==17.4",
 ]
 
@@ -31,12 +31,12 @@ dev = [
     "cryptography==51.0.1",
     "httpx2==2.18.1",
     "overnightworks-video-provider-fake",
-    "playwright==1.66.0",
+    "playwright==1.66.1",
     "pyjwt[crypto]==2.15.1",
     "pytest==9.2.0",
     "pytest-randomly==5.1.0",
     "pytest-xdist==3.9.0",
-    "ruff==0.17.7",
+    "ruff==0.17.8",
 ]
 
 [tool.hatch.metadata]
