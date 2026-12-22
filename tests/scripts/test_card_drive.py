@@ -51,11 +51,13 @@ directory = Path(sys.argv[1])
 with (
     card_identity.throwaway_identity(directory, card_drive.HOST) as identity,
     card_drive.running_service(
-        identity,
-        directory / "service.log",
-        max_lag_ms=500,
-        compiler_home=directory,
-        service_started_file=directory / "service.record",
+        card_drive.ServiceStart(
+            identity=identity,
+            log=directory / "service.log",
+            max_lag_ms=500,
+            compiler_home=directory,
+            service_started_file=directory / "service.record",
+        )
     ) as service,
 ):
     pids = [service.process.pid, *card_processes.worker_pids(service.process.pid)]
@@ -113,12 +115,14 @@ def service_on(
     provider: Mapping[str, str] = card_inputs.FAKE_PROVIDER,
 ) -> AbstractContextManager[Service]:
     return card_drive.running_service(
-        identity,
-        tmp_path / "service.log",
-        max_lag_ms=500,
-        compiler_home=tmp_path,
-        service_started_file=tmp_path / "service.record",
-        provider=provider,
+        card_drive.ServiceStart(
+            identity=identity,
+            log=tmp_path / "service.log",
+            max_lag_ms=500,
+            compiler_home=tmp_path,
+            service_started_file=tmp_path / "service.record",
+            provider=provider,
+        )
     )
 
 

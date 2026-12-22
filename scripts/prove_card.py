@@ -38,7 +38,7 @@ from card_cells import (
     Hold,
 )
 from card_contention import cpu_set
-from card_drive import HOST, running_service
+from card_drive import HOST, ServiceStart, running_service
 from card_identity import throwaway_identity
 from card_inputs import (
     FAKE_PROVIDER,
@@ -341,12 +341,30 @@ def _drive_of(
     )
 
 
+def _service_start(
+    arguments: argparse.Namespace,
+    group: _Group,
+    identity: Identity,
+    compiler_home: Path,
+) -> ServiceStart:
+    return ServiceStart(
+        identity=identity,
+        log=_group_log(arguments.record, group.name),
+        max_lag_ms=group.lag_ms,
+        compiler_home=compiler_home,
+        service_started_file=service_started_file(arguments.fragment),
+        provider=_provider_of(arguments, group),
+    )
+
+
 def run_group(
     name: str,
     arguments: argparse.Namespace,
     scratch: Path,
     compiler_home: Path,
-    start_service: Callable[..., AbstractContextManager[Service]] = running_service,
+    start_service: Callable[
+        [ServiceStart], AbstractContextManager[Service]
+    ] = running_service,
 ) -> GroupOutcome:
     """Drive the cells of group `name` through one service, keeping its fragment.
 
@@ -360,22 +378,18 @@ def run_group(
     (group,) = (group for group in _groups(arguments) if group.name == name)
     audio = read_audio(arguments.audio)
     names = _chosen(group, arguments)
-    log = _group_log(arguments.record, group.name)
     cells: dict[str, object] = {}
     with (
         voice_of_group(group.kind, arguments) as voice,
         throwaway_identity(scratch, HOST, arguments.look_image_bytes) as identity,
         start_service(
-            identity,
-            log,
-            max_lag_ms=group.lag_ms,
-            compiler_home=compiler_home,
-            service_started_file=service_started_file(arguments.fragment),
-            provider=_provider_of(arguments, group),
+            _service_start(arguments, group, identity, compiler_home)
         ) as service,
     ):
         drive = _drive_of(service, identity, audio, arguments, voice)
-        figures = service_figures(service, log, group.lag_ms, dry_run=arguments.dry_run)
+        figures = service_figures(
+            service, service.log, group.lag_ms, dry_run=arguments.dry_run
+        )
 
         def save(outcome: GroupOutcome) -> None:
             write_fragment(
