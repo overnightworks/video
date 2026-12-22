@@ -28,7 +28,7 @@ from video_client.wire import Health
 from video_service.__main__ import serve
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Iterator
     from pathlib import Path
 
     from websockets.asyncio.client import ClientConnection
@@ -90,15 +90,16 @@ def lines_in(log: Path, event: str) -> list[dict]:
 
 
 @contextmanager
-def running_service(
-    log: Path, command: Sequence[str] = SERVICE_COMMAND
-) -> Iterator[subprocess.Popen[bytes]]:
+def running_service(log: Path) -> Iterator[subprocess.Popen[bytes]]:
     """A ready service in a process of its own, its lines in `log`.
 
     The environment configures it, as in a deployment; at the end it is stopped,
     or killed when it does not stop.
     """
-    with log.open("wb") as lines, subprocess.Popen(command, stdout=lines) as process:  # noqa: S603 - this interpreter, a fixed program
+    with (
+        log.open("wb") as lines,
+        subprocess.Popen(SERVICE_COMMAND, stdout=lines) as process,  # noqa: S603 - this interpreter, a fixed program
+    ):
         try:
             assert wait_until(
                 lambda: bool(lines_in(log, "process.ready")), READY_WITHIN_SECONDS

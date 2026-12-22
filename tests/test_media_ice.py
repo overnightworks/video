@@ -9,8 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import struct
-import sys
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Final
 
@@ -19,7 +18,7 @@ import pytest
 from aioice import stun
 from aiortc import RTCPeerConnection
 
-from support.identity_support import KEY_SET_ADDRESS, KeySet
+from card_identity import LOOK_NAMES, throwaway_identity
 from support.runtime_support import session_terms
 from support.service_support import (
     base_url_of,
@@ -38,6 +37,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from aiortc import RTCConfiguration
+
+    from card_identity import Identity
+    from support.viewer_support import OpenSession
 
 pytestmark = pytest.mark.integration
 
@@ -159,26 +161,48 @@ def test_the_session_s_ice_servers_and_policy_are_the_peer_s(
 
 # What the service gets to answer or to write a line; a healthy one needs a fraction.
 _ANSWERS_WITHIN_SECONDS: Final = 10.0
-# The service's own entry, but for the key fetch: the scenario issuer serves no HTTPS.
-_SERVICE_WITH_THE_SCENARIO_KEYS: Final = (
-    "import sys, video_service.__main__ as entry\n"
-    "entry.fetch_key_set_over_https = lambda _url: sys.argv[1].encode()\n"
-    "entry.main()"
-)
 
 
 @pytest.fixture
-def service_log(
-    process_port: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[Path]:
-    """The lines of a service process that admits one viewer a session."""
-    del process_port
+def issuer(tmp_path: Path) -> Iterator[Identity]:
+    """The throwaway issuer, its key set and looks served over its own HTTPS."""
+    # A directory of its own: `process_port` writes a look file of the same name.
+    directory = tmp_path / "issuer"
+    directory.mkdir()
+    with throwaway_identity(directory, "127.0.0.1") as identity:
+        yield identity
+
+
+@dataclass(frozen=True)
+class _ServiceProcess:
+    """A service in a process of its own, its lines and a caller it vouches for."""
+
+    port: int
+    log: Path
+    headers: dict[str, str]
+
+    async def session(self) -> OpenSession:
+        """Open a session, which the caller closes."""
+        url = f"ws://127.0.0.1:{self.port}{session_url(LOOK_NAMES[0])}"
+        return await session_at(url, self.headers)
+
+
+@pytest.fixture
+def service_process(
+    process_port: int,
+    issuer: Identity,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[_ServiceProcess]:
+    """A service process that admits one viewer a session."""
+    monkeypatch.setenv("SSL_CERT_FILE", str(issuer.ca_file))
+    monkeypatch.setenv("VIDEO_CONFIG_FILE", str(issuer.config_file))
+    monkeypatch.setenv("VIDEO_LOOKS_FILE", str(issuer.looks_file))
+    monkeypatch.setenv("VIDEO_LOOK_SOURCES", issuer.look_sources)
     monkeypatch.setenv("VIDEO_MAX_VIEWERS", "1")
     log = tmp_path / "service.log"
-    keys = KeySet()(KEY_SET_ADDRESS).decode()
-    command = (sys.executable, "-c", _SERVICE_WITH_THE_SCENARIO_KEYS, keys)
-    with running_service(log, command):
-        yield log
+    with running_service(log):
+        yield _ServiceProcess(process_port, log, issuer.headers())
 
 
 def _turn_server(port: int) -> list[dict[str, object]]:
@@ -224,8 +248,7 @@ def _line(log: Path, event: str) -> dict:
     ids=["relay-through-an-unreachable-turn-server", "offer-that-names-no-candidate"],
 )
 def test_a_viewer_whose_ice_fails_at_once_ends_and_frees_its_place(
-    service_log: Path,
-    process_port: int,
+    service_process: _ServiceProcess,
     ice_servers: list[dict[str, object]],
     policy: str,
     offered: Callable[[str], str],
@@ -234,18 +257,23 @@ def test_a_viewer_whose_ice_fails_at_once_ends_and_frees_its_place(
 
     async def scenario() -> None:
         offer = offered(await offer_of())
-        session = await session_at(f"ws://127.0.0.1:{process_port}{session_url()}")
+        session = await service_process.session()
         async with (
             session.socket,
             httpx2.AsyncClient(
-                base_url=base_url_of(process_port), timeout=_ANSWERS_WITHIN_SECONDS
+                base_url=base_url_of(service_process.port),
+                timeout=_ANSWERS_WITHIN_SECONDS,
             ) as http,
         ):
             await session.update(ice_servers, policy)
 
-            admitted = await _answer(post_offer(http, session, offer))
-            ended = _line(service_log, "viewer.ended")
-            replacement = await _answer(post_offer(http, session, offer))
+            admitted = await _answer(
+                post_offer(http, session, offer, headers=service_process.headers)
+            )
+            ended = _line(service_process.log, "viewer.ended")
+            replacement = await _answer(
+                post_offer(http, session, offer, headers=service_process.headers)
+            )
             health = await _answer(http.get("/health"))
 
         assert admitted.status_code == HTTPStatus.CREATED, admitted.text
@@ -289,32 +317,38 @@ class _SilentTurnServer:
 
 
 def test_a_session_that_ends_while_its_viewer_is_admitted_leaves_the_service_answering(
-    service_log: Path, process_port: int
+    service_process: _ServiceProcess,
 ) -> None:
     async def scenario() -> None:
         offer = await offer_of()
         turn = _SilentTurnServer()
-        session = await session_at(f"ws://127.0.0.1:{process_port}{session_url()}")
+        session = await service_process.session()
         async with (
             await asyncio.start_server(turn.serve, "127.0.0.1", 0) as server,
             session.socket,
             httpx2.AsyncClient(
-                base_url=base_url_of(process_port), timeout=_ANSWERS_WITHIN_SECONDS
+                base_url=base_url_of(service_process.port),
+                timeout=_ANSWERS_WITHIN_SECONDS,
             ) as http,
         ):
             port = server.sockets[0].getsockname()[1]
             await session.update(_turn_server(port), "relay")
-            admitting = asyncio.create_task(post_offer(http, session, offer))
+            admitting = asyncio.create_task(
+                post_offer(http, session, offer, headers=service_process.headers)
+            )
             await turn.asked()
 
             await session.socket.close()
-            _line(service_log, "session.ended")
+            _line(service_process.log, "session.ended")
             turn.refuse()
             refused = await _answer(admitting)
             health = await _answer(http.get("/health"))
 
         assert refused.status_code == HTTPStatus.NOT_FOUND, refused.text
-        assert _line(service_log, "viewer.ended")["reason"] == RefusalCode.NOT_FOUND
+        assert (
+            _line(service_process.log, "viewer.ended")["reason"]
+            == RefusalCode.NOT_FOUND
+        )
         assert health.status_code == HTTPStatus.OK
 
     asyncio.run(scenario())
