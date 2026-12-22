@@ -1,0 +1,8 @@
+claim_id = "4b9da1e93db94a1583100150450c6b85"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
+role = "builder"
+base = "0290d01cff1f422939d0807316b723ad87eef0e4"
+branch = "dependabot/npm_and_yarn/packages/browser/monocart-coverage-reports-3.3.2"
+scope = ["packages/browser/package.json", "packages/browser/pnpm-lock.yaml"]
+opened_commit = "55b5ea5632011d43c152eeb4b5d1431df9be0fc3"
+whole_reason = "One npm bump, manifest and lock together."
