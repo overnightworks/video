@@ -54,20 +54,6 @@ jobs:
         # the image never leaves the runner, so compressing its layers serves nobody
         run: docker build --output type=image,compression=uncompressed --tag "$VIDEO_IMAGE" .
 
-      - name: TEMPORARY measure the store and the disk
-        if: inputs.image == ''
-        run: |
-          docker version --format 'server {{.Server.Version}}'
-          docker info --format '{{.Driver}} {{json .DriverStatus}}'
-          df -h
-          index=$(docker image inspect --format '{{.Id}}' "$VIDEO_IMAGE")
-          sudo ctr --namespace moby content get "$index" \
-            | jq -r '.manifests[] | select(.platform.os == "linux") | .digest' \
-            | while read -r manifest; do
-                sudo ctr --namespace moby content get "$manifest" \
-                  | jq -r '.layers[] | "\(.size) \(.mediaType)"'
-              done
-
       - name: Report the image size
         run: |
           bytes=$(docker image inspect --format '{{.Size}}' "$VIDEO_IMAGE")
