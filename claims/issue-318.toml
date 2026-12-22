@@ -1,7 +1,0 @@
-claim_id = "cdc3d5a3b6b54ffc88adf47858b5bdff"
-agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
-role = "builder"
-base = "b391e06ab8564f42c9a0e79cbd70bccccb32f0c0"
-branch = "claude/issue-318-the-image-job-finishes-well-inside-15-mi"
-scope = [".github/workflows/image-test.yml"]
-opened_commit = "851e3ba5a349b504d27463b481bc8cac4e5b8295"
