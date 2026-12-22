@@ -196,7 +196,7 @@ class _Viewer:
         answer = self._peer.localDescription.sdp
         if "a=candidate:" not in answer:
             # No connection is possible without a candidate of its own, yet ICE waits
-            # for the offer to end its candidates, which a browser's never does.
+            # for the offer to end its candidates, which Chromium's never does.
             await self._peer.addIceCandidate(None)
         return answer
 
