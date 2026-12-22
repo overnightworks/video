@@ -27,7 +27,7 @@ dependencies = [
     "pyyaml==6.0.5",
     "safetensors==0.8.0",
     "soxr==1.0.0",
-    "torch==2.15.0",
+    "torch==2.16.0",
     "torchvision==0.29.2",
     # Upstream pins 4.57.3, whose line carries advisories. Upstream's audio encoder
     # returns its hidden states on this line only through the wrap in `upstream.py`.
