@@ -1,0 +1,8 @@
+claim_id = "6901ad59b03144e0a3dc2f8d40ce728b"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
+role = "builder"
+base = "5af93d48345b0f4285400bbe901ee05a1cc9e9ba"
+branch = "claude/issue-322-the-card-proof-scripts-and-the-provider"
+scope = ["providers/flashhead-lite/tests", "scripts/card_drive.py", "scripts/prove_card.py", "scripts/watch_live.py", "tests/scripts/test_card_drive.py", "tests/scripts/test_prove_card.py", "tests/scripts/test_watch_live.py"]
+opened_commit = "d6ae32bce4bf4e08200e18d49defeff0f7db3c3f"
+whole_reason = "One record replaces one parameter list, so its callers and their tests move together; the provider's test modules share one import order."
