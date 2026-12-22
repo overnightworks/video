@@ -39,7 +39,7 @@ from video_client.wire import RefusalCode
 from video_service.media import ViewerEnd
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Iterator
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
     from aiortc import RTCConfiguration
@@ -247,13 +247,6 @@ def _without(attribute: str) -> Callable[[str], str]:
     return drop
 
 
-async def _answer(request: Awaitable[httpx2.Response]) -> httpx2.Response:
-    try:
-        return await request
-    except httpx2.TimeoutException:
-        pytest.fail("the service stopped answering")
-
-
 def _line(log: Path, event: str) -> dict:
     """The first line of `event` the service writes."""
     assert wait_until(lambda: bool(lines_in(log, event)), _ANSWERS_WITHIN_SECONDS), (
@@ -297,14 +290,14 @@ def test_a_viewer_whose_ice_fails_at_once_ends_and_frees_its_place(
         ):
             await session.update(ice_servers(refusing_port), policy)
 
-            admitted = await _answer(
-                post_offer(http, session, offer, headers=service_process.headers)
+            admitted = await post_offer(
+                http, session, offer, headers=service_process.headers
             )
             ended = _line(service_process.log, "viewer.ended")
-            replacement = await _answer(
-                post_offer(http, session, offer, headers=service_process.headers)
+            replacement = await post_offer(
+                http, session, offer, headers=service_process.headers
             )
-            health = await _answer(http.get("/health"))
+            health = await http.get("/health")
 
         assert admitted.status_code == HTTPStatus.CREATED, admitted.text
         assert "a=candidate:" not in admitted.text
@@ -391,8 +384,8 @@ def test_a_session_that_ends_while_its_viewer_is_admitted_leaves_the_service_ans
             await session.socket.close()
             _line(service_process.log, "session.ended")
             turn.refuse()
-            refused = await _answer(admitting)
-            health = await _answer(http.get("/health"))
+            refused = await admitting
+            health = await http.get("/health")
 
         assert refused.status_code == HTTPStatus.NOT_FOUND, refused.text
         assert (
