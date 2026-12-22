@@ -3,6 +3,6 @@ agent = "Claude 5b640b76-a234-4dfe-ac0b-7837a6d7a0f5"
 role = "builder"
 base = "322b2e549f29512a2200ab4ed35aece49134c148"
 branch = "claude/issue-302-flashhead-lite-on-transformers-525"
-scope = [".github/dependabot.yml", "providers/flashhead-lite/pyproject.toml", "providers/flashhead-lite/src", "providers/flashhead-lite/tests", "providers/flashhead-lite/uv.lock"]
+scope = [".github/dependabot.yml", "providers/flashhead-lite/pyproject.toml", "providers/flashhead-lite/src", "providers/flashhead-lite/tests", "providers/flashhead-lite/uv.lock", "quality/config.toml"]
 opened_commit = "72b88604395a0fadbd2c8227b3c7d164f2123e87"
 whole_reason = "One upgrade: the pin and its lock, the adaptation that keeps upstream's audio features whole, the holds that end with it and the tests that prove it change together."
