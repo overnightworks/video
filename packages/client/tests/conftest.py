@@ -12,7 +12,7 @@ import pytest
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from support.listener_support import Answer, RawListener
+    from .support.listener_support import Answer, RawListener
 
 
 def _read_request(connection: socket.socket) -> bytes:
