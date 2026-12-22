@@ -87,7 +87,8 @@ def test_no_sound_plays_until_show_has_been_told_the_picture_is_drawn(
             )
 
             await session.speak("held", tone(_TONE_MS, _SENTENCE_MS))
-            await page.until("seen.arrived.length >= 1")
+            # The whole sentence, so that none of its tone is left to sound once drawn.
+            await page.until(f"performance.now() > seen.arrived[0] + {_SENTENCE_MS}")
             held = await page.read()
             assert (held.states, held.heard) == (["loading"], [])
 
