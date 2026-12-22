@@ -1,0 +1,8 @@
+claim_id = "ca3f91e46b1c42ed8ab92afeb6e318de"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
+role = "builder"
+base = "70350b9a06bc55f03b8748d3e4bb7af7a6c0e4ed"
+branch = "dependabot/uv/uv-video-d16b224598"
+scope = ["pyproject.toml", "uv.lock"]
+opened_commit = "aad2a32fbb0a55049ea0c1d19bc6205c7c3ff05b"
+whole_reason = "One group bump, manifest and lock together."
