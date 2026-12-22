@@ -90,10 +90,26 @@ class Admission:
     answer: str = field(repr=False)
 
 
+def _mids_name_the_sections(description: SessionDescription) -> bool:
+    """Whether the mids tell the sections apart and BUNDLE groups name no other.
+
+    The peer answers sections it can tell apart. One whose group is tagged with a mid
+    of no section finds no transport to share and fails when it is closed.
+    """
+    mids = {section.rtp.muxId for section in description.media}
+    if "" in mids or len(mids) != len(description.media):
+        return False
+    return all(
+        mids.issuperset(group.items)
+        for group in description.group
+        if group.semantic == "BUNDLE"
+    )
+
+
 def parse_offer(body: bytes) -> Offer | None:
     """The offer in `body`; `None` unless it is recvonly with one Opus and one VP8.
 
-    Each section carries its own `a=mid`: the peer answers sections it can tell apart.
+    Each section carries its own `a=mid`, and a BUNDLE group names only those.
     Neither section is rejected (port 0 without `a=bundle-only`) and each names its
     codec at the clock rate the peer sends: the peer would not refuse such a section,
     it would answer without its media or fail while answering.
@@ -116,8 +132,7 @@ def parse_offer(body: bytes) -> Offer | None:
             or (_CODEC[kind], _CLOCK_RATE[kind]) not in offered
         ):
             return None
-    mids = {section.rtp.muxId for section in sections.values()}
-    if "" in mids or len(mids) != len(sections):
+    if not _mids_name_the_sections(description):
         return None
     return Offer(text)
 
