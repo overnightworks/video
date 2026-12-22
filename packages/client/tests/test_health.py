@@ -25,7 +25,7 @@ if TYPE_CHECKING:
 
     from video_client.health import HealthOutcome
 
-    from .support.listener_support import RawListener
+    from .support.listener_support import Answer, RawListener
 
 pytestmark = pytest.mark.integration
 
@@ -168,21 +168,16 @@ def test_an_answer_that_is_not_http_is_malformed(raw_listener: RawListener) -> N
     assert outcome == Malformed()
 
 
-def test_a_server_that_stalls_is_past_the_deadline(raw_listener: RawListener) -> None:
-    """WIRE-12 and WIRE-15."""
-    with raw_listener(_stalls) as (base_url, _):
-        began = time.monotonic()
-        outcome = _fetch(base_url, deadline_seconds=DEADLINE_SECONDS)
-
-    assert outcome == PastDeadline()
-    assert time.monotonic() - began < DEADLINE_SECONDS + MARGIN_SECONDS
-
-
-def test_a_response_that_never_stops_arriving_is_past_the_deadline(
-    raw_listener: RawListener,
+@pytest.mark.parametrize(
+    "answer",
+    [_stalls, _drips_a_body],
+    ids=["a-server-that-stalls", "an-answer-that-never-stops-arriving"],
+)
+def test_an_answer_unfinished_at_the_deadline_is_past_the_deadline(
+    answer: Answer, raw_listener: RawListener
 ) -> None:
     """WIRE-12 and WIRE-15."""
-    with raw_listener(_drips_a_body) as (base_url, _):
+    with raw_listener(answer) as (base_url, _):
         began = time.monotonic()
         outcome = _fetch(base_url, deadline_seconds=DEADLINE_SECONDS)
 
