@@ -182,7 +182,9 @@ def test_an_answer_unfinished_at_the_deadline_is_past_the_deadline(
         outcome = _fetch(base_url, deadline_seconds=DEADLINE_SECONDS)
 
     assert outcome == PastDeadline()
-    assert time.monotonic() - began < DEADLINE_SECONDS + MARGIN_SECONDS
+    assert (
+        DEADLINE_SECONDS <= time.monotonic() - began < DEADLINE_SECONDS + MARGIN_SECONDS
+    )
 
 
 def test_a_deadline_spent_before_the_connect_is_past_the_deadline(
