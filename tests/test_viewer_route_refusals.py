@@ -389,10 +389,13 @@ def test_a_chunk_past_the_cap_is_refused_before_it_is_copied_into_the_offer(
 ) -> None:
     """WIRE-9."""
     oversized = b"v" * (1024 * MAX_OFFER_BYTES)
+    chunks = iter([oversized])
     sent: list[Message] = []
 
     async def receive() -> Message:
-        return {"type": "http.request", "body": oversized, "more_body": True}
+        chunk = next(chunks, None)
+        assert chunk is not None, "the body was read past the cap"
+        return {"type": "http.request", "body": chunk, "more_body": True}
 
     async def send(message: Message) -> None:
         sent.append(message)
