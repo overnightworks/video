@@ -1,5 +1,5 @@
 claim_id = "d0106248cb2e4b3282813c68847cb67c"
-agent = "Claude 5b640b76-a234-4dfe-ac0b-7837a6d7a0f5"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
 role = "builder"
 base = "322b2e549f29512a2200ab4ed35aece49134c148"
 branch = "claude/issue-299-client-deadline-test-holds-on-every-314"
