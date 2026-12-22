@@ -1,0 +1,8 @@
+claim_id = "1eee50e95ff4431b9e5922725f5a5538"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
+role = "builder"
+base = "b391e06ab8564f42c9a0e79cbd70bccccb32f0c0"
+branch = "claude/issue-301-watch-silent-until-drawn-start-limit"
+scope = ["docs/wire.md", "packages/browser/src/watch.ts", "tests/e2e/test_browser_watch.py", "tests/fixtures/browser", "tests/support/browser_support.py"]
+opened_commit = "98bfaa09cc7dd6926209440ebf7058079eee98c3"
+whole_reason = "One contract of the browser package: the wire's rule, the function that keeps it and the browser tests that prove it change together."
