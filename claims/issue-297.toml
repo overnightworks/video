@@ -1,8 +1,0 @@
-claim_id = "7009c3dbb0d54bd588d353e703fc8296"
-agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
-role = "builder"
-base = "322b2e549f29512a2200ab4ed35aece49134c148"
-branch = "claude/issue-297-aiortc-and-cryptography-51"
-scope = [".github/dependabot.yml", "docs/wire.md", "pyproject.toml", "src/video_service/media.py", "tests", "uv.lock"]
-opened_commit = "bb8d5111d79324cbbe9db419600efa0576e2ddf7"
-whole_reason = "One upgrade: the two pins, the hold that ends with them, the containment that makes the newer aiortc safe and the test that proves it change together."
