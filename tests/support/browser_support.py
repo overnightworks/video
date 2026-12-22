@@ -157,6 +157,7 @@ class Seen:
     """What the page recorded: the states `show` was given and what it played."""
 
     states: list[str]
+    states_on_return: list[str] | None
     thrown: list[str]
     presented: int
     flashes: list[float]

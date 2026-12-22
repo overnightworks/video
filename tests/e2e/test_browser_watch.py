@@ -57,7 +57,7 @@ def test_show_reports_loading_then_drawn_while_frames_advance_and_sound_arrives(
         session = await service.open_session()
         async with stage(service, session, tmp_path / "profile") as page:
             await page.begin()
-            assert await page.states() == ["loading"]
+            assert (await page.read()).states_on_return == ["loading"]
             await page.until("seen.states.includes('drawn')")
             await page.page.evaluate("stage.measure()")
             await session.speak("beep", beep(_SENTENCE_MS))

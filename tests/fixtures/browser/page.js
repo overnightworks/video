@@ -18,6 +18,7 @@ let mutedSets = 0;
 let soundingInDrawn = null;
 let videosInEnded = null;
 let videosAfterEnded = null;
+let statesOnReturn = null;
 let watching;
 
 new MutationObserver((records) => {
@@ -88,6 +89,7 @@ window.stage = {
   begin(path, iceServers = []) {
     try {
       watching = watch(host, path, iceServers, show);
+      statesOnReturn = [...states];
     } catch (error) {
       thrown.push(String(error));
     }
@@ -119,6 +121,7 @@ window.stage = {
   },
   read: () => ({
     states,
+    states_on_return: statesOnReturn,
     thrown,
     presented,
     flashes,
