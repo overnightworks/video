@@ -10,7 +10,7 @@ license = "MIT AND Apache-2.0"
 license-files = ["LICENSE", "soulx-flashhead/LICENSE"]
 requires-python = ">=3.14,<3.15"
 # Upstream's list is mostly unpinned and names packages this path never imports, so
-# the lock owns the pins. Two depart from upstream's, on purpose.
+# the lock owns the pins. Departures from upstream's are on purpose.
 dependencies = [
     "diffusers==0.43.0",
     "einops==0.8.2",

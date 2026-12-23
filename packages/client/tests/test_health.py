@@ -14,6 +14,7 @@ from video_client.wire import HEALTH_PATH, Health
 
 from .support.kernel_support import (
     address_of,
+    connect_stays_pending,
     connect_times_out,
     reads_time_out,
     resolves_to,
@@ -84,6 +85,11 @@ def _drips_a_body(connection: socket.socket, stopped: threading.Event) -> None:
     ends = time.monotonic() + DEADLINE_SECONDS + MARGIN_SECONDS
     while time.monotonic() < ends and not stopped.wait(DRIP_SECONDS):
         connection.sendall(b" " * 8)
+
+
+def _assert_ended_at_the_deadline(began: float) -> None:
+    elapsed = time.monotonic() - began
+    assert DEADLINE_SECONDS <= elapsed < DEADLINE_SECONDS + MARGIN_SECONDS
 
 
 def test_a_200_health_is_the_health(raw_listener: RawListener) -> None:
@@ -182,9 +188,21 @@ def test_an_answer_unfinished_at_the_deadline_is_past_the_deadline(
         outcome = _fetch(base_url, deadline_seconds=DEADLINE_SECONDS)
 
     assert outcome == PastDeadline()
-    assert (
-        DEADLINE_SECONDS <= time.monotonic() - began < DEADLINE_SECONDS + MARGIN_SECONDS
-    )
+    _assert_ended_at_the_deadline(began)
+
+
+def test_a_connect_pending_until_the_deadline_is_past_the_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WIRE-15."""
+    silent = (DOCUMENTATION_HOST, 80)
+    resolves_to(monkeypatch, silent)
+    connect_stays_pending(monkeypatch, silent)
+    began = time.monotonic()
+    outcome = _fetch(f"http://{DOCUMENTATION_HOST}", deadline_seconds=DEADLINE_SECONDS)
+
+    assert outcome == PastDeadline()
+    _assert_ended_at_the_deadline(began)
 
 
 def test_a_deadline_spent_before_the_connect_is_past_the_deadline(
