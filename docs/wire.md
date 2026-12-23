@@ -197,10 +197,12 @@ its peer closes (DTLS close or ICE failure), and with its session, whatever ends
 the session. A connected peer that goes silent without a DTLS close, a browser
 killed for one, ends its viewer through ICE consent expiry (RFC 7675), as WHEP
 requires of a server; its timing is the ICE library's, about 39 s at worst with
-aioice 0.15.1. The service sets no deadline on a connection that is never
-established: a viewer whose peer never applies the answer holds its place until it
-is deleted or its session ends, unless ICE fails it first, which ends it as
-`peer_closed`. ICE gives up on an offer's candidates only if the offer ended them
+aioice 0.15.1. A viewer whose peer connection has not once been connected 15 s after
+the service has made its answer ends: its place is free, its peer is closed, and a
+later `DELETE` on it is `not_found`. The service's own gathering comes before that
+time and is not in it. Once the connection has been up, the time no longer applies.
+ICE may fail a viewer before the time runs out, which ends it as `peer_closed`. ICE
+gives up on an offer's candidates only if the offer ended them
 (`a=end-of-candidates`) and none of the service's checks is answered. A viewer with
 no candidate to connect by fails at once: the service gathers none for it (a `relay`
 policy that reaches no TURN server), or its offer names none and says
@@ -221,11 +223,11 @@ media is DTLS-SRTP.
 
 **Trace.** A viewer's line, `viewer.ended`, is written once for each POST, in the
 trace of the POST's `traceparent`: when the viewer ends, with outcome `ok` and
-`ended_by` `deleted`, `peer_closed` or `session_ended`, or at once when the POST is
-refused, with outcome `refused` and the refusal's code as `reason`. The session's
-line carries `viewer_count`, the viewers admitted over its life. The offer, the
-answer, the candidates, the ICE credentials and the tokens are never logged, at any
-`LOG_LEVEL`.
+`ended_by` `deleted`, `peer_closed`, `never_connected` or `session_ended`, or at once
+when the POST is refused, with outcome `refused` and the refusal's code as `reason`.
+The session's line carries `viewer_count`, the viewers admitted over its life. The
+offer, the answer, the candidates, the ICE credentials and the tokens are never
+logged, at any `LOG_LEVEL`.
 
 ## The app's route
 
@@ -257,18 +259,18 @@ route relays to WIRE-9 with the session's tokens. Its contract:
   the `DELETE` to its `Location`, so the viewer frees its place without the app.
 - When its page goes away (`pagehide`), `watch` ends the viewer: after the 201 it
   sends the `DELETE` so it outlives the unload; before it, no `DELETE` goes out and
-  a viewer the aborted POST made holds its place until its session ends (WIRE-9).
-  A crash leaves the end to consent expiry.
+  a viewer the aborted POST made holds its place until WIRE-9's time to connect runs
+  out. A crash leaves the end to consent expiry.
 - `stop()` sends the `DELETE` and reports `ended` at once. A `stop()` before the POST
   has answered waits for the answer, then deletes: an aborted POST may already have
   made a viewer, which would hold one of the session's `VIDEO_MAX_VIEWERS` places
-  until it is deleted or its session ends (WIRE-9).
+  until WIRE-9's time to connect runs out.
 - A start has one limit, counted from the call of `watch`: ICE gathering, the POST
   and the connection all fall under it. If the peer connection has not once been
   `connected` by then, the start ends like every failure: `ended`, once. A viewer the
   route has made, or makes with a later answer, gets its `DELETE`. Once the
   connection has been up, the limit no longer applies, whether or not a frame has
-  been painted.
+  been painted. It is shorter than the time WIRE-9 gives a viewer to connect.
 - The limit also ends a start that is still waiting for a STUN or TURN server that
   does not answer, even when another server would have given a path.
 

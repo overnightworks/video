@@ -58,6 +58,11 @@ VIDEO_CLOCK_RATE: Final = 90_000
 _CODEC: Final = {_AUDIO: "audio/opus", _VIDEO: "video/vp8"}
 _CLOCK_RATE: Final = {_AUDIO: _AUDIO_RATE, _VIDEO: VIDEO_CLOCK_RATE}
 _RECVONLY: Final = "recvonly"
+# How long a viewer has to connect once its answer is made. Longer than the 8.7 s start
+# limit of the browser package's `watch`, so the service never ends a connection `watch`
+# still accepts; the rest is room for the last DTLS flight to be lost twice (1 s, then
+# 2 s) and for a page timer that fires late.
+_CONNECT_WITHIN_SECONDS: Final = 15.0
 # What `setRemoteDescription` raises for a parsed offer it cannot take: no ICE
 # credentials or no RTCP mux (`ValueError`), no `a=setup`, which leaves no DTLS
 # parameters (`AttributeError`). Any other failure is the service's own.
@@ -72,6 +77,7 @@ class ViewerEnd(StrEnum):
 
     DELETED = "deleted"
     PEER_CLOSED = "peer_closed"
+    NEVER_CONNECTED = "never_connected"
     SESSION_ENDED = "session_ended"
 
 
@@ -233,15 +239,21 @@ class Media:
     """The viewers of one session and the frames they are fed."""
 
     def __init__(
-        self, video: VideoFormat, max_viewers: int, peers: PeerFactory
+        self,
+        video: VideoFormat,
+        max_viewers: int,
+        peers: PeerFactory,
+        sleep: Callable[[float], Awaitable[None]],
     ) -> None:
         """Serve viewers of a picture of `video`, at most `max_viewers` at a time.
 
-        Each viewer's peer is built by `peers`.
+        Each viewer's peer is built by `peers`; `sleep` waits out the time it has to
+        connect.
         """
         self._video = video
         self._max_viewers = max_viewers
         self._peers = peers
+        self._sleep = sleep
         self._ice: IceConfiguration | None = None
         self._viewers: dict[str, _Viewer] = {}
         self._watchers: set[asyncio.Task[None]] = set()
@@ -341,7 +353,10 @@ class Media:
     async def _watch(
         self, viewer_id: str, viewer: _Viewer, on_end: Callable[[ViewerEnd], None]
     ) -> None:
+        limit = asyncio.create_task(self._end_unconnected(viewer_id, viewer))
         reason = await viewer.ended
+        limit.cancel()
+        await asyncio.wait((limit,))
         # ICE can fail before aiortc's queued ICE monitor has run once, and a monitor
         # that starts on a closed connection loops without yielding, which starves the
         # event loop; this yield lets it start first.
@@ -349,6 +364,12 @@ class Media:
         self._viewers.pop(viewer_id, None)
         await viewer.close()
         on_end(reason)
+
+    async def _end_unconnected(self, viewer_id: str, viewer: _Viewer) -> None:
+        """End `viewer` if it is not connected when its time to connect runs out."""
+        await self._sleep(_CONNECT_WITHIN_SECONDS)
+        if not viewer.connected:
+            self._end(viewer_id, ViewerEnd.NEVER_CONNECTED)
 
     def _end(self, viewer_id: str, reason: ViewerEnd) -> bool:
         viewer = self._viewers.pop(viewer_id, None)

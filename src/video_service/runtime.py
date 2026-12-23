@@ -94,7 +94,7 @@ def offer_of(info: ProviderInfo) -> Offer:
 
 @dataclass(frozen=True, slots=True)
 class Pacing:
-    """The session's clock: its time and its wait for a frame."""
+    """The session's clock: its time, and its waits for a frame and a viewer."""
 
     now: Callable[[], float] = time.monotonic
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
