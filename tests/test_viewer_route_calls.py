@@ -51,7 +51,7 @@ def _bounds(service: Service) -> ViewerBounds:
 def test_a_viewer_is_added_watched_and_ended_and_ending_again_is_not_found(
     live: Callable[..., None],
 ) -> None:
-    """WIRE-9."""
+    """WIRE-9 and WIRE-20."""
 
     async def scenario(service: Service) -> None:
         session = await service.open_session()
@@ -96,14 +96,14 @@ def test_a_viewer_is_added_watched_and_ended_and_ending_again_is_not_found(
         "a-body-that-is-no-offer",
     ],
 )
-def test_an_offer_the_service_refuses_ends_in_its_code(
+def test_an_offer_the_service_refuses_ends_in_its_code_and_makes_no_viewer(
     live: Callable[..., None],
     tokens: Callable[[], CallerTokens],
     session_id: str | None,
     offer: bytes | None,
     code: RefusalCode,
 ) -> None:
-    """WIRE-9."""
+    """WIRE-9 and WIRE-19."""
 
     async def scenario(service: Service) -> None:
         session = await service.open_session()
@@ -114,6 +114,7 @@ def test_an_offer_the_service_refuses_ends_in_its_code(
         outcome = await asyncio.to_thread(add_viewer, _bounds(service), tokens(), sent)
 
         assert outcome == Refused(code)
+        assert service.runtime.session(session.session_id).media.admitted == 0
 
     live(scenario)
 

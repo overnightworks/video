@@ -129,7 +129,7 @@ def test_adding_posts_the_offer_unchanged_with_its_type_and_both_tokens(
 def test_ending_deletes_the_viewers_path_with_both_tokens(
     raw_listener: RawListener,
 ) -> None:
-    """WIRE-9."""
+    """WIRE-9 and WIRE-18."""
     with raw_listener(response("200 OK", b"")) as (base_url, requests):
         outcome = _end(_bounds(base_url))
 
@@ -202,7 +202,7 @@ def test_a_refusal_with_its_codes_own_status_is_refused(
     call: Callable[[ViewerBounds], object],
     raw_listener: RawListener,
 ) -> None:
-    """WIRE-17."""
+    """WIRE-18."""
     body = refusal(code).model_dump_json().encode()
     raw = response(_status_line(REFUSAL_STATUS[code]), body)
 
@@ -241,7 +241,7 @@ def test_any_other_status_is_unexpected(
     call: Callable[[ViewerBounds], object],
     raw_listener: RawListener,
 ) -> None:
-    """WIRE-17."""
+    """WIRE-18."""
     with raw_listener(response(_status_line(status), body)) as (base_url, _):
         outcome = call(_bounds(base_url))
 
@@ -254,7 +254,7 @@ def test_any_other_status_is_unexpected(
 def test_the_other_calls_success_is_unexpected(
     call: Callable[[ViewerBounds], object], status: int, raw_listener: RawListener
 ) -> None:
-    """WIRE-17."""
+    """WIRE-18."""
     with raw_listener(response(_status_line(status), ANSWER, SDP)) as (base_url, _):
         outcome = call(_bounds(base_url))
 

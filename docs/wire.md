@@ -326,12 +326,14 @@ Ruled by the operator.
 
 ## The client's calls
 
+Decided by the head.
+
 `video_client.health.fetch_health` makes the health call (WIRE-12),
 `video_client.viewers.add_viewer` the viewer's `POST` and `end_viewer` its `DELETE`
 (WIRE-9). Each blocks, within a total deadline and a byte cap, and ends in one typed
-outcome, which its module documents.
-
-Decided by the head.
+outcome, which its module documents. Without a whole answer that outcome is
+`Malformed` (no HTTP), `OverCap`, `PastDeadline`, `Cut` or `Unreachable`
+(`video_client.outcomes`).
 
 - WIRE-15: `PastDeadline` ends a call only when the caller's own deadline has
   passed, at connect or once connected.
@@ -340,19 +342,20 @@ Decided by the head.
   connection is up.
 - WIRE-17: `add_viewer` ends in `Viewer`, the answer and the viewer's id, only on a
   201 of media type `application/sdp` whose `Location` is the path of one viewer of
-  this session; any other 201 is `Malformed`. `end_viewer` ends in `Ended` only on a
-  200. Either ends in `Refused`, with the code, when the body is the refusal and the
-  status is that code's own, in `UnexpectedStatus` for any other status, and else in
-  `Malformed` (no HTTP), `OverCap`, `PastDeadline`, `Cut` or `Unreachable`
-  (`video_client.outcomes`).
-- WIRE-18: After adding, only `Refused` and `Unreachable` mean that no viewer was
+  this session; any other 201 is `Malformed`.
+- WIRE-18: `end_viewer` ends in `Ended` only on a 200. Either viewer call ends in
+  `Refused` only when the body is the refusal and the status is that code's own, and
+  in `UnexpectedStatus` for any other status.
+- WIRE-19: After adding, only `Refused` and `Unreachable` mean that no viewer was
   made. After any other outcome but `Viewer`, the service may have made one whose id
-  the caller does not have. It holds its place as WIRE-9 says, and a retry may take
-  another. The service answers an offer only once it has gathered its candidates,
-  about 5 s when a TURN server is silent, so a shorter deadline can leave such a
-  viewer behind.
-- WIRE-19: Ending may be repeated after any outcome; `not_found` then means that the
+  the caller does not have.
+- WIRE-20: Ending may be repeated after any outcome; `not_found` then means that the
   viewer or its session is gone.
+
+A viewer whose id the caller does not have holds its place as WIRE-9 says, and a
+retry may take another. The service answers an offer only once it has gathered its
+candidates, about 5 s when a TURN server is silent, so a shorter deadline can leave
+such a viewer behind.
 
 ## Not offered
 
