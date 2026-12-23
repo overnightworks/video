@@ -39,10 +39,6 @@ updates:
       default-days: 3
       exclude:
         - "overnightworks-*"
-    ignore:
-      # From 1.17 on, aiortc's ICE monitor spins without yielding once ICE fails for lack of a local candidate, which starves the service's event loop
-      - dependency-name: "aiortc"
-        versions: [">=1.17"]
     groups:
       # Dependabot gives a dependency to its most specific group, not the first; the general group excludes the fleet names
       fleet:
@@ -59,12 +55,6 @@ updates:
     ignore:
       # Our libraries come from Git or this repository; a PyPI package of the same name is not ours
       - dependency-name: "overnightworks-*"
-      # From 5.16 on, upstream's wav2vec2 encoder ignores output_hidden_states and its audio preprocessing raises
-      - dependency-name: "transformers"
-        versions: [">=5.16"]
-      # The transformers versions this file allows require huggingface-hub below 2
-      - dependency-name: "huggingface-hub"
-        versions: [">=2"]
     groups:
       uv-flashhead-lite:
         update-types: [minor, patch]

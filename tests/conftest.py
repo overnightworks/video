@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
@@ -12,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from video_provider_fake import FakeProvider
 
-from support.identity_support import KeySet, callers_over
+from support.identity_support import KeySet, callers_over, write_caller_config
 from support.look_server import LookServer, hosted_picture, look_server
 from support.runtime_support import (
     CARD_MEMORY_MB,
@@ -21,6 +22,7 @@ from support.runtime_support import (
     BuildRuntime,
     session_terms,
 )
+from support.service_support import free_port
 from support.viewer_support import Service, run_live
 from support.worker_support import CALL_SECONDS, install_worker, is_gone
 from video_service.app import create_app
@@ -131,6 +133,25 @@ def live_in_browser(
             ).result()
 
     return run
+
+
+@pytest.fixture
+def process_port(
+    source: LookServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> int:
+    """The environment of a service process that shows `mozart`; the port it takes."""
+    shown = hosted_picture(source)
+    looks_file = tmp_path / "looks.toml"
+    looks_file.write_text(
+        f'[mozart]\nurl = "{shown.url}"\nsha256 = "{shown.sha256}"\n', encoding="utf-8"
+    )
+    port = free_port()
+    monkeypatch.setenv("VIDEO_PROVIDER", "fake")
+    monkeypatch.setenv("VIDEO_CONFIG_FILE", str(write_caller_config(tmp_path)))
+    monkeypatch.setenv("VIDEO_PORT", str(port))
+    monkeypatch.setenv("VIDEO_LOOKS_FILE", str(looks_file))
+    monkeypatch.setenv("VIDEO_LOOK_SOURCES", json.dumps([source.base_url]))
+    return port
 
 
 @pytest.fixture

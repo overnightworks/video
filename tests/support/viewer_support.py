@@ -74,6 +74,17 @@ def tone(tone_ms: int, total_ms: int, rate: int = 16_000) -> bytes:
     )
 
 
+def turn_server(port: int, transport: str = "tcp") -> list[dict[str, object]]:
+    """An ICE configuration of one TURN server on the loopback `port`."""
+    return [
+        {
+            "urls": [f"turn:127.0.0.1:{port}?transport={transport}"],
+            "username": "u",
+            "credential": "c",
+        }
+    ]
+
+
 class Logged(logging.Handler):
     """Notes the lines written, and lets a test wait for one."""
 
@@ -231,6 +242,32 @@ class OpenSession:
         return parse_server_event(str(await self.socket.recv()))
 
 
+async def session_at(ws_url: str, headers: dict[str, str] | None = None) -> OpenSession:
+    """The session opened at `ws_url`, which the caller closes."""
+    socket = await connect(ws_url, additional_headers=headers or valid_headers())
+    created = parse_server_event(str(await socket.recv()))
+    assert isinstance(created, SessionCreated)
+    return OpenSession(socket, created.session.id)
+
+
+async def post_offer(
+    http: httpx2.AsyncClient,
+    session: OpenSession | str,
+    offer: str | bytes | AsyncIterator[bytes],
+    *,
+    headers: dict[str, str] | None = None,
+    content_type: str = SDP_CONTENT_TYPE,
+) -> httpx2.Response:
+    """POST `offer` to the viewers of `session` over `http`."""
+    session_id = session if isinstance(session, str) else session.session_id
+    return await http.post(
+        viewers_path(session_id),
+        content=offer,
+        headers=(valid_headers() if headers is None else headers)
+        | {"Content-Type": content_type},
+    )
+
+
 @dataclass
 class Service:
     """A running service: its address, its sessions and the peers of the scenario."""
@@ -251,13 +288,8 @@ class Service:
         self, headers: dict[str, str] | None = None, *, update: bool = True
     ) -> OpenSession:
         """Open a session; `update` sends a `session.update` with no ICE servers."""
-        socket = await connect(
-            self.ws_url, additional_headers=headers or valid_headers()
-        )
-        self.stack.push_async_callback(socket.close)
-        created = parse_server_event(str(await socket.recv()))
-        assert isinstance(created, SessionCreated)
-        session = OpenSession(socket, created.session.id)
+        session = await session_at(self.ws_url, headers)
+        self.stack.push_async_callback(session.socket.close)
         if update:
             await session.update()
         return session
@@ -271,12 +303,8 @@ class Service:
         content_type: str = SDP_CONTENT_TYPE,
     ) -> httpx2.Response:
         """POST `offer` to the viewers of `session`."""
-        session_id = session if isinstance(session, str) else session.session_id
-        return await self.http.post(
-            viewers_path(session_id),
-            content=offer,
-            headers=(valid_headers() if headers is None else headers)
-            | {"Content-Type": content_type},
+        return await post_offer(
+            self.http, session, offer, headers=headers, content_type=content_type
         )
 
     async def watch(self, session: OpenSession, **sections: int) -> Watcher:

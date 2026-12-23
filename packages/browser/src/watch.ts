@@ -9,37 +9,68 @@ export interface Watching {
 const SDP_TYPE = "application/sdp";
 const CREATED = 201;
 const OVER = new Set(["failed", "closed"]);
+// The longest a start may take to connect: the service's longest ICE gathering, nine
+// round trips of 300 ms to the TURN relay and the route, and one retransmit.
+const START_LIMIT_MS = 5_000 + 9 * 300 + 1_000;
 
-function appendVideo(host: HTMLElement, stream: MediaStream): HTMLVideoElement {
+/**
+ * What the app sees and hears of a viewer: the `<video>` appended to `host`, silent until
+ * its first picture, and the states `show` is told, each once and none after `ended`.
+ */
+function appendView(host: HTMLElement, show: (state: WatchState) => void) {
+  let state: WatchState = "loading";
+  const stream = new MediaStream();
   const video = document.createElement("video");
   video.playsInline = true;
   video.srcObject = stream;
   host.append(video);
-  return video;
+  const report = (next: WatchState): void => {
+    if (state === "ended" || state === next) return;
+    state = next;
+    show(next);
+  };
+  return {
+    video,
+    isEnded: (): boolean => state === "ended",
+    add(track: MediaStreamTrack): void {
+      if (track.kind === "audio") track.enabled = false;
+      stream.addTrack(track);
+    },
+    drawn(): void {
+      report("drawn");
+      for (const track of stream.getAudioTracks()) track.enabled = true;
+    },
+    end(): void {
+      report("ended");
+      video.srcObject = null;
+      video.remove();
+    },
+  };
 }
 
 // A closed DTLS transport is the service's close of the viewer; the connection's own
 // state follows it only after the ICE consent has lapsed.
-function onOver(connection: RTCPeerConnection, over: () => void): void {
+function follow(connection: RTCPeerConnection, up: () => void, over: () => void): void {
   const transport = connection.getReceivers()[0]!.transport!;
   const check = (): void => {
+    if (connection.connectionState === "connected") up();
     if (OVER.has(connection.connectionState) || OVER.has(transport.state)) over();
   };
   connection.onconnectionstatechange = check;
   transport.onstatechange = check;
 }
 
-/** A peer that only receives audio and video, whose tracks go to `stream`; `created` sees it before it is set up. */
+/** A peer that only receives audio and video, whose tracks go to `received`; `created` sees it before it is set up. */
 function receiveOnlyPeer(
   iceServers: RTCIceServer[],
-  stream: MediaStream,
+  received: (track: MediaStreamTrack) => void,
   created: (connection: RTCPeerConnection) => void,
 ): RTCPeerConnection {
   const connection = new RTCPeerConnection({ iceServers });
   created(connection);
   connection.addTransceiver("audio", { direction: "recvonly" });
   connection.addTransceiver("video", { direction: "recvonly" });
-  connection.ontrack = ({ track }) => stream.addTrack(track);
+  connection.ontrack = ({ track }) => received(track);
   return connection;
 }
 
@@ -67,8 +98,10 @@ async function exchangeOffer(
 
 /**
  * Watches a session through the app's own route: a receive-only peer, one POST of its
- * offer to `path`, a `<video>` in `host`. Every failure is `ended` and deletes the viewer
- * the route made, as `stop` does; after it the viewer stays ended; nothing here throws.
+ * offer to `path`, a `<video>` in `host`, silent until `show("drawn")` has returned. Every
+ * failure, a start that has not connected within its limit included, is `ended` and deletes
+ * the viewer the route made, as `stop` does; after it the viewer stays ended; nothing here
+ * throws.
  */
 export function watch(
   host: HTMLElement,
@@ -76,25 +109,13 @@ export function watch(
   iceServers: RTCIceServer[],
   show: (state: WatchState) => void,
 ): Watching {
-  let state: WatchState = "loading";
   let location: string | undefined;
   let peer: RTCPeerConnection | undefined;
-  const stream = new MediaStream();
-  const video = appendVideo(host, stream);
+  const view = appendView(host, show);
 
-  const report = (next: WatchState): void => {
-    if (state === "ended" || state === next) return;
-    state = next;
-    show(next);
-  };
-  const end = (): void => {
-    report("ended");
-    video.srcObject = null;
-    video.remove();
-  };
   // Every end deletes what the route made; `keepalive` lets it outlive a page going away.
   const release = async (): Promise<void> => {
-    if (state !== "ended" || location === undefined) return;
+    if (!view.isEnded() || location === undefined) return;
     const viewer = location;
     location = undefined;
     await fetch(viewer, { method: "DELETE", keepalive: true }).catch(() => undefined);
@@ -105,26 +126,30 @@ export function watch(
   // the first one's delete instead of closing the peer ahead of it.
   let finished: Promise<void> | undefined;
   const finish = (): void => {
+    clearTimeout(limit);
     window.removeEventListener("pagehide", finish);
-    end();
+    view.end();
     finished ??= release().finally(() => peer?.close());
   };
 
   const begin = async (): Promise<void> => {
-    const connection = receiveOnlyPeer(iceServers, stream, (created) => {
+    const connection = receiveOnlyPeer(iceServers, view.add, (created) => {
       peer = created;
     });
     const exchange = await exchangeOffer(connection, path);
     location = exchange.location;
     void release();
-    if (state === "ended") return;
+    if (view.isEnded()) return;
     await connection.setRemoteDescription({ type: "answer", sdp: await exchange.response.text() });
-    onOver(connection, finish);
-    video.requestVideoFrameCallback(() => report("drawn"));
-    await video.play();
+    follow(connection, () => clearTimeout(limit), finish);
+    view.video.requestVideoFrameCallback(view.drawn);
+    await view.video.play();
   };
 
   window.addEventListener("pagehide", finish);
+  // Counted from here: gathering, the POST and the connection, but not the first frame,
+  // which a hidden page does not paint.
+  const limit = setTimeout(finish, START_LIMIT_MS);
   show("loading");
   begin().catch(finish);
   return { stop: finish };

@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 pytestmark = pytest.mark.browser
 
-# aioice 0.13.0 fails an ICE connection after six rounds of 4 to 6 s and 0.5 s each,
+# aioice 0.15.1 fails an ICE connection after six rounds of 4 to 6 s and 0.5 s each,
 # about 39 s at worst; this is the test's bound, not a claim about the library.
 CONSENT_EXPIRES_WITHIN_SECONDS: Final = 45.0
 

@@ -6,6 +6,9 @@ import sys
 from pathlib import Path
 
 import pytest
+import torch
+from flash_head.audio_analysis.wav2vec2 import Wav2Vec2Model
+from transformers import Wav2Vec2Config
 from video_provider_flashhead_lite.upstream import import_inference
 
 pytestmark = pytest.mark.integration
@@ -71,14 +74,10 @@ def test_audio_encoder_returns_the_hidden_states_of_every_layer(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import torch  # noqa: PLC0415 - after the module's fixture hid the card
-    from transformers import Wav2Vec2Config  # noqa: PLC0415
-
     monkeypatch.chdir(tmp_path)
     import_inference()
-    from flash_head.audio_analysis.wav2vec2 import (  # noqa: PLC0415
-        Wav2Vec2Model,
-    )
+    # A second import must leave the encoder as the first one did.
+    import_inference()
 
     layers = 2
     hidden_size = 16
@@ -98,13 +97,21 @@ def test_audio_encoder_returns_the_hidden_states_of_every_layer(
         ),
     ).eval()
 
+    speech = torch.randn(1, 4000)
+    every_layer = encoder.encoder.layers
+    outputs_of_shorter_encoders = []
+
     with torch.no_grad():
-        output = encoder(
-            torch.zeros(1, 4000),
-            seq_len=sequence_length,
-            output_hidden_states=True,
-        )
+        output = encoder(speech, seq_len=sequence_length, output_hidden_states=True)
+        # State n is what an encoder of the first n layers alone puts out.
+        for kept in range(layers + 1):
+            encoder.encoder.layers = every_layer[:kept]
+            shorter = encoder(speech, seq_len=sequence_length)
+            outputs_of_shorter_encoders.append(shorter.last_hidden_state)
 
     assert output.hidden_states is not None
-    assert len(output.hidden_states) == layers + 1
     assert output.hidden_states[-1].shape == (1, sequence_length, hidden_size)
+    for state, expected in zip(
+        output.hidden_states, outputs_of_shorter_encoders, strict=True
+    ):
+        torch.testing.assert_close(state, expected)

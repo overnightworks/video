@@ -4,3 +4,25 @@ mandatory_jobs = ["Video: lint, tests", "Video: browser package", "Video: browse
 [[python.allow]]
 path = "providers/provider-contract/pyproject.toml"
 reason = "a provider's environment may be older than the service's, and imports the contract there"
+
+[[dead.library]]
+module = "video_client"
+item = "overnightworks/quality#1264"
+date = 2026-12-07
+reason = "overnightworks/hopin imports this client's public names, which no code in this repository has to call"
+
+[[advisories.allow]]
+id = "GHSA-rr9w-vmjp-9cg9"
+lock = "uv.lock"
+until = 2027-01-31
+date = 2026-12-22
+item = "overnightworks/quality#1433"
+reason = "No fixed pillow release exists, and nothing in this lock calls ImageMath."
+
+[[advisories.allow]]
+id = "GHSA-rr9w-vmjp-9cg9"
+lock = "providers/flashhead-lite/uv.lock"
+until = 2027-01-31
+date = 2026-12-22
+item = "overnightworks/quality#1433"
+reason = "No fixed pillow release exists, and nothing in this lock calls ImageMath."

@@ -215,7 +215,7 @@ def test_a_body_over_the_cap_is_too_large_even_though_it_does_not_parse(
         "unknown setup",
         "fingerprint without value",
         "max message size without value",
-        "fmtp for an unoffered payload type",
+        "rejected section",
     ],
 )
 def test_an_offer_that_is_not_acceptable_is_invalid_even_at_the_viewer_limit(
@@ -251,9 +251,7 @@ def test_an_offer_that_is_not_acceptable_is_invalid_even_at_the_viewer_limit(
             "max message size without value": offer.replace(
                 "a=mid:", "a=max-message-size\r\na=mid:", 1
             ),
-            "fmtp for an unoffered payload type": offer.replace(
-                "a=mid:", "a=fmtp:1 x\r\na=mid:", 1
-            ),
+            "rejected section": re.sub(r"m=audio \d+", "m=audio 0", offer),
         }
 
         response = await service.post(session, offers[kind])
@@ -264,6 +262,72 @@ def test_an_offer_that_is_not_acceptable_is_invalid_even_at_the_viewer_limit(
         )
 
     live(scenario, terms=session_terms(max_viewers=1))
+
+
+async def _offer_grouped(groups: str) -> str:
+    """An offer whose BUNDLE group lines are `groups` instead of its own one."""
+    offer = await offer_of()
+    own = "a=group:BUNDLE 0 1\r\n"
+    assert own in offer
+    return offer.replace(
+        own, "".join(f"a=group:BUNDLE {mids}\r\n" for mids in groups.split(", "))
+    )
+
+
+@pytest.mark.parametrize(
+    "groups",
+    ["zz 0 1", "0 1 zz", "0 1, zz"],
+    ids=["as the tag", "at the end", "in a second group"],
+)
+def test_a_bundle_group_naming_a_mid_of_no_section_is_invalid_and_holds_no_place(
+    live: Callable[..., None], groups: str
+) -> None:
+    """WIRE-9."""
+
+    async def scenario(service: Service) -> None:
+        session = await service.open_session()
+
+        response = await service.post(session, await _offer_grouped(groups))
+
+        assert _refused(response) == (
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            RefusalCode.INVALID_REQUEST,
+        )
+        sound = await service.post(session, await offer_of())
+        assert sound.status_code == HTTPStatus.CREATED
+
+    live(scenario, terms=session_terms(max_viewers=1))
+
+
+@pytest.mark.parametrize(
+    "groups",
+    ["0 0 1", "0 1 1", "0", "1", "0, 1"],
+    ids=[
+        "tag twice",
+        "other mid twice",
+        "audio only",
+        "video only",
+        "two groups",
+    ],
+)
+def test_a_bundle_group_naming_only_sections_is_admitted(
+    live: Callable[..., None], groups: str
+) -> None:
+    """WIRE-9."""
+
+    async def scenario(service: Service) -> None:
+        session = await service.open_session()
+
+        response = await service.post(session, await _offer_grouped(groups))
+
+        assert response.status_code == HTTPStatus.CREATED, response.text
+        deleted = await service.http.delete(
+            response.headers["Location"], headers=valid_headers()
+        )
+        assert deleted.status_code == HTTPStatus.OK
+        await service.logged.wait_for("viewer.ended")
+
+    live(scenario)
 
 
 def test_the_viewer_above_the_limit_is_busy_and_told_when_to_retry(
@@ -388,11 +452,14 @@ def test_a_chunk_past_the_cap_is_refused_before_it_is_copied_into_the_offer(
     live: Callable[..., None],
 ) -> None:
     """WIRE-9."""
-    oversized = b"v" * (64 * MAX_OFFER_BYTES)
+    oversized = b"v" * (1024 * MAX_OFFER_BYTES)
+    chunks = iter([oversized])
     sent: list[Message] = []
 
     async def receive() -> Message:
-        return {"type": "http.request", "body": oversized, "more_body": True}
+        chunk = next(chunks, None)
+        assert chunk is not None, "the body was read past the cap"
+        return {"type": "http.request", "body": chunk, "more_body": True}
 
     async def send(message: Message) -> None:
         sent.append(message)
@@ -432,7 +499,9 @@ def test_a_chunk_past_the_cap_is_refused_before_it_is_copied_into_the_offer(
 
         (start, *_) = sent
         assert start["status"] == HTTPStatus.CONTENT_TOO_LARGE
-        assert peak_bytes < len(oversized)
+        # The peak is the whole process's, so the bound lies far from both a copy
+        # of the chunk and what the running service allocates meanwhile.
+        assert peak_bytes < len(oversized) // 2
 
     live(scenario)
 

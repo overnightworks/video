@@ -19,7 +19,10 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 import torch
+from flash_head.audio_analysis.wav2vec2 import Wav2Vec2Model
+from flash_head.ltx_video import ltx_vae
 from flash_head.src.pipeline import flash_head_pipeline
+from transformers import Wav2Vec2Config, Wav2Vec2FeatureExtractor
 from video_provider_flashhead_lite.upstream import import_inference
 from video_provider_flashhead_lite.upstream_renderer import (
     CardCalls,
@@ -128,45 +131,35 @@ class _Vae:
         return torch.tanh(_PICTURE_GAIN * plane[None, None] + colours)
 
 
-def _tiny_audio_encoder_class() -> type:
+class _TinyAudioEncoder(Wav2Vec2Model):
     """Upstream's own audio encoder class at a size a CPU test can afford."""
-    from flash_head.audio_analysis.wav2vec2 import Wav2Vec2Model  # noqa: PLC0415
-    from transformers import Wav2Vec2Config  # noqa: PLC0415
 
-    class TinyAudioEncoder(Wav2Vec2Model):
-        @classmethod
-        def from_pretrained(cls, directory: str, **_options: object) -> Wav2Vec2Model:
-            _note_directory("audio_encoder", directory)
-            configuration = Wav2Vec2Config(
-                hidden_size=_HIDDEN,
-                num_hidden_layers=_AUDIO_LAYERS,
-                num_attention_heads=2,
-                intermediate_size=2 * _HIDDEN,
-                conv_dim=(8, 8),
-                conv_stride=(5, 2),
-                conv_kernel=(_RECEPTIVE_FIELD, 3),
-                num_feat_extract_layers=2,
-                num_conv_pos_embeddings=4,
-                num_conv_pos_embedding_groups=2,
-            )
-            # The same weights every time, so two pipelines hear alike.
-            with torch.random.fork_rng():
-                torch.manual_seed(_WEIGHTS_SEED)
-                return cls(configuration).eval()
-
-    return TinyAudioEncoder
+    @classmethod
+    def from_pretrained(cls, directory: str, **_options: object) -> Wav2Vec2Model:
+        _note_directory("audio_encoder", directory)
+        configuration = Wav2Vec2Config(
+            hidden_size=_HIDDEN,
+            num_hidden_layers=_AUDIO_LAYERS,
+            num_attention_heads=2,
+            intermediate_size=2 * _HIDDEN,
+            conv_dim=(8, 8),
+            conv_stride=(5, 2),
+            conv_kernel=(_RECEPTIVE_FIELD, 3),
+            num_feat_extract_layers=2,
+            num_conv_pos_embeddings=4,
+            num_conv_pos_embedding_groups=2,
+        )
+        # The same weights every time, so two pipelines hear alike.
+        with torch.random.fork_rng():
+            torch.manual_seed(_WEIGHTS_SEED)
+            return cls(configuration).eval()
 
 
-def _tiny_feature_extractor_class() -> type:
-    from transformers import Wav2Vec2FeatureExtractor  # noqa: PLC0415
-
-    class UntrainedFeatureExtractor(Wav2Vec2FeatureExtractor):
-        @classmethod
-        def from_pretrained(cls, directory: str, **_options: object) -> object:
-            _note_directory("feature_extractor", directory)
-            return cls()
-
-    return UntrainedFeatureExtractor
+class _UntrainedFeatureExtractor(Wav2Vec2FeatureExtractor):
+    @classmethod
+    def from_pretrained(cls, directory: str, **_options: object) -> object:
+        _note_directory("feature_extractor", directory)
+        return cls()
 
 
 class StandInPipeline(flash_head_pipeline.FlashHeadPipeline):
@@ -188,18 +181,17 @@ class StandInPipeline(flash_head_pipeline.FlashHeadPipeline):
         del device
         self.heard: list[torch.Tensor] = []
         self.directories_read: dict[str, str] = {}
-        from flash_head.ltx_video import ltx_vae  # noqa: PLC0415
 
         with contextlib.ExitStack() as stack:
             reading = _DIRECTORIES_READ.set(self.directories_read)
             stack.callback(_DIRECTORIES_READ.reset, reading)
             for owner, name, stand_in in (
                 (flash_head_pipeline, "WanModelAudioProject", _Model),
-                (flash_head_pipeline, "Wav2Vec2Model", _tiny_audio_encoder_class()),
+                (flash_head_pipeline, "Wav2Vec2Model", _TinyAudioEncoder),
                 (
                     flash_head_pipeline,
                     "Wav2Vec2FeatureExtractor",
-                    _tiny_feature_extractor_class(),
+                    _UntrainedFeatureExtractor,
                 ),
                 (flash_head_pipeline, "COMPILE_MODEL", False),
                 (flash_head_pipeline, "COMPILE_VAE", False),

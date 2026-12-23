@@ -12,17 +12,31 @@ from video_client.health import UnexpectedStatus, fetch_health
 from video_client.outcomes import Cut, Malformed, OverCap, PastDeadline, Unreachable
 from video_client.wire import HEALTH_PATH, Health
 
+from .support.kernel_support import (
+    address_of,
+    connect_stays_pending,
+    connect_times_out,
+    reads_time_out,
+    resolves_to,
+)
+
 if TYPE_CHECKING:
     import socket
     import threading
 
-    from support.listener_support import RawListener
     from video_client.health import HealthOutcome
+
+    from .support.listener_support import Answer, RawListener
 
 pytestmark = pytest.mark.integration
 
 DEADLINE_SECONDS = 0.5
 MARGIN_SECONDS = 3.0
+DRIP_SECONDS = 0.05
+# Passed by the time the connect arms its timeout: the resolver alone takes longer.
+SPENT_DEADLINE_SECONDS = 1e-9
+# An address reserved for documentation, which the fakes never connect to.
+DOCUMENTATION_HOST = "192.0.2.1"
 GENEROUS_DEADLINE_SECONDS = 30.0
 CAP_BYTES = 64 * 1024
 
@@ -65,12 +79,17 @@ def _stalls(connection: socket.socket, stopped: threading.Event) -> None:
     stopped.wait()
 
 
-def _floods_trailers(connection: socket.socket, stopped: threading.Event) -> None:
-    """Answer chunked, then send trailer lines without a pause past the deadline."""
-    connection.sendall(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n")
+def _drips_a_body(connection: socket.socket, stopped: threading.Event) -> None:
+    """Declare a long body and send it a few bytes at a time past the deadline."""
+    connection.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 1000000\r\n\r\n")
     ends = time.monotonic() + DEADLINE_SECONDS + MARGIN_SECONDS
-    while time.monotonic() < ends and not stopped.is_set():
-        connection.sendall(b"X-Trailer: 1\r\n" * 100_000)
+    while time.monotonic() < ends and not stopped.wait(DRIP_SECONDS):
+        connection.sendall(b" " * 8)
+
+
+def _assert_ended_at_the_deadline(began: float) -> None:
+    elapsed = time.monotonic() - began
+    assert DEADLINE_SECONDS <= elapsed < DEADLINE_SECONDS + MARGIN_SECONDS
 
 
 def test_a_200_health_is_the_health(raw_listener: RawListener) -> None:
@@ -155,26 +174,81 @@ def test_an_answer_that_is_not_http_is_malformed(raw_listener: RawListener) -> N
     assert outcome == Malformed()
 
 
-def test_a_server_that_stalls_is_past_the_deadline(raw_listener: RawListener) -> None:
-    """WIRE-12."""
-    with raw_listener(_stalls) as (base_url, _):
+@pytest.mark.parametrize(
+    "answer",
+    [_stalls, _drips_a_body],
+    ids=["a-server-that-stalls", "an-answer-that-never-stops-arriving"],
+)
+def test_an_answer_unfinished_at_the_deadline_is_past_the_deadline(
+    answer: Answer, raw_listener: RawListener
+) -> None:
+    """WIRE-12 and WIRE-15."""
+    with raw_listener(answer) as (base_url, _):
         began = time.monotonic()
         outcome = _fetch(base_url, deadline_seconds=DEADLINE_SECONDS)
 
     assert outcome == PastDeadline()
-    assert time.monotonic() - began < DEADLINE_SECONDS + MARGIN_SECONDS
+    _assert_ended_at_the_deadline(began)
 
 
-def test_a_response_that_never_stops_arriving_is_past_the_deadline(
+def test_a_connect_pending_until_the_deadline_is_past_the_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WIRE-15."""
+    silent = (DOCUMENTATION_HOST, 80)
+    resolves_to(monkeypatch, silent)
+    connect_stays_pending(monkeypatch, silent)
+    began = time.monotonic()
+    outcome = _fetch(f"http://{DOCUMENTATION_HOST}", deadline_seconds=DEADLINE_SECONDS)
+
+    assert outcome == PastDeadline()
+    _assert_ended_at_the_deadline(began)
+
+
+def test_a_deadline_spent_before_the_connect_is_past_the_deadline(
     raw_listener: RawListener,
 ) -> None:
-    """WIRE-12."""
-    with raw_listener(_floods_trailers) as (base_url, _):
-        began = time.monotonic()
-        outcome = _fetch(base_url, deadline_seconds=DEADLINE_SECONDS)
+    """WIRE-15."""
+    with raw_listener(_ok(_HEALTH)) as (base_url, _):
+        outcome = _fetch(base_url, deadline_seconds=SPENT_DEADLINE_SECONDS)
 
     assert outcome == PastDeadline()
-    assert time.monotonic() - began < DEADLINE_SECONDS + MARGIN_SECONDS
+
+
+@pytest.mark.parametrize(
+    ("timed_out_count", "expected"),
+    [(2, Unreachable()), (1, Health.model_validate(_HEALTH))],
+    ids=[
+        "every-address-times-out-is-unreachable",
+        "one-address-times-out-the-next-answers",
+    ],
+)
+def test_a_connect_the_kernel_times_out_is_unreachable_after_every_address(
+    timed_out_count: int,
+    expected: HealthOutcome,
+    raw_listener: RawListener,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WIRE-16."""
+    with raw_listener(_ok(_HEALTH)) as (base_url, _):
+        listener = address_of(base_url)
+        silent = (DOCUMENTATION_HOST, listener[1])
+        resolves_to(monkeypatch, silent, listener)
+        connect_times_out(monkeypatch, *(silent, listener)[:timed_out_count])
+        outcome = _fetch(base_url)
+
+    assert outcome == expected
+
+
+def test_a_read_the_kernel_times_out_once_connected_is_cut(
+    raw_listener: RawListener, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """WIRE-15 and WIRE-16."""
+    with raw_listener(_ok(_HEALTH)) as (base_url, _):
+        reads_time_out(monkeypatch, address_of(base_url))
+        outcome = _fetch(base_url)
+
+    assert outcome == Cut()
 
 
 def test_a_body_above_the_cap_is_over_the_cap(raw_listener: RawListener) -> None:

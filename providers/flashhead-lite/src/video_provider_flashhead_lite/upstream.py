@@ -10,7 +10,8 @@ where.
 Upstream reads `flash_head/configs/infer_params.yaml` relative to the working
 directory when its inference module is imported, so the import runs from the
 directory that holds the installed `flash_head` package and restores the caller's
-working directory afterwards, also when the import fails.
+working directory afterwards, also when the import fails. The import also makes
+upstream's audio encoder return its hidden states.
 
 The working directory belongs to the whole process: the import is safe only while
 no other thread resolves a relative path during it.
@@ -18,6 +19,7 @@ no other thread resolves a relative path during it.
 
 from __future__ import annotations
 
+import functools
 import importlib
 import sys
 from contextlib import chdir
@@ -188,7 +190,23 @@ def import_inference(package_root: Path | None = None) -> ModuleType:
         ModuleNotFoundError: `flash_head` is not installed.
     """
     with chdir(_installed_root() if package_root is None else package_root):
-        return importlib.import_module(f"{_PACKAGE}.inference")
+        inference = importlib.import_module(f"{_PACKAGE}.inference")
+    audio = importlib.import_module(f"{_PACKAGE}.audio_analysis.wav2vec2")
+    _record_hidden_states(audio.Wav2Vec2Model)
+    return inference
+
+
+# transformers fills `hidden_states` through the `capture_outputs` decorator on the
+# `forward` of its `Wav2Vec2Model`. Upstream's subclass overrides `forward` without
+# it, so the states are absent and upstream's audio preprocessing raises. The last
+# state stays untied, as on transformers' own model. Cached so a class is wrapped
+# once: a second wrap would empty the states. transformers is imported only here:
+# the worker imports this module before it sets the hub offline.
+@functools.cache
+def _record_hidden_states(encoder: type) -> None:
+    capturing = importlib.import_module("transformers.utils.output_capturing")
+    record = capturing.capture_outputs(tie_last_hidden_states=False)
+    encoder.forward = record(encoder.forward)
 
 
 def _installed_root() -> Path:
