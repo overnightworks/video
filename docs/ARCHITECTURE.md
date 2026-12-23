@@ -196,5 +196,3 @@ settings library, and every other test module that reaches one carries the `inte
 
 - `VIDEO_CARD_MEMORY_MB` binds torch's allocator, not the card's context or library memory,
   so a card can still run out while the cap holds.
-- A viewer whose peer never applies the answer holds its place until it is deleted or its
-  session ends: the service sets no deadline on a connection never established.

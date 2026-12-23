@@ -260,7 +260,9 @@ class Session:
         self._sentence_count = 0
         self._max_behind = 0.0
         self._max_idle_call = 0.0
-        self._media = Media(place.video, place.limits.max_viewers, place.peers)
+        self._media = Media(
+            place.video, place.limits.max_viewers, place.peers, place.pacing.sleep
+        )
         self.opener = opener
 
     @property
