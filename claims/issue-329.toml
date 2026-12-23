@@ -1,8 +1,0 @@
-claim_id = "a1389588dc274704b0a04c112c52f53b"
-agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
-role = "builder"
-base = "3162853329c8f37ccc50bba693ff677f6c8f4870"
-branch = "claude/issue-329-fake-issuer"
-scope = ["pyproject.toml", "scripts/card_identity.py", "tests/conftest.py", "tests/support/identity_support.py", "tests/support/service_support.py", "tests/test_main.py", "uv.lock"]
-opened_commit = "ad162f4c935a4eca8fbd41f453d87c3d659582cc"
-whole_reason = "One replacement: the issuer, the claims and their readers in the proof and the tests move together, or one of the two copies stays."
