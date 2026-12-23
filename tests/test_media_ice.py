@@ -17,7 +17,6 @@ from typing import TYPE_CHECKING, Final
 import httpx2
 import pytest
 from aioice import stun
-from aiortc import RTCPeerConnection
 
 from card_identity import LOOK_NAMES, throwaway_identity
 from support.runtime_support import session_terms
@@ -28,6 +27,7 @@ from support.service_support import (
 )
 from support.session_support import ICE_SERVERS, session_url
 from support.viewer_support import (
+    RecordingPeers,
     Service,
     Watcher,
     offer_of,
@@ -43,8 +43,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
 
-    from aiortc import RTCConfiguration
-
     from card_identity import Identity
     from support.viewer_support import OpenSession
 
@@ -53,32 +51,6 @@ pytestmark = pytest.mark.integration
 _STUN_MAGIC_COOKIE = 0x2112A442
 _STUN_HEADER = struct.Struct("!HHI")
 _STUN_CLASS_BITS = 14
-
-
-class _RecordingPeers:
-    """A peer factory that notes every peer it builds and its configuration."""
-
-    def __init__(self) -> None:
-        self.configurations: list[RTCConfiguration] = []
-        self.peers: list[RTCPeerConnection] = []
-
-    def __call__(self, configuration: RTCConfiguration) -> RTCPeerConnection:
-        self.configurations.append(configuration)
-        peer = RTCPeerConnection(configuration)
-        self.peers.append(peer)
-        return peer
-
-    def stun_servers(self) -> list[tuple[str, int] | None]:
-        """The STUN server each peer's ICE connection was handed, `None` for none."""
-        gatherers = [
-            transceiver.sender.transport.transport.iceGatherer
-            for peer in self.peers
-            for transceiver in peer.getTransceivers()
-        ]
-        return [
-            gatherer._connection.stun_server  # noqa: SLF001 - aiortc keeps it private
-            for gatherer in gatherers
-        ]
 
 
 class _StunEgress:
@@ -122,7 +94,7 @@ def _is_stun(data: bytes) -> bool:
 def test_an_empty_ice_server_list_stays_empty_and_no_stun_packet_leaves_the_host(
     live: Callable[..., None],
 ) -> None:
-    peers = _RecordingPeers()
+    peers = RecordingPeers()
 
     async def scenario(service: Service) -> None:
         egress = _StunEgress(asyncio.get_running_loop())
@@ -144,7 +116,7 @@ def test_an_empty_ice_server_list_stays_empty_and_no_stun_packet_leaves_the_host
 def test_the_session_s_ice_servers_and_policy_are_the_peer_s(
     live: Callable[..., None],
 ) -> None:
-    peers = _RecordingPeers()
+    peers = RecordingPeers()
 
     async def scenario(service: Service) -> None:
         session = await service.open_session(update=False)

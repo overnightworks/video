@@ -199,6 +199,34 @@ class Watcher:
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
 
+class RecordingPeers:
+    """A peer factory that notes every peer it builds and its configuration."""
+
+    def __init__(self) -> None:
+        """Has built no peer yet."""
+        self.configurations: list[RTCConfiguration] = []
+        self.peers: list[RTCPeerConnection] = []
+
+    def __call__(self, configuration: RTCConfiguration) -> RTCPeerConnection:
+        """Build the peer and note it."""
+        self.configurations.append(configuration)
+        peer = RTCPeerConnection(configuration)
+        self.peers.append(peer)
+        return peer
+
+    def stun_servers(self) -> list[tuple[str, int] | None]:
+        """The STUN server each peer's ICE connection was handed, `None` for none."""
+        gatherers = [
+            transceiver.sender.transport.transport.iceGatherer
+            for peer in self.peers
+            for transceiver in peer.getTransceivers()
+        ]
+        return [
+            gatherer._connection.stun_server  # noqa: SLF001 - aiortc keeps it private
+            for gatherer in gatherers
+        ]
+
+
 @dataclass
 class OpenSession:
     """A session opened over WebSocket and its id."""

@@ -9,20 +9,22 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from aiortc import RTCPeerConnection
 from logline import Outcome
 
 from support.identity_support import valid_headers
 from support.runtime_support import session_terms
 from support.service_support import logged_field
-from support.viewer_support import WITHIN_SECONDS, Service, offer_of
+from support.viewer_support import (
+    WITHIN_SECONDS,
+    RecordingPeers,
+    Service,
+    offer_of,
+)
 from video_service.media import ViewerEnd
 from video_service.runtime import Pacing
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
-
-    from aiortc import RTCConfiguration
 
     from support.viewer_support import OpenSession
 
@@ -133,11 +135,7 @@ def test_a_viewer_whose_answer_is_never_applied_ends_when_its_time_runs_out(
 ) -> None:
     """WIRE-9."""
     connect_time = _ConnectTime()
-    peers: list[RTCPeerConnection] = []
-
-    def build_peer(configuration: RTCConfiguration) -> RTCPeerConnection:
-        peers.append(RTCPeerConnection(configuration))
-        return peers[-1]
+    peers = RecordingPeers()
 
     async def scenario(service: Service) -> None:
         session = await service.open_session()
@@ -146,7 +144,7 @@ def test_a_viewer_whose_answer_is_never_applied_ends_when_its_time_runs_out(
 
         connect_time.run_out()
         (line,) = await service.logged.wait_for("viewer.ended")
-        closed = peers[0].connectionState
+        closed = peers.peers[0].connectionState
         deleted = await service.http.delete(
             unapplied.headers["Location"], headers=valid_headers()
         )
@@ -159,7 +157,7 @@ def test_a_viewer_whose_answer_is_never_applied_ends_when_its_time_runs_out(
         assert replacement.status_code == HTTPStatus.CREATED
 
     terms = session_terms(max_viewers=1, pacing=connect_time.pacing)
-    live(scenario, terms=replace(terms, peers=build_peer))
+    live(scenario, terms=replace(terms, peers=peers))
 
 
 def test_the_time_to_connect_ends_no_viewer_that_is_connected(
