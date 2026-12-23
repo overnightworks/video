@@ -1,0 +1,8 @@
+claim_id = "5e05500c23fc4da0b49056a50ba2e8fd"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
+role = "builder"
+base = "c871e6c272c81674e4df6650b56b6562b0f647a0"
+branch = "dependabot/submodules/providers/flashhead-lite/soulx-flashhead-8ca0f75"
+scope = ["providers/flashhead-lite/soulx-flashhead"]
+opened_commit = "328b3bb946e85c9a4e2232b9b3539d27fdd9e5e6"
+whole_reason = "One upstream pin moves."
