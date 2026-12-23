@@ -739,12 +739,12 @@ wheels = [
 
 [[package]]
 name = "overnightworks-video-provider-contract"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "../provider-contract" }
 
 [[package]]
 name = "overnightworks-video-provider-flashhead-lite"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "diffusers" },
