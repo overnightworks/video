@@ -1,9 +1,10 @@
-"""A kernel that reports a network timeout, faked at the operating-system boundary.
+"""A kernel whose connects and reads do not succeed, faked at the OS boundary.
 
 The kernel's connect timeout and the timeout of an open connection are
-`OSError(ETIMEDOUT)`. Each fake raises it only for the addresses of one listener,
-chosen by address, and passes every other socket on to the real call, so the fake
-service's own sockets keep working.
+`OSError(ETIMEDOUT)`; a connect still pending at the socket's own bound is a
+`TimeoutError` without an errno. Each fake acts only for the addresses it is given
+and passes every other socket on to the real call, so the fake service's own sockets
+keep working.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import errno
 import os
 import socket
+import time
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
@@ -58,6 +60,23 @@ def connect_times_out(monkeypatch: pytest.MonkeyPatch, *addresses: Address) -> N
         connect(connection, target)
 
     monkeypatch.setattr(socket.socket, "connect", connect_or_time_out)
+
+
+def connect_stays_pending(monkeypatch: pytest.MonkeyPatch, *addresses: Address) -> None:
+    """Make a `connect` to any of `addresses` wait out the socket's own bound."""
+    connect = socket.socket.connect
+
+    def connect_or_stay_pending(connection: socket.socket, target: Address) -> None:
+        if target not in addresses:
+            connect(connection, target)
+            return
+        bound = connection.gettimeout()
+        assert bound is not None, "an unbounded connect would stay pending for ever"
+        time.sleep(bound)
+        message = "timed out"
+        raise TimeoutError(message)
+
+    monkeypatch.setattr(socket.socket, "connect", connect_or_stay_pending)
 
 
 def reads_time_out(monkeypatch: pytest.MonkeyPatch, address: Address) -> None:
