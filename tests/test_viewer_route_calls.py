@@ -124,14 +124,14 @@ def test_an_offer_the_service_refuses_ends_in_its_code_and_makes_no_viewer(
     [(True, 1, RefusalCode.BUSY), (False, 0, RefusalCode.UNAVAILABLE)],
     ids=["a-full-session", "a-session-without-its-ice-servers"],
 )
-def test_an_offer_the_session_cannot_take_now_ends_in_its_code(
+def test_an_offer_the_session_cannot_take_now_ends_in_its_code_and_makes_no_viewer(
     live: Callable[..., None],
     *,
     updated: bool,
     viewers_before: int,
     code: RefusalCode,
 ) -> None:
-    """WIRE-9."""
+    """WIRE-9 and WIRE-19."""
 
     async def scenario(service: Service) -> None:
         session = await service.open_session(update=updated)
@@ -143,6 +143,8 @@ def test_an_offer_the_session_cannot_take_now_ends_in_its_code(
         outcome = await asyncio.to_thread(add_viewer, *adding)
 
         assert outcome == Refused(code)
+        media = service.runtime.session(session.session_id).media
+        assert media.admitted == viewers_before
 
     live(scenario, terms=session_terms(max_viewers=1))
 

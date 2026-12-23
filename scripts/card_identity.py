@@ -25,7 +25,7 @@ import trustme
 from PIL import Image
 from webauth.testing import FakeIssuer
 
-from video_client.wire import CallerTokens, caller_headers
+from video_client.wire import CallerTokens, token_headers
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
@@ -123,10 +123,7 @@ class Identity:
 
     def headers(self) -> dict[str, str]:
         """Fresh caller headers for one session upgrade."""
-        tokens = self.tokens()
-        return caller_headers(
-            workload_token=tokens.workload_token, person_token=tokens.person_token
-        )
+        return token_headers(self.tokens())
 
     def tokens(self) -> CallerTokens:
         """Fresh tokens of the app and its person for one call."""

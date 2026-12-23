@@ -81,6 +81,13 @@ def caller_headers(*, workload_token: str, person_token: str) -> dict[str, str]:
     }
 
 
+def token_headers(tokens: CallerTokens) -> dict[str, str]:
+    """The `caller_headers` of `tokens`."""
+    return caller_headers(
+        workload_token=tokens.workload_token, person_token=tokens.person_token
+    )
+
+
 class Verb(StrEnum):
     """What a provider can play on a session."""
 

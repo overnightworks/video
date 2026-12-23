@@ -51,8 +51,8 @@ from video_client.wire import (
     SDP_CONTENT_TYPE,
     CallerTokens,
     Refusal,
-    caller_headers,
     is_path_id,
+    token_headers,
     viewer_path,
     viewers_path,
 )
@@ -105,7 +105,7 @@ def add_viewer(
     See the module for the outcomes and for what raises.
     """
     origin = _checked(bounds, tokens, session_id=offer.session_id)
-    headers = _headers(tokens) | {"Content-Type": SDP_CONTENT_TYPE}
+    headers = token_headers(tokens) | {"Content-Type": SDP_CONTENT_TYPE}
     request = Request("POST", viewers_path(offer.session_id), headers, offer.sdp)
     result = exchange(
         origin,
@@ -139,7 +139,7 @@ def end_viewer(
     path = viewer_path(session_id, viewer_id)
     result = exchange(
         origin,
-        Request("DELETE", path, _headers(tokens), body=None),
+        Request("DELETE", path, token_headers(tokens), body=None),
         deadline_seconds=bounds.deadline_seconds,
         cap_bytes=bounds.cap_bytes,
     )
@@ -168,12 +168,6 @@ def _checked(bounds: ViewerBounds, tokens: CallerTokens, **ids: str) -> Origin:
             message = f"{parameter} must be one or more visible ASCII characters"
             raise ValueError(message)
     return origin
-
-
-def _headers(tokens: CallerTokens) -> dict[str, str]:
-    return caller_headers(
-        workload_token=tokens.workload_token, person_token=tokens.person_token
-    )
 
 
 def _not_done(answer: Answer) -> Refused | UnexpectedStatus:
