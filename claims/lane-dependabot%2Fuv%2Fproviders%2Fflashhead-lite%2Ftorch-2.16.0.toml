@@ -1,0 +1,8 @@
+claim_id = "7aec7250cd7945ec8f76b64dc12716dc"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
+role = "builder"
+base = "0a11e0135e088ec84f81a452127fa5b1195d97b2"
+branch = "dependabot/uv/providers/flashhead-lite/torch-2.16.0"
+scope = ["providers/flashhead-lite/pyproject.toml", "providers/flashhead-lite/uv.lock"]
+opened_commit = "33e8359446e451cea8e48799fe79cb741cef92d2"
+whole_reason = "One dependency's bump moves its pins together."
