@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "overnightworks-video-client"
 version = "0.5.0"
-description = "The wire between an app and the video service: the refusals, the health answer and the bounded health fetch."
+description = "The wire between an app and the video service: the refusals, the health answer, the bounded health fetch and the bounded viewer calls."
 requires-python = ">=3.14"
 dependencies = [
     "pydantic>=2.13,<3",

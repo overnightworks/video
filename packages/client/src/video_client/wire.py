@@ -1,13 +1,16 @@
 """The wire between an app and the video service.
 
 This module is the one owner of the paths (a session's viewers included), the caller
-headers, the `GET /health` answer and the closed list of refusals with their statuses,
-messages and OpenAI-form body. `video_client.session_wire` owns the session's events.
+tokens and headers, the `GET /health` answer and the closed list of refusals with
+their statuses, messages and OpenAI-form body. `video_client.session_wire` owns the
+session's events.
 The service, its providers and its callers import these types and copy none of them.
 """
 
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass, field
 from enum import StrEnum
 from http import HTTPStatus
 from typing import Annotated, Final
@@ -38,6 +41,18 @@ LOOK_NAME_PATTERN: Final = r"^[A-Za-z0-9._-]{1,64}$"
 LookName = Annotated[str, StringConstraints(pattern=LOOK_NAME_PATTERN)]
 
 
+_PATH_ID: Final = re.compile(r"[A-Za-z0-9._~-]+")
+
+
+def is_path_id(value: str) -> bool:
+    """Whether `value` can be the id of a session or a viewer in a path.
+
+    One or more of `A-Z a-z 0-9 . _ ~ -`, and neither `.` nor `..`, which name no
+    resource.
+    """
+    return value not in {".", ".."} and _PATH_ID.fullmatch(value) is not None
+
+
 def viewers_path(session_id: str) -> str:
     """The path a viewer's offer is posted to."""
     return VIEWERS_ROUTE.format(**{SESSION_ID_PARAM: session_id})
@@ -50,8 +65,16 @@ def viewer_path(session_id: str, viewer_id: str) -> str:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class CallerTokens:
+    """The app's workload token and the person's; neither is shown in a repr."""
+
+    workload_token: str = field(repr=False)
+    person_token: str = field(repr=False)
+
+
 def caller_headers(*, workload_token: str, person_token: str) -> dict[str, str]:
-    """The headers of a session upgrade: the app's workload token and the person's."""
+    """The headers of a caller's request: the app's workload token and the person's."""
     return {
         WORKLOAD_TOKEN_HEADER: workload_token,
         AUTHORIZATION_HEADER: f"{BEARER_SCHEME} {person_token}",

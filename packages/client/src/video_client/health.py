@@ -10,8 +10,8 @@
 - `Cut`, `PastDeadline`, `OverCap` and `Unreachable` (`video_client.outcomes`).
 
 A defect of the caller raises and is no outcome: a deadline or cap of 0 or
-below, and a base URL that is not `http`, has no host or carries a path, query or
-fragment (`ValueError`).
+below, and a base URL that is not `http`, has no host, no readable port or carries
+a path, query or fragment (`ValueError`).
 
 The call sends no token, blocks and holds no process-global state, so it runs
 in a worker thread (`asyncio.to_thread`); the thread ends by the deadline. It
@@ -21,28 +21,20 @@ deadline.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from http import HTTPStatus
 
 from pydantic import ValidationError
 
-from video_client._transport import Answer, checked_origin, get
+from video_client._transport import Answer, Request, checked_origin, exchange
 from video_client.outcomes import (
     Cut,
     Malformed,
     OverCap,
     PastDeadline,
+    UnexpectedStatus,
     Unreachable,
 )
 from video_client.wire import HEALTH_PATH, Health
-
-
-@dataclass(frozen=True, slots=True)
-class UnexpectedStatus:
-    """The service answered a status other than 200."""
-
-    status: int
-
 
 type HealthOutcome = (
     Health | UnexpectedStatus | Malformed | OverCap | PastDeadline | Cut | Unreachable
@@ -58,8 +50,9 @@ def fetch_health(
     for the outcomes and for what raises.
     """
     origin = checked_origin(base_url, deadline_seconds, cap_bytes)
-    result = get(
-        origin, HEALTH_PATH, deadline_seconds=deadline_seconds, cap_bytes=cap_bytes
+    request = Request("GET", HEALTH_PATH, headers={}, body=None)
+    result = exchange(
+        origin, request, deadline_seconds=deadline_seconds, cap_bytes=cap_bytes
     )
     if not isinstance(result, Answer):
         return result
