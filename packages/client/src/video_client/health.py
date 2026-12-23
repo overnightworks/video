@@ -37,6 +37,8 @@ from video_client.outcomes import (
 )
 from video_client.wire import HEALTH_PATH, Health
 
+__all__ = ["HealthOutcome", "UnexpectedStatus", "fetch_health"]
+
 type HealthOutcome = (
     Health | UnexpectedStatus | Malformed | OverCap | PastDeadline | Cut | Unreachable
 )
