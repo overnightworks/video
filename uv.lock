@@ -512,8 +512,8 @@ wheels = [
 
 [[package]]
 name = "overnightworks-logline"
-version = "1.23.0"
-source = { git = "https://github.com/overnightworks/logline?tag=v1.23.0#9be360ba9e0074508f59e3f62e38fec39675f620" }
+version = "1.24.0"
+source = { git = "https://github.com/overnightworks/logline?tag=v1.24.0#259568d31b027db9be5c5a74c6e63178696478c0" }
 dependencies = [
     { name = "opentelemetry-api" },
     { name = "structlog" },
@@ -581,10 +581,10 @@ dev = [
 requires-dist = [
     { name = "aiortc", specifier = "==1.18.0" },
     { name = "fastapi", specifier = "==0.168.3" },
-    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.23.0" },
+    { name = "overnightworks-logline", git = "https://github.com/overnightworks/logline?tag=v1.24.0" },
     { name = "overnightworks-video-client", editable = "packages/client" },
     { name = "overnightworks-video-provider-contract", editable = "providers/provider-contract" },
-    { name = "overnightworks-webauth", git = "https://github.com/overnightworks/webauth?tag=v0.61.0" },
+    { name = "overnightworks-webauth", git = "https://github.com/overnightworks/webauth?tag=v0.62.0" },
     { name = "pillow", specifier = "==13.0.0" },
     { name = "pydantic-settings", specifier = "==2.16.4" },
     { name = "uvicorn", specifier = "==0.58.0" },
@@ -607,8 +607,8 @@ dev = [
 
 [[package]]
 name = "overnightworks-webauth"
-version = "0.61.0"
-source = { git = "https://github.com/overnightworks/webauth?tag=v0.61.0#5e4c35f7d482c7750fe0592b0eb03442900468a9" }
+version = "0.62.0"
+source = { git = "https://github.com/overnightworks/webauth?tag=v0.62.0#ee4b4915d0de4e59baa7cba84dd80a88737daae6" }
 dependencies = [
     { name = "anyio" },
     { name = "cryptography" },
