@@ -530,7 +530,7 @@ wheels = [
 
 [[package]]
 name = "mediapipe"
-version = "1.2.3"
+version = "1.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "absl-py" },
@@ -541,7 +541,7 @@ dependencies = [
     { name = "sounddevice" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/31/2a/5217e7c5d9984f71fedcc6b33862f6141178ac598d06b0d4b81ea647b9fc/mediapipe-1.2.3-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:1fcda646cc7b96f73453acc416ce31d0fba287d0f1fc095865272a7ea6986497", size = 43342798, upload-time = "2026-11-11T22:42:48.222Z" },
+    { url = "https://files.pythonhosted.org/packages/6a/43/228438b0d3758fa2796fc0cdc3e01a6c5a193646c9b0f2bd1260c8008c95/mediapipe-1.5.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:1d1b1ef3be8037627342b19cfb8b16e482a406850d8c3f8439664b59774b6223", size = 25714050, upload-time = "2026-12-18T17:11:36.628Z" },
 ]
 
 [[package]]
@@ -729,12 +729,12 @@ wheels = [
 
 [[package]]
 name = "overnightworks-video-provider-contract"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "../provider-contract" }
 
 [[package]]
 name = "overnightworks-video-provider-flashhead-lite"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "diffusers" },
@@ -769,7 +769,7 @@ requires-dist = [
     { name = "einops", specifier = "==0.8.2" },
     { name = "huggingface-hub", specifier = "==2.8.0" },
     { name = "loguru", specifier = "==0.8.0" },
-    { name = "mediapipe", specifier = "==1.2.3" },
+    { name = "mediapipe", specifier = "==1.5.0" },
     { name = "numpy", specifier = "==2.5.5" },
     { name = "opencv-python-headless", specifier = "==5.1.0.95" },
     { name = "overnightworks-video-provider-contract", editable = "../provider-contract" },

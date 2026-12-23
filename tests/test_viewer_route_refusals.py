@@ -264,6 +264,72 @@ def test_an_offer_that_is_not_acceptable_is_invalid_even_at_the_viewer_limit(
     live(scenario, terms=session_terms(max_viewers=1))
 
 
+async def _offer_grouped(groups: str) -> str:
+    """An offer whose BUNDLE group lines are `groups` instead of its own one."""
+    offer = await offer_of()
+    own = "a=group:BUNDLE 0 1\r\n"
+    assert own in offer
+    return offer.replace(
+        own, "".join(f"a=group:BUNDLE {mids}\r\n" for mids in groups.split(", "))
+    )
+
+
+@pytest.mark.parametrize(
+    "groups",
+    ["zz 0 1", "0 1 zz", "0 1, zz"],
+    ids=["as the tag", "at the end", "in a second group"],
+)
+def test_a_bundle_group_naming_a_mid_of_no_section_is_invalid_and_holds_no_place(
+    live: Callable[..., None], groups: str
+) -> None:
+    """WIRE-9."""
+
+    async def scenario(service: Service) -> None:
+        session = await service.open_session()
+
+        response = await service.post(session, await _offer_grouped(groups))
+
+        assert _refused(response) == (
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            RefusalCode.INVALID_REQUEST,
+        )
+        sound = await service.post(session, await offer_of())
+        assert sound.status_code == HTTPStatus.CREATED
+
+    live(scenario, terms=session_terms(max_viewers=1))
+
+
+@pytest.mark.parametrize(
+    "groups",
+    ["0 0 1", "0 1 1", "0", "1", "0, 1"],
+    ids=[
+        "tag twice",
+        "other mid twice",
+        "audio only",
+        "video only",
+        "two groups",
+    ],
+)
+def test_a_bundle_group_naming_only_sections_is_admitted(
+    live: Callable[..., None], groups: str
+) -> None:
+    """WIRE-9."""
+
+    async def scenario(service: Service) -> None:
+        session = await service.open_session()
+
+        response = await service.post(session, await _offer_grouped(groups))
+
+        assert response.status_code == HTTPStatus.CREATED, response.text
+        deleted = await service.http.delete(
+            response.headers["Location"], headers=valid_headers()
+        )
+        assert deleted.status_code == HTTPStatus.OK
+        await service.logged.wait_for("viewer.ended")
+
+    live(scenario)
+
+
 def test_the_viewer_above_the_limit_is_busy_and_told_when_to_retry(
     live: Callable[..., None],
 ) -> None:
