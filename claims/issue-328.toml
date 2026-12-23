@@ -1,0 +1,8 @@
+claim_id = "3b04a43869e249c194ede2a95fc0e536"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
+role = "builder"
+base = "3162853329c8f37ccc50bba693ff677f6c8f4870"
+branch = "claude/issue-328-small-findings"
+scope = [".github/workflows/image-test.yml", "packages/client/tests/support/kernel_support.py", "packages/client/tests/test_health.py", "providers/flashhead-lite/pyproject.toml"]
+opened_commit = "712a52b850c11f0b962e5044e9c527743e22e8db"
+whole_reason = "Three independent one-place fixes from one audit, too small for a lane each."
