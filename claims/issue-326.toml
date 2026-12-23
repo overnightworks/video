@@ -1,0 +1,8 @@
+claim_id = "ea9bb4f84e8d4d80b980265fcd9360f2"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
+role = "builder"
+base = "34530dd2a5bcd7b08a5b42dc1d3cb35d1493ad82"
+branch = "claude/issue-326-release-0-5-0"
+scope = ["packages/browser/package.json", "packages/client/pyproject.toml", "providers/fake/pyproject.toml", "providers/flashhead-lite/pyproject.toml", "providers/flashhead-lite/uv.lock", "providers/provider-contract/pyproject.toml", "pyproject.toml", "uv.lock"]
+opened_commit = "2c90c82bfa55e75f73ea99cfb3c2b0d5734ad743"
+whole_reason = "One version: check_release.py refuses a tree whose manifests disagree, so every manifest and both locks move in one change."
