@@ -1,8 +1,0 @@
-claim_id = "edf5947b17e34d56b7f44db672de88d0"
-agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
-role = "builder"
-base = "819104cd7d31972682f234e24983a3fbe63e792c"
-branch = "claude/issue-336-never-connected-viewer-ends"
-scope = ["docs/ARCHITECTURE.md", "docs/wire.md", "src/video_service/media.py", "src/video_service/runtime.py", "src/video_service/session.py", "tests/support/clock_support.py", "tests/test_media_end.py"]
-opened_commit = "48b1d8feced9b64d726c1ffcc38fd8a758a198c9"
-whole_reason = "One rule of the wire: the wait, the clock it runs on, its tests and the sentences it makes false change together."
