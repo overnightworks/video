@@ -6,9 +6,10 @@ import asyncio
 import json
 from dataclasses import replace
 from http import HTTPStatus
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 import pytest
+from aiortc import RTCPeerConnection
 from logline import Outcome
 
 from support.identity_support import valid_headers
@@ -25,6 +26,8 @@ from video_service.runtime import Pacing
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
+
+    from aiortc import RTCSessionDescription
 
     from support.viewer_support import OpenSession
 
@@ -158,6 +161,40 @@ def test_a_viewer_whose_answer_is_never_applied_ends_when_its_time_runs_out(
 
     terms = session_terms(max_viewers=1, pacing=connect_time.pacing)
     live(scenario, terms=replace(terms, peers=peers))
+
+
+def test_the_time_to_connect_starts_only_once_the_service_has_gathered(
+    live: Callable[..., None],
+) -> None:
+    """WIRE-9."""
+    connect_time = _ConnectTime()
+    gathering = asyncio.Event()
+    gathered = asyncio.Event()
+
+    class Gathering(RTCPeerConnection):
+        @override
+        async def setLocalDescription(
+            self, sessionDescription: RTCSessionDescription
+        ) -> None:
+            gathering.set()
+            await gathered.wait()
+            await super().setLocalDescription(sessionDescription)
+
+    async def scenario(service: Service) -> None:
+        session = await service.open_session()
+        posting = asyncio.create_task(service.post(session, await offer_of()))
+        async with asyncio.timeout(WITHIN_SECONDS):
+            await gathering.wait()
+        running_while_gathering = connect_time.running
+        gathered.set()
+        answered = await posting
+        await connect_time.until_running(1)
+
+        assert running_while_gathering == 0
+        assert answered.status_code == HTTPStatus.CREATED
+
+    terms = session_terms(pacing=connect_time.pacing)
+    live(scenario, terms=replace(terms, peers=Gathering))
 
 
 def test_the_time_to_connect_ends_no_viewer_that_is_connected(
