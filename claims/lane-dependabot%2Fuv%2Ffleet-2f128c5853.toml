@@ -1,8 +1,0 @@
-claim_id = "8ba45e3ff3834f06934487b4833d366e"
-agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
-role = "builder"
-base = "d625c45dd6468c2c31032ba1a778b7b0f171418a"
-branch = "dependabot/uv/fleet-2f128c5853"
-scope = ["pyproject.toml", "uv.lock"]
-opened_commit = "ac584d06bcea9f364f1be20e485f6e99501eb809"
-whole_reason = "One dependency group's bump moves all its pins together."
