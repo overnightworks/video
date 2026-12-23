@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import multiprocessing
 import sys
 from pathlib import Path
 
 import pytest
 import torch
+from card_host_import import import_inference_as_a_card_host
 from flash_head.audio_analysis.wav2vec2 import Wav2Vec2Model
 from transformers import Wav2Vec2Config
 from video_provider_flashhead_lite.upstream import import_inference
@@ -39,6 +41,18 @@ def test_upstream_inference_offers_its_entry_points(
     inference = import_inference()
 
     assert callable(getattr(inference, entry_point))
+
+
+def test_upstream_inference_imports_on_a_host_with_a_card() -> None:
+    # A fresh interpreter: a fork would share this one's imported modules.
+    host = multiprocessing.get_context("spawn").Process(
+        target=import_inference_as_a_card_host,
+    )
+
+    host.start()
+    host.join()
+
+    assert host.exitcode == 0, "the import failed: its traceback is on stderr"
 
 
 @pytest.mark.usefixtures("fresh_import")
