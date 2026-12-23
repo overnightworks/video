@@ -246,40 +246,46 @@ def _service_environment(
     }
 
 
-@contextmanager
-def running_service(  # noqa: PLR0913 - each argument is a distinct input of the one start
-    identity: Identity,
-    log: Path,
-    *,
-    max_lag_ms: int,
-    compiler_home: Path,
-    service_started_file: Path,
-    provider: Mapping[str, str] = FAKE_PROVIDER,
-) -> Iterator[Service]:
-    """Start the service, logging to `log`; the block's end stops it.
+@dataclass(frozen=True, kw_only=True)
+class ServiceStart:
+    """The inputs of one start of the service.
 
-    `service_started_file` is created right after the start, before the wait for
-    readiness: the group's supervisor learns from it that the service is started.
+    `log` takes the service's standard output. `service_started_file` is created right
+    after the start, before the wait for readiness: the group's supervisor learns from
+    it that the service is started.
 
     `provider` holds the `VIDEO_` variables that choose the provider and its settings:
     the `fake` provider unless the caller gives the operator's. `compiler_home` is both
     `HOME` and `TMPDIR` of the service and so of its worker, where the compilers keep
     their caches.
+    """
+
+    identity: Identity
+    log: Path
+    max_lag_ms: int
+    compiler_home: Path
+    service_started_file: Path
+    provider: Mapping[str, str] = FAKE_PROVIDER
+
+
+@contextmanager
+def running_service(start: ServiceStart) -> Iterator[Service]:
+    """Start the service as `start` says; the block's end stops it.
 
     The parent-death signal follows the thread that starts the service, so the
     caller is the main thread, which lives until the process ends.
     """
     (port,) = free_loopback_ports(1)
     environment = _service_environment(
-        identity, port, max_lag_ms, compiler_home, provider
+        start.identity, port, start.max_lag_ms, start.compiler_home, start.provider
     )
-    with log.open("wb") as output, STOP.stacks_into(output):
+    with start.log.open("wb") as output, STOP.stacks_into(output):
         started = time.monotonic()
         process = started_below_this_process(
             [sys.executable, "-m", "video_service"], environment, output
         )
-        service_started_file.touch()
-        service = Service(process, port, log)
+        start.service_started_file.touch()
+        service = Service(process, port, start.log)
         try:
             _wait_until_ready(service, started)
             yield service

@@ -483,11 +483,13 @@ def test_a_service_that_stops_in_time_takes_its_worker_with_it(tmp_path: Path) -
     with (
         card_identity.throwaway_identity(tmp_path, card_drive.HOST) as identity,
         card_drive.running_service(
-            identity,
-            tmp_path / "service.log",
-            max_lag_ms=500,
-            compiler_home=tmp_path,
-            service_started_file=tmp_path / "service.record",
+            card_drive.ServiceStart(
+                identity=identity,
+                log=tmp_path / "service.log",
+                max_lag_ms=500,
+                compiler_home=tmp_path,
+                service_started_file=tmp_path / "service.record",
+            )
         ) as service,
     ):
         service_pid = service.process.pid
@@ -503,11 +505,13 @@ def _stop_a_service_that_cannot_stop(directory: Path, pids: list[int]) -> None:
     with (
         card_identity.throwaway_identity(directory, card_drive.HOST) as identity,
         card_drive.running_service(
-            identity,
-            directory / "service.log",
-            max_lag_ms=500,
-            compiler_home=directory,
-            service_started_file=directory / "service.record",
+            card_drive.ServiceStart(
+                identity=identity,
+                log=directory / "service.log",
+                max_lag_ms=500,
+                compiler_home=directory,
+                service_started_file=directory / "service.record",
+            )
         ) as service,
     ):
         pids.append(service.process.pid)
@@ -724,9 +728,9 @@ def test_a_failed_cells_reasons_are_in_the_fragment_before_the_service_stops(
 
     @contextlib.contextmanager
     def service_read_at_its_stop(
-        *positional: object, **keywords: object
-    ) -> Iterator[object]:
-        with card_drive.running_service(*positional, **keywords) as service:
+        start: card_drive.ServiceStart,
+    ) -> Iterator[card_drive.Service]:
+        with card_drive.running_service(start) as service:
             yield service
             held_at_the_stop.update(json.loads(arguments.fragment.read_text()))
 

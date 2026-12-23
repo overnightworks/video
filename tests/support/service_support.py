@@ -6,18 +6,31 @@ import asyncio
 import json
 import logging
 import socket
+import subprocess
+import sys
 import threading
+from contextlib import contextmanager, suppress
 from typing import TYPE_CHECKING, Final
 
 from websockets.asyncio.client import connect
 
 from support.identity_support import callers_over, valid_headers
-from support.session_support import pcm, sentence_events, session_url, update_event
+from support.session_support import (
+    pcm,
+    sentence_events,
+    session_url,
+    update_event,
+    written,
+)
+from support.wait_support import wait_until
 from video_client.health import fetch_health
 from video_client.wire import Health
 from video_service.__main__ import serve
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
     from websockets.asyncio.client import ClientConnection
 
     from support.identity_support import KeySet
@@ -25,6 +38,8 @@ if TYPE_CHECKING:
     from video_service.runtime import Runtime
 
 READY_WITHIN_SECONDS: Final = 20.0
+SERVICE_COMMAND: Final = (sys.executable, "-m", "video_service")
+_KILLED_AFTER_SECONDS: Final = 5.0
 
 
 def free_port() -> int:
@@ -64,6 +79,37 @@ async def speak(session: ClientConnection, sentence: str, milliseconds: int) -> 
     await session.send(json.dumps(start))
     await session.send(pcm(milliseconds))
     await session.send(json.dumps(end))
+
+
+def lines_in(log: Path, event: str) -> list[dict]:
+    """The lines of `event` a service process has written to `log` so far."""
+    complete, _newline, _being_written = log.read_text(encoding="utf-8").rpartition(
+        "\n"
+    )
+    return written(complete, event)
+
+
+@contextmanager
+def running_service(log: Path) -> Iterator[subprocess.Popen[bytes]]:
+    """A ready service in a process of its own, its lines in `log`.
+
+    The environment configures it, as in a deployment; at the end it is stopped,
+    or killed when it does not stop.
+    """
+    with (
+        log.open("wb") as lines,
+        subprocess.Popen(SERVICE_COMMAND, stdout=lines) as process,  # noqa: S603 - this interpreter, a fixed program
+    ):
+        try:
+            assert wait_until(
+                lambda: bool(lines_in(log, "process.ready")), READY_WITHIN_SECONDS
+            )
+            yield process
+        finally:
+            process.terminate()
+            with suppress(subprocess.TimeoutExpired):
+                process.wait(_KILLED_AFTER_SECONDS)
+            process.kill()
 
 
 def logged_field(record: logging.LogRecord, name: str) -> object:

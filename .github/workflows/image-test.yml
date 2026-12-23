@@ -51,7 +51,8 @@ jobs:
 
       - name: Build the image without a push
         if: inputs.image == ''
-        run: docker build --tag "$VIDEO_IMAGE" .
+        # the image never leaves the runner, so compressing its layers serves nobody
+        run: docker build --output type=image,compression=uncompressed --tag "$VIDEO_IMAGE" .
 
       - name: Report the image size
         run: |

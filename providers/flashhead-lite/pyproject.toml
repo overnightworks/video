@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "overnightworks-video-provider-flashhead-lite"
-version = "0.4.0"
+version = "0.5.0"
 description = "The FlashHead lite provider: the port's calls turned into slice renders, bound to the unchanged upstream model."
 license = "MIT AND Apache-2.0"
 license-files = ["LICENSE", "soulx-flashhead/LICENSE"]
@@ -24,7 +24,7 @@ dependencies = [
     "opencv-python-headless==5.1.0.95",
     "overnightworks-video-provider-contract",
     "pyloudnorm==0.2.0",
-    "pyyaml==6.0.4",
+    "pyyaml==6.0.5",
     "safetensors==0.8.0",
     "soxr==1.0.0",
     "torch==2.15.0",

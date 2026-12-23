@@ -157,10 +157,17 @@ class Seen:
     """What the page recorded: the states `show` was given and what it played."""
 
     states: list[str]
+    states_on_return: list[str] | None
     thrown: list[str]
     presented: int
     flashes: list[float]
     heard: list[float]
+    arrived: list[float]
+    appended: int
+    muted_sets: int
+    sounding_in_drawn: bool | None
+    videos_in_ended: int | None
+    videos_after_ended: int | None
 
 
 @dataclass(frozen=True)
@@ -183,9 +190,16 @@ class Stage:
     killed: bool = False
     requests: list[PageRequest] = field(default_factory=list)
 
-    async def begin(self, path: str = VIEWERS_PATH) -> None:
-        """Have the page watch through `path`, with no ICE server."""
-        await self.page.evaluate("path => stage.begin(path)", path)
+    async def begin(
+        self,
+        path: str = VIEWERS_PATH,
+        ice_servers: list[dict[str, object]] | None = None,
+    ) -> None:
+        """Have the page watch through `path`, with no ICE server unless given."""
+        await self.page.evaluate(
+            "([path, iceServers]) => stage.begin(path, iceServers)",
+            [path, ice_servers or []],
+        )
 
     async def begin_on_load(self, path: str = VIEWERS_PATH) -> None:
         """Load the page so that it watches through `path` with no user activation."""
