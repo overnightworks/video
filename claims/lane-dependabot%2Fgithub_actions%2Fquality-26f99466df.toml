@@ -1,0 +1,8 @@
+claim_id = "44b7e7dbe53949cd8e7fe4e6a18e95f2"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
+role = "builder"
+base = "a4b1a5228925a1f3acd433555bbbb9049be44187"
+branch = "dependabot/github_actions/quality-26f99466df"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml"]
+opened_commit = "5f2a62c462d68be6b0a0d8f8da04af17cd11fe61"
+whole_reason = "One dependency group's bump moves all its pins together."
