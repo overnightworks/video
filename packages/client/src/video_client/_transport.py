@@ -61,8 +61,10 @@ def _origin_of(base_url: str) -> Origin | None:
     try:
         address = urlsplit(base_url)
         port = address.port
+        # The resolver encodes the host so, and its error would hold the host.
+        (address.hostname or "").encode("idna")
     except ValueError:
-        # Its text quotes the URL, so the caller's error is raised outside this one.
+        # Its error holds the URL or its host, so the caller's is raised outside it.
         return None
     # An empty query or fragment parses to nothing, so the marks are looked for.
     if (

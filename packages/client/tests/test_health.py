@@ -261,6 +261,9 @@ def test_a_body_above_the_cap_is_over_the_cap(raw_listener: RawListener) -> None
         "http://127.0.0.1:65536",
         "http://[no-address]:1",
         "http://a\u2100b",
+        "http://a..b:1",
+        "http://\u00e9" + "x" * 70 + ":1",
+        "http://\udc80:1",
     ],
 )
 def test_an_origin_that_is_not_plain_http_without_a_path_raises_before_connecting(

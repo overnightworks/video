@@ -10,8 +10,9 @@
 - `Cut`, `PastDeadline`, `OverCap` and `Unreachable` (`video_client.outcomes`).
 
 A defect of the caller raises and is no outcome: a deadline or cap of 0 or
-below, and a base URL that is not `http`, has no host, no readable port or carries
-a path, query or fragment (`ValueError`).
+below, and a base URL that is not `http`, has no host, a host that cannot be
+encoded as a name, no readable port, or carries a path, query or fragment
+(`ValueError`).
 
 The call sends no token, blocks and holds no process-global state, so it runs
 in a worker thread (`asyncio.to_thread`); the thread ends by the deadline. It

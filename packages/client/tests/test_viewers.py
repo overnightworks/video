@@ -380,10 +380,19 @@ def test_an_id_that_cannot_be_one_raises_without_its_value(
     [
         ("base_url", f"http://127.0.0.1:{LEAK_MARK}", {}),
         ("base_url", f"http://127.0.0.1:1/{LEAK_MARK}", {}),
+        ("base_url", f"http://{LEAK_MARK}..b:1", {}),
+        ("base_url", f"http://\u00e9{LEAK_MARK * 8}:1", {}),
         ("deadline_seconds", "http://127.0.0.1:1", {"deadline_seconds": 0}),
         ("deadline_seconds", "http://127.0.0.1:1", {"cap_bytes": 0}),
     ],
-    ids=["a-port-that-is-no-number", "a-path", "no-deadline", "no-cap"],
+    ids=[
+        "a-port-that-is-no-number",
+        "a-path",
+        "a-host-with-an-empty-label",
+        "a-host-label-over-63-characters",
+        "no-deadline",
+        "no-cap",
+    ],
 )
 def test_wrong_bounds_raise_without_their_value(
     parameter: str,
