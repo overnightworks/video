@@ -1,0 +1,8 @@
+claim_id = "d819768ba7d44898b4c45f2cfaf35177"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
+role = "builder"
+base = "be123c6a383e0ba8071c807790e7b55918515525"
+branch = "claude/issue-239-card-host-import-test"
+scope = ["providers/flashhead-lite/tests"]
+opened_commit = "036b674f080f82f356d848d06c9f61fdf3f2ce9e"
+whole_reason = "One test in the provider's suite, its helper beside it."
