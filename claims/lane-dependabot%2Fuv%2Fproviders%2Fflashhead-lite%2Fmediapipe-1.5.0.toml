@@ -1,7 +1,0 @@
-claim_id = "57cbd01c301145878c06ed67d0a0bb05"
-agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
-role = "builder"
-base = "63895bd1b174da95e2f1c50073878fbfa8bbf1f7"
-branch = "dependabot/uv/providers/flashhead-lite/mediapipe-1.5.0"
-scope = ["providers/flashhead-lite/pyproject.toml", "providers/flashhead-lite/uv.lock"]
-opened_commit = "7cc30b80428ffaa2ad7a654973d47998cd3b03ff"
