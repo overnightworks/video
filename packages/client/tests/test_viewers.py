@@ -149,7 +149,7 @@ def test_ending_deletes_the_viewers_path_with_both_tokens(
 def test_a_201_with_the_answer_and_the_viewers_path_is_the_viewer(
     media_type: str, raw_listener: RawListener
 ) -> None:
-    """WIRE-9."""
+    """WIRE-17."""
     location = _location(viewer_path(SESSION_ID, VIEWER_ID))
 
     with raw_listener(_created(media_type, location)) as (base_url, _):
@@ -188,7 +188,7 @@ def test_a_201_with_the_answer_and_the_viewers_path_is_the_viewer(
 def test_any_other_201_is_malformed(
     headers: tuple[str, ...], raw_listener: RawListener
 ) -> None:
-    """WIRE-9."""
+    """WIRE-17."""
     with raw_listener(_created(*headers)) as (base_url, _):
         outcome = _add(_bounds(base_url))
 
@@ -202,7 +202,7 @@ def test_a_refusal_with_its_codes_own_status_is_refused(
     call: Callable[[ViewerBounds], object],
     raw_listener: RawListener,
 ) -> None:
-    """WIRE-9."""
+    """WIRE-17."""
     body = refusal(code).model_dump_json().encode()
     raw = response(_status_line(REFUSAL_STATUS[code]), body)
 
@@ -241,7 +241,7 @@ def test_any_other_status_is_unexpected(
     call: Callable[[ViewerBounds], object],
     raw_listener: RawListener,
 ) -> None:
-    """WIRE-9."""
+    """WIRE-17."""
     with raw_listener(response(_status_line(status), body)) as (base_url, _):
         outcome = call(_bounds(base_url))
 
@@ -254,7 +254,7 @@ def test_any_other_status_is_unexpected(
 def test_the_other_calls_success_is_unexpected(
     call: Callable[[ViewerBounds], object], status: int, raw_listener: RawListener
 ) -> None:
-    """WIRE-9."""
+    """WIRE-17."""
     with raw_listener(response(_status_line(status), ANSWER, SDP)) as (base_url, _):
         outcome = call(_bounds(base_url))
 

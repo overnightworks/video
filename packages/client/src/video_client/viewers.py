@@ -1,8 +1,8 @@
 """Adding and ending a session's viewer: one blocking call each (WIRE-9), bounded.
 
-`add_viewer` posts a browser's offer to the service and `end_viewer` deletes the
-viewer that made. Each takes every input from its call site and returns one closed
-union a caller matches:
+`add_viewer` posts a browser's offer to the service, which makes a viewer, and
+`end_viewer` deletes one. Each takes every input from its call site and returns one
+closed union a caller matches:
 
 - `Viewer` (adding): a 201 of media type `application/sdp` whose `Location` is the
   path of one viewer of this session. Any other 201 is `Malformed`.

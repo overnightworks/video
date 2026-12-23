@@ -31,7 +31,7 @@ wire is [`wire.md`](wire.md); the operator's files are [`configuration.md`](conf
 | Part | Job |
 |---|---|
 | Service (`video_service`) | The one process: health, the session and viewer routes, the caller check, the looks, the sessions' frame clock and the viewers' media. |
-| Client (`overnightworks-video-client`) | The one owner of the wire's types and the bounded health fetch; the service and its callers import them. |
+| Client (`overnightworks-video-client`) | The one owner of the wire's types, which the service and its callers import, and of an app's bounded calls: the health fetch and adding and ending a viewer. |
 | Browser package (`overnightworks-video-browser`) | `watch`, the browser side of a viewer: a receive-only peer that posts its offer to the app's own route and reports `loading`, `drawn` or `ended`. It holds no token and has no runtime dependency ([WIRE-14](wire.md#the-apps-route)). |
 | Provider contract | The port a provider implements and the private frame protocol and worker loop its script runs. A provider reports what it plays and draws, prepares each look from a decoded image and opens a session on a look, which takes sentence audio and returns the frames each call draws. It depends on no other package and runs on Python 3.11 and up, since a provider's environment may be older than the service's. |
 | `fake` provider | Holds no model: blank frames on the audio's timeline. It serves the tests and a run from source, and is a development dependency no image installs. |
