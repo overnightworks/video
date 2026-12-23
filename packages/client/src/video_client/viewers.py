@@ -7,8 +7,8 @@ closed union a caller matches:
 - `Viewer` (adding): a 201 of media type `application/sdp` whose `Location` is the
   path of one viewer of this session. Any other 201 is `Malformed`.
 - `Ended` (ending): a 200.
-- `Refused`, `UnexpectedStatus`, `Malformed`, `Cut`, `PastDeadline`, `OverCap` and
-  `Unreachable` (`video_client.outcomes`).
+- `ViewerFailure` (either): `Refused`, `UnexpectedStatus`, `Malformed`, `Cut`,
+  `PastDeadline`, `OverCap` or `Unreachable` (`video_client.outcomes`).
 
 A defect of the caller raises `ValueError` before anything is connected, and its
 text names the parameter, never its value: a wrong base URL, a deadline or cap of
@@ -90,26 +90,11 @@ class Ended:
     """The service ended the viewer."""
 
 
-type AddViewerOutcome = (
-    Viewer
-    | Refused
-    | UnexpectedStatus
-    | Malformed
-    | OverCap
-    | PastDeadline
-    | Cut
-    | Unreachable
+type ViewerFailure = (
+    Refused | UnexpectedStatus | Malformed | OverCap | PastDeadline | Cut | Unreachable
 )
-type EndViewerOutcome = (
-    Ended
-    | Refused
-    | UnexpectedStatus
-    | Malformed
-    | OverCap
-    | PastDeadline
-    | Cut
-    | Unreachable
-)
+type AddViewerOutcome = Viewer | ViewerFailure
+type EndViewerOutcome = Ended | ViewerFailure
 
 
 def add_viewer(

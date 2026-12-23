@@ -113,15 +113,8 @@ if TYPE_CHECKING:
     from card_drive import Service, Session
     from card_identity import Identity
     from card_inputs import Audio
-    from video_client.outcomes import (
-        Cut,
-        Malformed,
-        OverCap,
-        PastDeadline,
-        Unreachable,
-    )
     from video_client.session_wire import IceConfiguration
-    from video_client.viewers import ViewerBounds
+    from video_client.viewers import ViewerBounds, ViewerFailure
 
 REPOSITORY: Final = Path(__file__).resolve().parents[1]
 PAGE_FILES: Final = Path(__file__).resolve().parent / "watch_live_page"
@@ -269,17 +262,9 @@ class LivePage:
         return Response(status_code=HTTPStatus.NO_CONTENT)
 
 
-def _status_alone(
-    outcome: Refused
-    | UnexpectedStatus
-    | Malformed
-    | OverCap
-    | PastDeadline
-    | Cut
-    | Unreachable,
-) -> Response:
+def _status_alone(failure: ViewerFailure) -> Response:
     """The route's answer, without a body, to a call that did not do what it asked."""
-    match outcome:
+    match failure:
         case Refused(code=code):
             status = REFUSAL_STATUS[code]
         case UnexpectedStatus(status=status):
