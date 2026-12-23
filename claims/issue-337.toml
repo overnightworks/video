@@ -1,0 +1,7 @@
+claim_id = "d64106bed2344461b7e362fa17c54472"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
+role = "builder"
+base = "120b5d57f1f0ff0d2644a02d192a854c2abfe14b"
+branch = "claude/issue-337-sonar-project-properties-names-every-sou"
+scope = ["sonar-project.properties"]
+opened_commit = "43a5bc8615c1553627947f95f9e29ed48afd269b"
