@@ -17,8 +17,8 @@ dependencies = [
     "huggingface-hub==2.8.0",
     "loguru==0.8.0",
     # Upstream pins 0.10.9, which needs protobuf below 5 and leaves advisories no
-    # relock closes; 1.2.3 needs no protobuf. It has no `mp.solutions`, so upstream's
-    # optional face crop falls back to the uncropped image.
+    # relock closes; the pin below needs no protobuf. It has no `mp.solutions`, so
+    # upstream's optional face crop falls back to the uncropped image.
     "mediapipe==1.5.0",
     "numpy==2.5.5",
     "opencv-python-headless==5.1.0.95",
