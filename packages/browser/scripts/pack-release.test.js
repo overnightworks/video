@@ -95,3 +95,4 @@ describe("pack-release.js", () => {
     });
   }
 });
+// Probe for overnightworks/quality#1418, never merged.
