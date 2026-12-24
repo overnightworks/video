@@ -5,12 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
-from dataclasses import replace
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from aiortc import RTCPeerConnection
 from video_provider_fake import FakeBehaviour, FakeProvider
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
@@ -32,6 +30,7 @@ from support.service_support import (
 from support.wait_support import until
 from video_service.config import Settings
 from video_service.providers import ProviderName
+from video_service.runtime import Pacing
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -82,10 +81,14 @@ class _Service:
 
     def upgrade(self) -> asyncio.Task[ClientConnection]:
         """Start an upgrade, which the caller awaits."""
-        return asyncio.create_task(self._connect())
+        return _upgrading(self.url)
 
-    async def _connect(self) -> ClientConnection:
-        return await connect(self.url, additional_headers=valid_headers())
+
+def _upgrading(url: str) -> asyncio.Task[ClientConnection]:
+    async def upgraded() -> ClientConnection:
+        return await connect(url, additional_headers=valid_headers())
+
+    return asyncio.create_task(upgraded())
 
 
 type Scenario = Callable[[_Service], Awaitable[None]]
@@ -259,33 +262,53 @@ def test_the_place_counts_open_until_the_session_has_closed_its_socket() -> None
     assert socket.close_code is not None
 
 
-def test_a_session_whose_client_left_counts_open_no_more_while_its_viewers_wind_down(
+def test_an_upgrade_after_its_client_left_waits_while_the_session_winds_down(
     live: Callable[..., None],
 ) -> None:
     """WIRE-3."""
+    hold_next_frame = asyncio.Event()
+    holding = asyncio.Event()
     winding_down = asyncio.Event()
     release = asyncio.Event()
-    open_sessions: list[int] = []
+    outcome: list[object] = []
 
-    class Winding(RTCPeerConnection):
-        async def close(self) -> None:
+    async def frame_wait(seconds: float) -> None:
+        if not hold_next_frame.is_set():
+            await asyncio.sleep(seconds)
+            return
+        hold_next_frame.clear()
+        holding.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
             winding_down.set()
             await release.wait()
-            await super().close()
+            raise
 
     async def scenario(service: Service) -> None:
         session = await service.open_session()
-        await service.watch(session)
-        await session.socket.close()
+        hold_next_frame.set()
         try:
             async with asyncio.timeout(READY_WITHIN_SECONDS):
+                await holding.wait()
+                await session.socket.close()
                 await winding_down.wait()
                 health = await asyncio.to_thread(health_of, service.base_url)
-            assert health is not None
-            open_sessions.append(health.sessions.open)
+                assert health is not None
+                upgrade = _upgrading(service.ws_url)
+                outcome.extend([health.sessions.open, await _still_waiting(upgrade)])
+                release.set()
+                admitted = await upgrade
+            outcome.append(json.loads(await admitted.recv())["type"])
+            await admitted.close()
         finally:
             release.set()
 
-    live(scenario, terms=replace(session_terms(), peers=Winding))
+    live(
+        scenario,
+        terms=session_terms(
+            max_sessions=1, max_lag_ms=60_000, pacing=Pacing(sleep=frame_wait)
+        ),
+    )
 
-    assert open_sessions == [0]
+    assert outcome == [0, True, "session.created"]

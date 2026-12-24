@@ -559,8 +559,12 @@ class Run:
             )
 
     def finish(self, command: subprocess.Popen[bytes]) -> tuple[int, str]:
-        """Wait for the command: its exit status and what it wrote to standard error."""
+        """Wait for the command: its exit status and what it wrote to standard error.
+
+        What it wrote is also the test's own output, so a failing test shows it.
+        """
         _, error = command.communicate(timeout=RUN_WITHIN_SECONDS)
+        sys.stderr.write(error.decode())
         return command.returncode, error.decode()
 
     def alive(self) -> dict[int, str]:

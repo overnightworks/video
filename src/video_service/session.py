@@ -282,10 +282,6 @@ class Session:
             accepted_at = time.perf_counter()
             with contextlib.ExitStack() as scope:
                 step, end = await self._serve(scope, accepted_at)
-                if end.close_code is None:
-                    # The client has left, so the session has ended: it counts open
-                    # no more while its viewers wind down.
-                    self._place.end()
                 await self._media.close()
                 await self._finish(step, end)
             self._place.end()
@@ -392,11 +388,19 @@ class Session:
     async def _first_update(self) -> SessionUpdate | _End:
         message = await self._socket.receive()
         if message["type"] == "websocket.disconnect":
-            return _End(None)
+            return self._client_left()
         text = message.get("text")
         if text is None:
             raise _FailureError(RefusalCode.INVALID_REQUEST, PARAM_TYPE)
         return cast("SessionUpdate", _parse(text, session_update=True))
+
+    def _client_left(self) -> _End:
+        """End the session on reading that its client has left.
+
+        It counts open no more from here, whatever of it still winds down.
+        """
+        self._place.end()
+        return _End(None)
 
     async def _converse(self) -> _End:
         try:
@@ -437,7 +441,7 @@ class Session:
         while True:
             message = await self._socket.receive()
             if message["type"] == "websocket.disconnect":
-                return _End(None)
+                return self._client_left()
             await self._on_message(message)
 
     async def _on_message(self, message: Message) -> None:
