@@ -92,3 +92,4 @@ describe("page-coverage-report.js", () => {
     assert.ok(!existsSync(lcovOf(packageDirectory)));
   });
 });
+// Probe for overnightworks/quality#1418, never merged.
