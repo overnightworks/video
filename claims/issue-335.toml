@@ -1,8 +1,0 @@
-claim_id = "6aea679e32c2482bbbb23c32aa7990dc"
-agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
-role = "builder"
-base = "819104cd7d31972682f234e24983a3fbe63e792c"
-branch = "claude/issue-335-client-viewer-calls"
-scope = ["docs/ARCHITECTURE.md", "docs/wire.md", "packages/client", "scripts/card_drive.py", "scripts/card_identity.py", "scripts/watch_live.py", "tests/scripts/test_card_drive.py", "tests/scripts/test_watch_live.py", "tests/support/viewer_support.py", "tests/test_media_end.py", "tests/test_viewer_calls.py"]
-opened_commit = "44c8a8e45572d309901a9a635a7c13975bd3e654"
-whole_reason = "One public contract and its two hand-written twins: the client's transport, the two calls, the live page and the card proof's viewer that use them, and the wire's text move together."
