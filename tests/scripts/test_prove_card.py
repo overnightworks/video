@@ -473,9 +473,9 @@ def test_a_record_below_the_start_folder_is_written(run: Run) -> None:
     run.record = run.directory / "below" / "record.json"
     run.record.parent.mkdir()
 
-    status, _ = run.finish(run.start("--dry-run"))
+    status, error = run.finish(run.start("--dry-run", "--cells", "sentences"))
 
-    assert status == 0
+    assert status == 0, error
     assert run.record.is_file()
 
 
