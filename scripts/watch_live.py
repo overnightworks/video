@@ -267,8 +267,8 @@ def _status_alone(failure: ViewerFailure) -> Response:
     match failure:
         case Refused(code=code):
             status = REFUSAL_STATUS[code]
-        case UnexpectedStatus(status=status):
-            pass
+        case UnexpectedStatus():
+            status = failure.status
         case _:
             status = HTTPStatus.SERVICE_UNAVAILABLE
     return Response(status_code=status)
