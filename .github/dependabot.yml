@@ -7,8 +7,8 @@ updates:
       # Dependabot's daily skips Saturday and Sunday; the cron runs every day
       cronjob: "0 5 * * *"
     cooldown:
-      # The fleet's own releases arrive without delay; everything else waits Dependabot's 3 days
-      default-days: 3
+      # The fleet's own releases arrive without delay; everything else waits seven days
+      default-days: 7
       exclude:
         - "overnightworks/quality*"
     groups:
@@ -24,6 +24,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     ignore:
       # Python moves only with .python-version, every requires-python and both locks; the provider's locked torch wheels are cp314 only
       - dependency-name: "python"
@@ -35,8 +37,8 @@ updates:
       # Dependabot's daily skips Saturday and Sunday; the cron runs every day
       cronjob: "0 5 * * *"
     cooldown:
-      # The fleet's own releases arrive without delay; everything else waits Dependabot's 3 days
-      default-days: 3
+      # The fleet's own releases arrive without delay; everything else waits seven days
+      default-days: 7
       exclude:
         - "overnightworks-*"
     groups:
@@ -52,6 +54,8 @@ updates:
     directory: /providers/flashhead-lite
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     ignore:
       # Our libraries come from Git or this repository; a PyPI package of the same name is not ours
       - dependency-name: "overnightworks-*"
@@ -78,7 +82,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
   - package-ecosystem: npm
     directory: /packages/browser
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
