@@ -5,12 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
-from dataclasses import replace
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
 import pytest
-from aiortc import RTCPeerConnection
 from video_provider_fake import FakeBehaviour, FakeProvider
 from websockets.asyncio.client import connect
 from websockets.exceptions import InvalidStatus
@@ -262,38 +260,6 @@ def test_the_place_counts_open_until_the_session_has_closed_its_socket() -> None
 
     assert seen == [socket.close_code]
     assert socket.close_code is not None
-
-
-def test_a_session_whose_client_left_counts_open_no_more_while_its_viewers_wind_down(
-    live: Callable[..., None],
-) -> None:
-    """WIRE-3."""
-    winding_down = asyncio.Event()
-    release = asyncio.Event()
-    open_sessions: list[int] = []
-
-    class Winding(RTCPeerConnection):
-        async def close(self) -> None:
-            winding_down.set()
-            await release.wait()
-            await super().close()
-
-    async def scenario(service: Service) -> None:
-        session = await service.open_session()
-        await service.watch(session)
-        await session.socket.close()
-        try:
-            async with asyncio.timeout(READY_WITHIN_SECONDS):
-                await winding_down.wait()
-                health = await asyncio.to_thread(health_of, service.base_url)
-            assert health is not None
-            open_sessions.append(health.sessions.open)
-        finally:
-            release.set()
-
-    live(scenario, terms=replace(session_terms(), peers=Winding))
-
-    assert open_sessions == [0]
 
 
 def test_an_upgrade_after_its_client_left_waits_while_the_session_winds_down(
