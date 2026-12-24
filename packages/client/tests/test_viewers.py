@@ -73,8 +73,9 @@ def _add(
     *,
     tokens: CallerTokens = TOKENS,
     session_id: str = SESSION_ID,
+    sdp: bytes | str = OFFER,
 ) -> AddViewerOutcome:
-    return add_viewer(bounds, tokens, ViewerOffer(session_id, OFFER))
+    return add_viewer(bounds, tokens, ViewerOffer(session_id, sdp))
 
 
 def _end(
@@ -372,6 +373,17 @@ def test_an_id_that_cannot_be_one_raises_without_its_value(
     _assert_refused_unconnected(
         parameter, lambda: call(_bounds(refused_url), **{parameter: value})
     )
+
+
+@pytest.mark.parametrize(
+    "sdp",
+    [f"{LEAK_MARK}\u0151", OFFER.decode()],
+    ids=["non-latin", "ascii"],
+)
+def test_an_offer_that_is_no_bytes_raises_without_its_value(
+    sdp: str, refused_url: str
+) -> None:
+    _assert_refused_unconnected("sdp", lambda: _add(_bounds(refused_url), sdp=sdp))
 
 
 @both_calls

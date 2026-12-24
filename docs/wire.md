@@ -262,7 +262,8 @@ route relays to WIRE-9 with the session's tokens. Its contract:
 - When its page goes away (`pagehide`), `watch` ends the viewer: after the 201 it
   sends the `DELETE` so it outlives the unload; before it, no `DELETE` goes out and
   a viewer the aborted POST made holds its place until WIRE-9's time to connect runs
-  out. A crash leaves the end to consent expiry.
+  out. A crash leaves the end to consent expiry, or to that time for a viewer that
+  never connected.
 - `stop()` sends the `DELETE` and reports `ended` at once. A `stop()` before the POST
   has answered waits for the answer, then deletes: an aborted POST may already have
   made a viewer, which would hold one of the session's `VIDEO_MAX_VIEWERS` places

@@ -12,8 +12,9 @@ closed union a caller matches:
 
 A defect of the caller raises `ValueError` before anything is connected, and its
 text names the parameter, never its value: a wrong base URL, a deadline or cap of
-0 or below, an id that `wire.is_path_id` refuses and a token that is empty or not
-visible ASCII throughout. No repr shows a token, an offer or an answer.
+0 or below, an id that `wire.is_path_id` refuses, a token that is empty or not
+visible ASCII throughout and an offer that is not bytes. No repr shows a token, an
+offer or an answer.
 
 The calls block and hold no process-global state, so they run in a worker thread
 (`asyncio.to_thread`); the thread ends by the deadline. They log nothing and take
@@ -105,6 +106,10 @@ def add_viewer(
     See the module for the outcomes and for what raises.
     """
     origin = _checked(bounds, tokens, session_id=offer.session_id)
+    if type(offer.sdp) is not bytes:
+        # `http.client` would encode a str, and its error would hold the whole offer.
+        message = "sdp must be bytes"
+        raise ValueError(message)
     headers = token_headers(tokens) | {"Content-Type": SDP_CONTENT_TYPE}
     request = Request("POST", viewers_path(offer.session_id), headers, offer.sdp)
     result = exchange(
