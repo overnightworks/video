@@ -43,7 +43,15 @@ from video_client.session_wire import (
     SessionCreated,
     SessionFailure,
 )
-from video_client.wire import MAX_OFFER_BYTES, REFUSAL_STATUS, RefusalCode
+from video_client.viewers import ViewerBounds
+from video_client.wire import (
+    MAX_OFFER_BYTES,
+    REFUSAL_STATUS,
+    CallerTokens,
+    RefusalCode,
+    refusal,
+    viewer_path,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -761,6 +769,114 @@ def test_the_idle_end_counts_a_viewer_admitted_and_ended_before_the_first_poll(
     assert ended == ["no viewer for 0 seconds"]
 
 
+def _browser_of(page: watch_live.LivePage, package: Path) -> httpx2.AsyncClient:
+    """A client of the page's own routes, on the page's loopback host."""
+    no_ice = IceConfiguration(ice_servers=[], ice_transport_policy="all")
+    application = watch_live.application(page, package, no_ice)
+    transport = httpx2.ASGITransport(application, raise_app_exceptions=False)
+    return httpx2.AsyncClient(transport=transport, base_url="http://127.0.0.1")
+
+
+_SESSION_ID = "session-1"
+_ANSWER = b"v=0 answer"
+
+
+def _service_answer(status: str, body: bytes = b"", *headers: str) -> bytes:
+    head = [f"HTTP/1.1 {status}", *headers, f"Content-Length: {len(body)}", "", ""]
+    return "\r\n".join(head).encode() + body
+
+
+_CREATED = _service_answer(
+    "201 Created",
+    _ANSWER,
+    "Content-Type: application/sdp",
+    f"Location: {viewer_path(_SESSION_ID, 'viewer-1')}",
+)
+_BUSY = _service_answer(
+    "429 Too Many Requests",
+    b'{"error": {"message": "other words", "type": "t", "param": "p", "code": "busy"}}',
+)
+_FAILED = _service_answer("500 Internal Server Error", b"a traceback")
+_NOT_HTTP = b"no http\r\n\r\n"
+_REBUILT_BUSY = refusal(RefusalCode.BUSY).model_dump(mode="json")
+
+
+@pytest.mark.parametrize(
+    ("asked", "service_answer", "status", "body"),
+    [
+        ("POST viewers", _CREATED, 201, _ANSWER),
+        ("POST viewers", _BUSY, 429, _REBUILT_BUSY),
+        ("POST viewers", _FAILED, 500, b""),
+        ("POST viewers", _NOT_HTTP, 503, b""),
+        ("DELETE viewers/viewer-1", _service_answer("200 OK"), 200, b""),
+        ("DELETE viewers/viewer-1", _BUSY, 429, b""),
+        ("DELETE viewers/viewer-1", _FAILED, 500, b""),
+        ("DELETE viewers/viewer-1", _NOT_HTTP, 503, b""),
+        ("DELETE viewers/no%20viewer", _FAILED, 404, b""),
+    ],
+    ids=[
+        "an added viewer is answered under the page's own path",
+        "a refused offer gets the wire's body of its code",
+        "an offer answered unexpectedly gets the status alone",
+        "an offer with no answer is 503",
+        "an ended viewer is 200",
+        "a refused ending gets the status alone",
+        "an ending answered unexpectedly gets the status alone",
+        "an ending with no answer is 503",
+        "an id that cannot be one is 404 and never reaches the service",
+    ],
+)
+def test_the_pages_viewer_route_answers_what_the_services_answer_says(
+    tmp_path: Path,
+    asked: str,
+    service_answer: bytes,
+    status: int,
+    body: bytes | dict[str, object],
+) -> None:
+    async def answer(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        head = await reader.readuntil(b"\r\n\r\n")
+        if length := re.search(rb"(?i)content-length: *([0-9]+)", head):
+            await reader.readexactly(int(length[1]))
+        writer.write(service_answer)
+        writer.close()
+
+    session = types.SimpleNamespace(
+        created=types.SimpleNamespace(session=types.SimpleNamespace(id=_SESSION_ID))
+    )
+    identity = types.SimpleNamespace(
+        tokens=lambda: CallerTokens("a-workload-token", "a-person-token")
+    )
+
+    async def scenario() -> httpx2.Response:
+        async with await asyncio.start_server(answer, "127.0.0.1", 0) as service:
+            port = service.sockets[0].getsockname()[1]
+            bounds = ViewerBounds(
+                f"http://127.0.0.1:{port}", ENDED_WITHIN_SECONDS, 64 * 1024
+            )
+            page = watch_live.LivePage(
+                bounds,
+                cast("Identity", identity),
+                cast("Session", session),
+                {},
+                lambda _reason: None,
+            )
+            async with _browser_of(page, tmp_path) as browser:
+                return await browser.request(*asked.split(), content=b"v=0")
+
+    response = asyncio.run(asyncio.wait_for(scenario(), ENDED_WITHIN_SECONDS))
+
+    assert response.status_code == status
+    if isinstance(body, dict):
+        assert response.json() == body
+    else:
+        assert response.content == body
+    if status == httpx2.codes.CREATED:
+        assert response.headers["Location"] == "/viewers/viewer-1"
+        assert response.headers["Content-Type"] == "application/sdp"
+
+
 _STATE_IS = "document.getElementById('state').dataset.state === '{}'"
 _NOTE_IS = "document.getElementById('note').textContent === '{}'"
 _WITHIN_MILLISECONDS = 30_000
@@ -914,18 +1030,13 @@ def test_a_press_while_the_session_ends_answers_503(tmp_path: Path) -> None:
             ends.append(reason)
 
         page = watch_live.LivePage(
-            httpx2.AsyncClient(),
+            ViewerBounds("http://127.0.0.1:1", ENDED_WITHIN_SECONDS, 1),
             cast("Identity", None),
             session,
             {},
             over,
         )
-        no_ice = IceConfiguration(ice_servers=[], ice_transport_policy="all")
-        application = watch_live.application(page, tmp_path, no_ice)
-        transport = httpx2.ASGITransport(application, raise_app_exceptions=False)
-        async with httpx2.AsyncClient(
-            transport=transport, base_url="http://127.0.0.1"
-        ) as browser:
+        async with _browser_of(page, tmp_path) as browser:
             reader = asyncio.create_task(watch_live.end_with_session(session, over))
             await connection.reading.wait()
             pressing = asyncio.create_task(browser.post("/clear"))

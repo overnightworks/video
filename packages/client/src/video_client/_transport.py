@@ -1,4 +1,4 @@
-"""The bounded transport of the health fetch: one origin, one deadline, one body cap.
+"""The bounded transport of the client's calls: one origin, deadline and body cap.
 
 Every connect, send and read is bounded by one deadline. At connect the caller's own
 deadline is `PastDeadline` and any `OSError`, a timeout the network reports included,
@@ -11,12 +11,16 @@ from __future__ import annotations
 
 import socket
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http.client import HTTPConnection, HTTPException, IncompleteRead
-from typing import Final
+from typing import TYPE_CHECKING, Final
 from urllib.parse import urlsplit
 
 from video_client.outcomes import Cut, Malformed, OverCap, PastDeadline, Unreachable
+from video_client.wire import LOCATION_HEADER
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 _READ_BYTES: Final = 64 * 1024
 
@@ -30,19 +34,38 @@ class Origin:
 
 
 @dataclass(frozen=True, slots=True)
+class Request:
+    """What is asked of the origin; the headers and the body are not shown."""
+
+    method: str
+    path: str
+    headers: Mapping[str, str] = field(repr=False)
+    body: bytes | None = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
 class Answer:
-    """A whole response: its status and its body within the cap."""
+    """A whole response: status, what its headers say of it and body within the cap."""
 
     status: int
-    body: bytes
+    media_type: str
+    location: str | None
+    body: bytes = field(repr=False)
 
 
 type Result = Answer | Cut | PastDeadline | OverCap | Malformed | Unreachable
 
 
-def checked_origin(base_url: str, deadline_seconds: float, cap_bytes: int) -> Origin:
-    """The origin of `base_url`; a defect of the caller raises `ValueError`."""
-    address = urlsplit(base_url)
+def _origin_of(base_url: str) -> Origin | None:
+    """The origin of a plain `http` base URL, or None for any other text."""
+    try:
+        address = urlsplit(base_url)
+        port = address.port
+        # The resolver encodes the host so, and its error would hold the host.
+        (address.hostname or "").encode("idna")
+    except ValueError:
+        # Its error holds the URL or its host, so the caller's is raised outside it.
+        return None
     # An empty query or fragment parses to nothing, so the marks are looked for.
     if (
         address.scheme != "http"
@@ -51,12 +74,20 @@ def checked_origin(base_url: str, deadline_seconds: float, cap_bytes: int) -> Or
         or "?" in base_url
         or "#" in base_url
     ):
+        return None
+    return Origin(address.hostname, port or 80)
+
+
+def checked_origin(base_url: str, deadline_seconds: float, cap_bytes: int) -> Origin:
+    """The origin of `base_url`; a defect of the caller raises `ValueError`."""
+    origin = _origin_of(base_url)
+    if origin is None:
         message = "base_url must be http://host[:port] with no path, query or fragment"
         raise ValueError(message)
     if deadline_seconds <= 0 or cap_bytes <= 0:
         message = "deadline_seconds and cap_bytes must be above 0"
         raise ValueError(message)
-    return Origin(address.hostname, address.port or 80)
+    return origin
 
 
 class _DeadlineSocket(socket.socket):
@@ -113,8 +144,12 @@ def _connect(origin: Origin, deadline: float) -> socket.socket:
     raise failure
 
 
-def _read_within(connection: HTTPConnection, path: str, cap_bytes: int) -> Result:
-    connection.request("GET", path)
+def _read_within(
+    connection: HTTPConnection, request: Request, cap_bytes: int
+) -> Result:
+    connection.request(
+        request.method, request.path, body=request.body, headers=request.headers
+    )
     response = connection.getresponse()
     body = bytearray()
     while piece := response.read1(_READ_BYTES):
@@ -123,17 +158,22 @@ def _read_within(connection: HTTPConnection, path: str, cap_bytes: int) -> Resul
             return OverCap()
     if response.length:
         raise IncompleteRead(bytes(body), response.length)
-    return Answer(response.status, bytes(body))
+    return Answer(
+        response.status,
+        response.headers.get_content_type(),
+        response.getheader(LOCATION_HEADER),
+        bytes(body),
+    )
 
 
-def get(
+def exchange(
     origin: Origin,
-    path: str,
+    request: Request,
     *,
     deadline_seconds: float,
     cap_bytes: int,
 ) -> Result:
-    """`GET path` on one connection to `origin`, or the outcome that stopped it."""
+    """`request` on one connection to `origin`, or the outcome that stopped it."""
     try:
         connected = _connect(origin, time.monotonic() + deadline_seconds)
     except OSError as error:
@@ -141,7 +181,7 @@ def get(
     connection = HTTPConnection(origin.host, origin.port)
     connection.sock = connected
     try:
-        return _read_within(connection, path, cap_bytes)
+        return _read_within(connection, request, cap_bytes)
     except OSError as error:
         return PastDeadline() if _is_own_deadline(error) else Cut()
     except IncompleteRead:

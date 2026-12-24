@@ -19,6 +19,7 @@ from .support.kernel_support import (
     reads_time_out,
     resolves_to,
 )
+from .support.listener_support import response, stalls
 
 if TYPE_CHECKING:
     import socket
@@ -65,18 +66,8 @@ def _fetch(
     )
 
 
-def _response(status: str, body: bytes) -> bytes:
-    head = f"HTTP/1.1 {status}\r\nContent-Length: {len(body)}\r\n\r\n"
-    return head.encode() + body
-
-
 def _ok(document: object) -> bytes:
-    return _response("200 OK", json.dumps(document).encode())
-
-
-def _stalls(connection: socket.socket, stopped: threading.Event) -> None:
-    del connection
-    stopped.wait()
+    return response("200 OK", json.dumps(document).encode())
 
 
 def _drips_a_body(connection: socket.socket, stopped: threading.Event) -> None:
@@ -136,7 +127,7 @@ def test_a_200_that_is_not_a_health_is_malformed(
     body: bytes, raw_listener: RawListener
 ) -> None:
     """WIRE-12."""
-    with raw_listener(_response("200 OK", body)) as (base_url, _):
+    with raw_listener(response("200 OK", body)) as (base_url, _):
         outcome = _fetch(base_url)
 
     assert outcome == Malformed()
@@ -145,7 +136,7 @@ def test_a_200_that_is_not_a_health_is_malformed(
 @pytest.mark.parametrize("status", [503, 404])
 def test_any_other_status_is_unexpected(status: int, raw_listener: RawListener) -> None:
     """WIRE-12."""
-    with raw_listener(_response(f"{status} Anything", b"{}")) as (base_url, _):
+    with raw_listener(response(f"{status} Anything", b"{}")) as (base_url, _):
         outcome = _fetch(base_url)
 
     assert outcome == UnexpectedStatus(status)
@@ -176,7 +167,7 @@ def test_an_answer_that_is_not_http_is_malformed(raw_listener: RawListener) -> N
 
 @pytest.mark.parametrize(
     "answer",
-    [_stalls, _drips_a_body],
+    [stalls, _drips_a_body],
     ids=["a-server-that-stalls", "an-answer-that-never-stops-arriving"],
 )
 def test_an_answer_unfinished_at_the_deadline_is_past_the_deadline(
@@ -261,14 +252,29 @@ def test_a_body_above_the_cap_is_over_the_cap(raw_listener: RawListener) -> None
 
 @pytest.mark.parametrize(
     "base_url",
-    ["https://127.0.0.1:1", "http://:1", "http://127.0.0.1:1/health", "127.0.0.1:1"],
+    [
+        "https://127.0.0.1:1",
+        "http://:1",
+        "http://127.0.0.1:1/health",
+        "127.0.0.1:1",
+        "http://127.0.0.1:no-number",
+        "http://127.0.0.1:65536",
+        "http://[no-address]:1",
+        "http://a\u2100b",
+        "http://a..b:1",
+        "http://\u00e9" + "x" * 70 + ":1",
+        "http://\udc80:1",
+    ],
 )
 def test_an_origin_that_is_not_plain_http_without_a_path_raises_before_connecting(
     base_url: str,
 ) -> None:
     """WIRE-12."""
-    with pytest.raises(ValueError, match=r"base_url"):
+    with pytest.raises(ValueError, match=r"^base_url") as raised:
         _fetch(base_url)
+
+    assert base_url not in str(raised.value)
+    assert raised.value.__context__ is None
 
 
 @pytest.mark.parametrize(

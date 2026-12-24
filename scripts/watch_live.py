@@ -37,7 +37,6 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, NamedTuple, Protocol
 
-import httpx2
 import uvicorn
 from starlette.applications import Starlette
 from starlette.datastructures import Headers
@@ -49,13 +48,13 @@ from starlette.staticfiles import StaticFiles
 from websockets.exceptions import ConnectionClosed
 
 from card_drive import (
-    EVENT_WITHIN_SECONDS,
     HOST,
     DriveError,
     ServiceStart,
     free_loopback_ports,
     opened_session,
     running_service,
+    viewer_bounds,
 )
 from card_identity import LOOK_NAMES, throwaway_identity
 from card_inputs import (
@@ -85,13 +84,22 @@ from card_supervision import (
     started_under_probe_run,
 )
 from live_relay import RELAY_PROGRAM, running_relay
+from video_client.outcomes import Refused, UnexpectedStatus
 from video_client.session_wire import ErrorEvent
+from video_client.viewers import (
+    Ended,
+    Viewer,
+    ViewerOffer,
+    add_viewer,
+    end_viewer,
+)
 from video_client.wire import (
     LOCATION_HEADER,
     MAX_OFFER_BYTES,
+    REFUSAL_STATUS,
     SDP_CONTENT_TYPE,
-    viewer_path,
-    viewers_path,
+    is_path_id,
+    refusal,
 )
 from video_service.app import CallerStoppedServer
 from video_service.card import read_card_memory
@@ -106,6 +114,7 @@ if TYPE_CHECKING:
     from card_identity import Identity
     from card_inputs import Audio
     from video_client.session_wire import IceConfiguration
+    from video_client.viewers import ViewerBounds, ViewerFailure
 
 REPOSITORY: Final = Path(__file__).resolve().parents[1]
 PAGE_FILES: Final = Path(__file__).resolve().parent / "watch_live_page"
@@ -137,7 +146,7 @@ class Over(Protocol):
         """End the command, unless something has ended it already; from any thread."""
 
 
-class Ended(NamedTuple):
+class PageEnd(NamedTuple):
     """Why the page was served no longer, and whether that is a failure."""
 
     reason: str
@@ -149,15 +158,15 @@ class LivePage:
 
     def __init__(
         self,
-        client: httpx2.AsyncClient,
+        bounds: ViewerBounds,
         identity: Identity,
         session: Session,
         audio: Mapping[str, Audio],
         over: Over,
     ) -> None:
-        """Serve `session`, whose service `client` reaches, and speak `audio`."""
+        """Serve `session`, whose viewer calls `bounds` bounds, and speak `audio`."""
         self.admitted = 0
-        self._client = client
+        self._bounds = bounds
         self._identity = identity
         self._session = session
         self._audio = audio
@@ -178,15 +187,6 @@ class LivePage:
             Mount("/", StaticFiles(directory=PAGE_FILES, html=True)),
         ]
 
-    async def _relayed(
-        self, send: Callable[[], Awaitable[httpx2.Response]]
-    ) -> httpx2.Response:
-        """The service's answer to `send`; 503 when the service cannot be reached."""
-        try:
-            return await send()
-        except httpx2.TransportError:
-            return httpx2.Response(HTTPStatus.SERVICE_UNAVAILABLE)
-
     async def _offer(self, request: Request) -> Response:
         """Relay the browser's offer with the session's tokens (WIRE-14)."""
         offer = b""
@@ -194,38 +194,43 @@ class LivePage:
             offer += chunk
             if len(offer) > MAX_OFFER_BYTES:
                 return Response(status_code=HTTPStatus.CONTENT_TOO_LARGE)
-        relayed = await self._relayed(
-            lambda: self._client.post(
-                viewers_path(self._session.created.session.id),
-                content=offer,
-                headers=self._identity.headers() | {"Content-Type": SDP_CONTENT_TYPE},
-            )
+        outcome = await asyncio.to_thread(
+            add_viewer,
+            self._bounds,
+            self._identity.tokens(),
+            ViewerOffer(self._session.created.session.id, offer),
         )
-        if relayed.status_code != HTTPStatus.CREATED:
-            return Response(
-                relayed.content,
-                status_code=relayed.status_code,
-                media_type=relayed.headers.get("content-type"),
-            )
-        self.admitted += 1
-        viewer = relayed.headers[LOCATION_HEADER].rpartition("/")[2]
-        return Response(
-            relayed.content,
-            status_code=HTTPStatus.CREATED,
-            media_type=SDP_CONTENT_TYPE,
-            headers={LOCATION_HEADER: f"{VIEWERS_PATH}/{viewer}"},
-        )
+        match outcome:
+            case Viewer(viewer_id=viewer_id, answer=answer):
+                self.admitted += 1
+                return Response(
+                    answer,
+                    status_code=HTTPStatus.CREATED,
+                    media_type=SDP_CONTENT_TYPE,
+                    headers={LOCATION_HEADER: f"{VIEWERS_PATH}/{viewer_id}"},
+                )
+            case Refused(code=code):
+                return JSONResponse(
+                    refusal(code).model_dump(mode="json"),
+                    status_code=REFUSAL_STATUS[code],
+                )
+            case _:
+                return _status_alone(outcome)
 
     async def _delete(self, request: Request) -> Response:
-        relayed = await self._relayed(
-            lambda: self._client.delete(
-                viewer_path(
-                    self._session.created.session.id, request.path_params["viewer"]
-                ),
-                headers=self._identity.headers(),
-            )
+        viewer_id = request.path_params["viewer"]
+        if not is_path_id(viewer_id):
+            return Response(status_code=HTTPStatus.NOT_FOUND)
+        outcome = await asyncio.to_thread(
+            end_viewer,
+            self._bounds,
+            self._identity.tokens(),
+            self._session.created.session.id,
+            viewer_id,
         )
-        return Response(status_code=relayed.status_code)
+        if isinstance(outcome, Ended):
+            return Response(status_code=HTTPStatus.OK)
+        return _status_alone(outcome)
 
     def _files(self, _request: Request) -> Response:
         return JSONResponse(list(self._audio))
@@ -255,6 +260,18 @@ class LivePage:
         except DriveError, ConnectionClosed:
             return Response(status_code=HTTPStatus.SERVICE_UNAVAILABLE)
         return Response(status_code=HTTPStatus.NO_CONTENT)
+
+
+def _status_alone(failure: ViewerFailure) -> Response:
+    """The route's answer, without a body, to a call that did not do what it asked."""
+    match failure:
+        case Refused(code=code):
+            status = REFUSAL_STATUS[code]
+        case UnexpectedStatus():
+            status = failure.status
+        case _:
+            status = HTTPStatus.SERVICE_UNAVAILABLE
+    return Response(status_code=status)
 
 
 @dataclass
@@ -358,23 +375,18 @@ async def _show(
     audio: Mapping[str, Audio],
     arguments: argparse.Namespace,
     ice: IceConfiguration,
-) -> Ended:
+) -> PageEnd:
     """Serve the page until something ends it; what ended it."""
     loop = asyncio.get_running_loop()
     # The first entry ends the page; a later one is never read.
-    ended: asyncio.Queue[Ended] = asyncio.Queue()
+    ended: asyncio.Queue[PageEnd] = asyncio.Queue()
 
     def over(reason: str, *, failed: bool = False) -> None:
         # Starlette runs a plain route handler in a worker thread.
-        loop.call_soon_threadsafe(ended.put_nowait, Ended(reason, failed))
+        loop.call_soon_threadsafe(ended.put_nowait, PageEnd(reason, failed))
 
-    async with (
-        opened_session(service, identity, LOOK_NAMES[0], ice) as session,
-        httpx2.AsyncClient(
-            base_url=service.base_url, timeout=EVENT_WITHIN_SECONDS
-        ) as client,
-    ):
-        page = LivePage(client, identity, session, audio, over)
+    async with opened_session(service, identity, LOOK_NAMES[0], ice) as session:
+        page = LivePage(viewer_bounds(service), identity, session, audio, over)
         server = CallerStoppedServer(
             uvicorn.Config(
                 application(page, arguments.package, ice),

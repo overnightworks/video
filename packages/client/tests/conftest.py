@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import socket
 import threading
 from contextlib import contextmanager
@@ -15,10 +16,17 @@ if TYPE_CHECKING:
     from .support.listener_support import Answer, RawListener
 
 
+def _request_is_whole(received: bytes) -> bool:
+    head, separator, body = received.partition(b"\r\n\r\n")
+    length = re.search(rb"(?i)\r\ncontent-length: *([0-9]+)", head)
+    return bool(separator) and len(body) >= (0 if length is None else int(length[1]))
+
+
 def _read_request(connection: socket.socket) -> bytes:
+    """The request's head and its whole body."""
     received = b""
-    while b"\r\n\r\n" not in received:
-        received += connection.recv(4096)
+    while not _request_is_whole(received) and (piece := connection.recv(4096)):
+        received += piece
     return received
 
 

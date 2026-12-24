@@ -19,7 +19,12 @@ from support.viewer_support import (
     WITHIN_SECONDS,
     RecordingPeers,
     Service,
+    beep,
     offer_of,
+)
+from video_client.session_wire import (
+    OutputAudioBufferStarted,
+    OutputAudioBufferStopped,
 )
 from video_service.media import ViewerEnd
 from video_service.runtime import Pacing
@@ -34,6 +39,7 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.integration
 
 _FRAMES_AFTER = 5
+_SPOKEN_MS = 200
 # Every frame's wait is shorter than this, every wait for a connection longer.
 _LONGER_THAN_A_FRAME_SECONDS = 1.0
 
@@ -92,6 +98,26 @@ def test_a_viewer_whose_peer_closes_ends_and_the_session_keeps_serving_the_other
         assert replacement.status_code == HTTPStatus.CREATED
 
     live(scenario, terms=session_terms(max_viewers=2))
+
+
+def test_a_sentence_still_starts_and_stops_after_the_last_viewer_has_left(
+    live: Callable[..., None],
+) -> None:
+    """WIRE-7."""
+
+    async def scenario(service: Service) -> None:
+        session = await service.open_session()
+        viewer = await service.watch(session)
+        await viewer.received.until(lambda got: len(got.video_pts) >= 1)
+        await viewer.close()
+        await service.logged.wait_for("viewer.ended")
+
+        await session.speak("s1", beep(_SPOKEN_MS))
+
+        assert isinstance(await session.next_event(), OutputAudioBufferStarted)
+        assert isinstance(await session.next_event(), OutputAudioBufferStopped)
+
+    live(scenario)
 
 
 async def _disconnects(session: OpenSession, service: Service) -> None:

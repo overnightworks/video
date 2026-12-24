@@ -21,7 +21,6 @@ from contextlib import ExitStack, asynccontextmanager, contextmanager, suppress
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
-import httpx2
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
 
@@ -29,6 +28,7 @@ from card_identity import LOOK_NAMES
 from card_inputs import ENVIRONMENT_PREFIX, FAKE_PROVIDER, Audio
 from card_processes import cpu_seconds, parent_death_command, worker_pids
 from card_stop import STOP
+from video_client.outcomes import Refused
 from video_client.session_wire import (
     ClientEvent,
     ErrorEvent,
@@ -43,12 +43,12 @@ from video_client.session_wire import (
     SessionUpdated,
     parse_server_event,
 )
+from video_client.viewers import Viewer, ViewerBounds, ViewerOffer, add_viewer
 from video_client.wire import (
     LOOK_PARAM,
-    SDP_CONTENT_TYPE,
+    REFUSAL_STATUS,
     SESSIONS_PATH,
     RefusalCode,
-    viewers_path,
 )
 from video_service.provider_process import ProcessBounds
 
@@ -69,6 +69,8 @@ LINE_WITHIN_SECONDS: Final = 10.0
 DRAIN_SECONDS: Final = 5
 POLL_SECONDS: Final = 0.02
 CHUNK_BYTES: Final = 8192
+# An SDP answer with every candidate is a few KiB.
+VIEWER_ANSWER_CAP_BYTES: Final = 64 * 1024
 HOST: Final = "127.0.0.1"
 _READY_EVENT: Final = "process.ready"
 _NO_ICE: Final = IceConfiguration(ice_servers=[], ice_transport_policy="all")
@@ -322,22 +324,28 @@ async def timed[Result](
     return Window(start, end, cores), result
 
 
+def viewer_bounds(service: Service) -> ViewerBounds:
+    """What bounds a viewer call on `service`."""
+    return ViewerBounds(service.base_url, EVENT_WITHIN_SECONDS, VIEWER_ANSWER_CAP_BYTES)
+
+
 async def post_viewer_offer(
     service: Service, identity: Identity, session_id: str, offer: str
 ) -> str:
     """The service's SDP answer to a viewer's `offer` on the session's tokens."""
-    async with httpx2.AsyncClient(
-        base_url=service.base_url, timeout=EVENT_WITHIN_SECONDS
-    ) as client:
-        response = await client.post(
-            viewers_path(session_id),
-            content=offer,
-            headers=identity.headers() | {"Content-Type": SDP_CONTENT_TYPE},
-        )
-    if response.status_code != httpx2.codes.CREATED:
-        message = f"the viewer's offer was answered with {response.status_code}"
-        raise DriveError(message)
-    return response.text
+    outcome = await asyncio.to_thread(
+        add_viewer,
+        viewer_bounds(service),
+        identity.tokens(),
+        ViewerOffer(session_id, offer.encode()),
+    )
+    if isinstance(outcome, Viewer):
+        return outcome.answer.decode()
+    ended_in = (
+        REFUSAL_STATUS[outcome.code].value if isinstance(outcome, Refused) else outcome
+    )
+    message = f"the viewer's offer failed with {ended_in}"
+    raise DriveError(message)
 
 
 class Session:

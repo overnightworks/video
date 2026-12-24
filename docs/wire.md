@@ -4,10 +4,11 @@ Audience: an app developer who asks the video service what it offers, opens a
 session on a look and lets a browser watch it.
 
 `video_client.wire` (the `overnightworks-video-client` distribution) owns the
-paths (the viewer paths and the offer cap included), the caller headers, the `GET /health` answer and the refusal list;
+paths (the viewer paths and the offer cap included), the caller tokens and headers,
+the `GET /health` answer and the refusal list;
 `video_client.session_wire` owns the session's events; read them through those.
-`video_client.health.fetch_health` makes the health call within a total deadline
-and a byte cap and answers with a typed outcome; its module documents them.
+The same distribution makes the health call and the two viewer calls
+([The client's calls](#the-clients-calls)).
 
 The service listens on `VIDEO_HOST:VIDEO_PORT`, over HTTP on a TCP address.
 
@@ -139,7 +140,8 @@ outside an open sentence.
 - WIRE-7: `output_audio_buffer.started` `{response_id}` is sent when a sentence's
 first frame leaves for the viewers, and `output_audio_buffer.stopped`
 `{response_id, audio_end_ms}` when its last frame has left, with the sentence's whole
-audio as `audio_end_ms`. A failure sends `error`
+audio as `audio_end_ms`. A frame leaves at its time whether or not a viewer watches,
+so both events also come for a session that has no viewer. A failure sends `error`
 `{error: {type, code, message, param, event_id}}`, where `code` is a code of the
 refusal list, `param` the field at fault or `null`, and `event_id` the client event's
 own id or `null`, and closes the session with `1000`. A provider that falls behind
@@ -260,7 +262,8 @@ route relays to WIRE-9 with the session's tokens. Its contract:
 - When its page goes away (`pagehide`), `watch` ends the viewer: after the 201 it
   sends the `DELETE` so it outlives the unload; before it, no `DELETE` goes out and
   a viewer the aborted POST made holds its place until WIRE-9's time to connect runs
-  out. A crash leaves the end to consent expiry.
+  out. A crash leaves the end to consent expiry, or to that time for a viewer that
+  never connected.
 - `stop()` sends the `DELETE` and reports `ended` at once. A `stop()` before the POST
   has answered waits for the answer, then deletes: an aborted POST may already have
   made a viewer, which would hold one of the session's `VIDEO_MAX_VIEWERS` places
@@ -324,14 +327,38 @@ Ruled by the operator.
   queried.
 - A reader ignores the keys it does not know.
 
-`video_client.health.fetch_health` ends in one outcome (`video_client.outcomes`).
+## The client's calls
+
 Decided by the head.
 
-- WIRE-15: `PastDeadline` ends the call only when the caller's own deadline has
+`video_client.health.fetch_health` makes the health call (WIRE-12),
+`video_client.viewers.add_viewer` the viewer's `POST` and `end_viewer` its `DELETE`
+(WIRE-9). Each blocks, within a total deadline and a byte cap, and ends in one typed
+outcome, which its module documents. Without a whole answer that outcome is
+`Malformed` (no HTTP), `OverCap`, `PastDeadline`, `Cut` or `Unreachable`
+(`video_client.outcomes`).
+
+- WIRE-15: `PastDeadline` ends a call only when the caller's own deadline has
   passed, at connect or once connected.
-- WIRE-16: A timeout the network reports ends the call as `Unreachable` before the
+- WIRE-16: A timeout the network reports ends a call as `Unreachable` before the
   connection is up, after every address of the name was tried, and as `Cut` once the
   connection is up.
+- WIRE-17: `add_viewer` ends in `Viewer`, the answer and the viewer's id, only on a
+  201 of media type `application/sdp` whose `Location` is the path of one viewer of
+  this session; any other 201 is `Malformed`.
+- WIRE-18: `end_viewer` ends in `Ended` only on a 200. Either viewer call ends in
+  `Refused` only when the body is the refusal and the status is that code's own, and
+  in `UnexpectedStatus` for any other status.
+- WIRE-19: After adding, only `Refused` and `Unreachable` mean that no viewer was
+  made. After any other outcome but `Viewer`, the service may have made one whose id
+  the caller does not have.
+- WIRE-20: Ending may be repeated after any outcome; `not_found` then means that the
+  viewer or its session is gone.
+
+A viewer whose id the caller does not have holds its place as WIRE-9 says, and a
+retry may take another. The service answers an offer only once it has gathered its
+candidates, about 5 s when a TURN server is silent, so a shorter deadline can leave
+such a viewer behind.
 
 ## Not offered
 
