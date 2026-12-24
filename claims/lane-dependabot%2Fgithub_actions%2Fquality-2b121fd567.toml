@@ -1,0 +1,8 @@
+claim_id = "f384f80a88c24beb9bcae1bb8673469d"
+agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
+role = "builder"
+base = "caa838ca75fc067a63b2a33a838fdb7fb3c589e4"
+branch = "dependabot/github_actions/quality-2b121fd567"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml"]
+opened_commit = "b93070f5a1c0d4bcf39bde52405720ac205fe757"
+whole_reason = "The gate's five workflow pins move to one release together."
