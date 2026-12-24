@@ -1,7 +1,0 @@
-claim_id = "0dcbf2f340154035bded1e2f569d5543"
-agent = "Claude 5ce4d20f-9508-4a4b-9e5b-0a4c72ea19f0"
-role = "builder"
-base = "972a68b767fb518e456076c4ba89171f1f9f8bc0"
-branch = "claude/issue-347-session-ends-when-client-left"
-scope = ["src/video_service/session.py", "tests/scripts/test_prove_card.py", "tests/test_main_place_after_end.py"]
-opened_commit = "a7fa3f017bf304069678a2401010b88c87204a28"
