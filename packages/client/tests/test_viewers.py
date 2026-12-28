@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -33,6 +34,11 @@ from video_client.wire import (
     viewers_path,
 )
 
+from .support.caller_defect_support import (
+    LEAK_MARK,
+    REFUSED_BASE_URLS,
+    REFUSED_BOUNDS,
+)
 from .support.listener_support import response, stalls
 
 if TYPE_CHECKING:
@@ -47,8 +53,7 @@ pytestmark = pytest.mark.integration
 DEADLINE_SECONDS = 0.5
 GENEROUS_DEADLINE_SECONDS = 30.0
 CAP_BYTES = 64 * 1024
-# In every token, offer and answer of these tests, so that any part that leaks is found.
-LEAK_MARK = "leakmark"
+# Every token, offer and answer holds LEAK_MARK, so that any part that leaks is found.
 TOKENS = CallerTokens(
     workload_token=f"workload.{LEAK_MARK}", person_token=f"person.{LEAK_MARK}"
 )
@@ -295,6 +300,30 @@ def test_a_port_nothing_listens_on_is_unreachable(
     assert call(_bounds(refused_url)) == Unreachable()
 
 
+@pytest.mark.parametrize(
+    ("call", "answer", "expected"),
+    [
+        (
+            _add,
+            _created(SDP, _location(viewer_path(SESSION_ID, VIEWER_ID))),
+            Viewer(VIEWER_ID, ANSWER),
+        ),
+        (_end, response("200 OK", b""), Ended()),
+    ],
+    ids=["add", "end"],
+)
+def test_the_interpreters_longest_deadline_is_answered(
+    call: Callable[[ViewerBounds], object],
+    answer: bytes,
+    expected: object,
+    raw_listener: RawListener,
+) -> None:
+    with raw_listener(answer) as (base_url, _):
+        outcome = call(_bounds(base_url, deadline_seconds=threading.TIMEOUT_MAX))
+
+    assert outcome == expected
+
+
 def _assert_refused_unconnected(parameter: str, attempt: Callable[[], object]) -> None:
     """`attempt` raises for `parameter` and carries no secret anywhere."""
     with pytest.raises(ValueError, match=rf"^{parameter}\b") as raised:
@@ -396,6 +425,13 @@ def test_an_offer_that_is_no_bytes_raises_without_its_value(
         ("base_url", f"http://\u00e9{LEAK_MARK * 8}:1", {}),
         ("deadline_seconds", "http://127.0.0.1:1", {"deadline_seconds": 0}),
         ("deadline_seconds", "http://127.0.0.1:1", {"cap_bytes": 0}),
+        ("deadline_seconds", "http://127.0.0.1:1", {"deadline_seconds": -1}),
+        ("deadline_seconds", "http://127.0.0.1:1", {"cap_bytes": -1}),
+        *(
+            ("deadline_seconds", "http://127.0.0.1:1", bounds)
+            for bounds in REFUSED_BOUNDS.values()
+        ),
+        *(("base_url", url, {}) for url in REFUSED_BASE_URLS.values()),
     ],
     ids=[
         "a-port-that-is-no-number",
@@ -404,12 +440,16 @@ def test_an_offer_that_is_no_bytes_raises_without_its_value(
         "a-host-label-over-63-characters",
         "no-deadline",
         "no-cap",
+        "a-negative-deadline",
+        "a-negative-cap",
+        *REFUSED_BOUNDS,
+        *(f"refused-{name}" for name in REFUSED_BASE_URLS),
     ],
 )
 def test_wrong_bounds_raise_without_their_value(
     parameter: str,
     base_url: str,
-    bounds: dict[str, int],
+    bounds: dict[str, float],
     call: Callable[..., object],
 ) -> None:
     _assert_refused_unconnected(parameter, lambda: call(_bounds(base_url, **bounds)))

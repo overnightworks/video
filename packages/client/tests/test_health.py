@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 from typing import TYPE_CHECKING
 
@@ -12,6 +13,11 @@ from video_client.health import UnexpectedStatus, fetch_health
 from video_client.outcomes import Cut, Malformed, OverCap, PastDeadline, Unreachable
 from video_client.wire import HEALTH_PATH, Health
 
+from .support.caller_defect_support import (
+    LEAK_MARK,
+    REFUSED_BASE_URLS,
+    REFUSED_BOUNDS,
+)
 from .support.kernel_support import (
     address_of,
     connect_stays_pending,
@@ -23,7 +29,6 @@ from .support.listener_support import response, stalls
 
 if TYPE_CHECKING:
     import socket
-    import threading
 
     from video_client.health import HealthOutcome
 
@@ -83,10 +88,17 @@ def _assert_ended_at_the_deadline(began: float) -> None:
     assert DEADLINE_SECONDS <= elapsed < DEADLINE_SECONDS + MARGIN_SECONDS
 
 
-def test_a_200_health_is_the_health(raw_listener: RawListener) -> None:
+@pytest.mark.parametrize(
+    "deadline_seconds",
+    [GENEROUS_DEADLINE_SECONDS, threading.TIMEOUT_MAX],
+    ids=["a-generous-deadline", "the-interpreters-longest-deadline"],
+)
+def test_a_200_health_is_the_health(
+    deadline_seconds: float, raw_listener: RawListener
+) -> None:
     """WIRE-12."""
     with raw_listener(_ok(_HEALTH)) as (base_url, _):
-        outcome = _fetch(base_url)
+        outcome = _fetch(base_url, deadline_seconds=deadline_seconds)
 
     assert outcome == Health.model_validate(_HEALTH)
 
@@ -264,6 +276,7 @@ def test_a_body_above_the_cap_is_over_the_cap(raw_listener: RawListener) -> None
         "http://a..b:1",
         "http://\u00e9" + "x" * 70 + ":1",
         "http://\udc80:1",
+        *(pytest.param(url, id=name) for name, url in REFUSED_BASE_URLS.items()),
     ],
 )
 def test_an_origin_that_is_not_plain_http_without_a_path_raises_before_connecting(
@@ -274,6 +287,8 @@ def test_an_origin_that_is_not_plain_http_without_a_path_raises_before_connectin
         _fetch(base_url)
 
     assert base_url not in str(raised.value)
+    assert LEAK_MARK not in str(raised.value)
+    assert raised.value.__cause__ is None
     assert raised.value.__context__ is None
 
 
@@ -284,11 +299,12 @@ def test_an_origin_that_is_not_plain_http_without_a_path_raises_before_connectin
         {"deadline_seconds": -1},
         {"cap_bytes": 0},
         {"cap_bytes": -1},
+        *(pytest.param(options, id=name) for name, options in REFUSED_BOUNDS.items()),
     ],
 )
-def test_a_deadline_or_cap_of_zero_or_below_raises(options: dict[str, float]) -> None:
+def test_a_deadline_or_cap_out_of_bounds_raises(options: dict[str, float]) -> None:
     """WIRE-12."""
-    with pytest.raises(ValueError, match=r"above 0"):
+    with pytest.raises(ValueError, match=r"^deadline_seconds\b.*\bcap_bytes\b"):
         _fetch("http://127.0.0.1:1", **options)
 
 
