@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 # `\s` is every whitespace character; the two ranges are every control character.
 # Some characters are both, so the two stand apart and no class names one twice.
-_PLAIN_HTTP: Final = re.compile(r"http://(?:(?!\s)[^\x00-\x1f\x7f-\x9f/?#@\\])+")
+_HOST_AND_PORT: Final = re.compile(r"(?:(?!\s)[^\x00-\x1f\x7f-\x9f/?#@\\])+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,7 +33,8 @@ def origin_of(base_url: str) -> Origin:
 
     The error quotes no part of the text, which may hold a credential.
     """
-    if _PLAIN_HTTP.fullmatch(base_url):
+    scheme, _, authority = base_url.partition("://")
+    if scheme == "http" and _HOST_AND_PORT.fullmatch(authority):
         # The parser's and the codec's errors hold the text, so ours is raised outside.
         with suppress(ValueError):
             address = urlsplit(base_url)
