@@ -16,7 +16,8 @@ from typing import Final
 from urllib.parse import urlsplit
 
 # `\s` is every whitespace character; the two ranges are every control character.
-_PLAIN_HTTP: Final = re.compile(r"http://[^\s\x00-\x1f\x7f-\x9f/?#@\\]+")
+# Some characters are both, so the two stand apart and no class names one twice.
+_PLAIN_HTTP: Final = re.compile(r"http://(?:(?!\s)[^\x00-\x1f\x7f-\x9f/?#@\\])+")
 
 
 @dataclass(frozen=True, slots=True)
