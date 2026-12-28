@@ -1,8 +1,0 @@
-claim_id = "0b24c129f65b4c87aaef0ca6e0ea9bee"
-agent = "Claude 28fd814a-8fb8-4c84-b78e-7e5d5a147219"
-role = "builder"
-base = "d5bc14d055de5407647ccd7570296611c8c7c2c7"
-branch = "claude/issue-351-video-s-client-refuses-a-base-url-or-a-b"
-scope = ["docs/ARCHITECTURE.md", "docs/wire.md", "packages/client/src/video_client", "packages/client/tests"]
-opened_commit = "88d78e13a58d650251d5bf1432be28eef2e720ff"
-whole_reason = "One rule moves to one public owner, and its callers, tests and the two documents that describe it change together."
