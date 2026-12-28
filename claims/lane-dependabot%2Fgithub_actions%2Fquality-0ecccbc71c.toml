@@ -1,0 +1,8 @@
+claim_id = "28325363278d451ba473152b5f5eb552"
+agent = "Claude 28fd814a-8fb8-4c84-b78e-7e5d5a147219"
+role = "builder"
+base = "07592baea4b33ec7e2ccee4f1a5c561c0371424d"
+branch = "dependabot/github_actions/quality-0ecccbc71c"
+scope = [".github/workflows/ci.yml", ".github/workflows/code-scanning.yml", ".github/workflows/release-distributions.yml", ".github/workflows/release.yml"]
+opened_commit = "c2f84875468e4ce6aa0efbd49310f5f0cb84baa9"
+whole_reason = "The pins of one release move together."
