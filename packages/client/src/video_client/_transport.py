@@ -10,12 +10,13 @@ then `HTTPException` is `Malformed`.
 from __future__ import annotations
 
 import socket
+import threading
 import time
 from dataclasses import dataclass, field
 from http.client import HTTPConnection, HTTPException, IncompleteRead
 from typing import TYPE_CHECKING, Final
-from urllib.parse import urlsplit
 
+from video_client.origin import Origin, origin_of
 from video_client.outcomes import Cut, Malformed, OverCap, PastDeadline, Unreachable
 from video_client.wire import LOCATION_HEADER
 
@@ -23,14 +24,6 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 _READ_BYTES: Final = 64 * 1024
-
-
-@dataclass(frozen=True, slots=True)
-class Origin:
-    """Where the service listens."""
-
-    host: str
-    port: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,36 +49,15 @@ class Answer:
 type Result = Answer | Cut | PastDeadline | OverCap | Malformed | Unreachable
 
 
-def _origin_of(base_url: str) -> Origin | None:
-    """The origin of a plain `http` base URL, or None for any other text."""
-    try:
-        address = urlsplit(base_url)
-        port = address.port
-        # The resolver encodes the host so, and its error would hold the host.
-        (address.hostname or "").encode("idna")
-    except ValueError:
-        # Its error holds the URL or its host, so the caller's is raised outside it.
-        return None
-    # An empty query or fragment parses to nothing, so the marks are looked for.
-    if (
-        address.scheme != "http"
-        or not address.hostname
-        or address.path
-        or "?" in base_url
-        or "#" in base_url
-    ):
-        return None
-    return Origin(address.hostname, port or 80)
-
-
 def checked_origin(base_url: str, deadline_seconds: float, cap_bytes: int) -> Origin:
     """The origin of `base_url`; a defect of the caller raises `ValueError`."""
-    origin = _origin_of(base_url)
-    if origin is None:
-        message = "base_url must be http://host[:port] with no path, query or fragment"
-        raise ValueError(message)
-    if deadline_seconds <= 0 or cap_bytes <= 0:
-        message = "deadline_seconds and cap_bytes must be above 0"
+    origin = origin_of(base_url)
+    # NaN fails each comparison, and no socket timeout holds more than TIMEOUT_MAX.
+    if not (0 < deadline_seconds <= threading.TIMEOUT_MAX and cap_bytes > 0):
+        message = (
+            "deadline_seconds must be above 0 and at most threading.TIMEOUT_MAX,"
+            " and cap_bytes above 0"
+        )
         raise ValueError(message)
     return origin
 

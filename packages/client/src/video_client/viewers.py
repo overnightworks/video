@@ -11,10 +11,12 @@ closed union a caller matches:
   `PastDeadline`, `OverCap` or `Unreachable` (`video_client.outcomes`).
 
 A defect of the caller raises `ValueError` before anything is connected, and its
-text names the parameter, never its value: a wrong base URL, a deadline or cap of
-0 or below, an id that `wire.is_path_id` refuses, a token that is empty or not
-visible ASCII throughout and an offer that is not bytes. No repr shows a token, an
-offer or an answer.
+text names the parameter, never its value: a base URL that
+`video_client.origin.check_base_url` refuses, a deadline that is not above 0 and at
+most `threading.TIMEOUT_MAX`, a cap that is not above 0, NaN included in both, an
+id that `wire.is_path_id` refuses, a token that is empty or not visible ASCII
+throughout and an offer that is not bytes. No repr shows a token, an offer or an
+answer.
 
 The calls block and hold no process-global state, so they run in a worker thread
 (`asyncio.to_thread`); the thread ends by the deadline. They log nothing and take
@@ -27,17 +29,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from http import HTTPStatus
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from pydantic import ValidationError
 
-from video_client._transport import (
-    Answer,
-    Origin,
-    Request,
-    checked_origin,
-    exchange,
-)
+from video_client._transport import Answer, Request, checked_origin, exchange
 from video_client.outcomes import (
     Cut,
     Malformed,
@@ -57,6 +53,9 @@ from video_client.wire import (
     viewer_path,
     viewers_path,
 )
+
+if TYPE_CHECKING:
+    from video_client.origin import Origin
 
 _VISIBLE_ASCII: Final = re.compile(r"[!-~]+")
 

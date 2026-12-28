@@ -9,10 +9,10 @@
 - `Malformed`: a 200 whose body is not a valid `Health`.
 - `Cut`, `PastDeadline`, `OverCap` and `Unreachable` (`video_client.outcomes`).
 
-A defect of the caller raises and is no outcome: a deadline or cap of 0 or
-below, and a base URL that is not `http`, has no host, a host that cannot be
-encoded as a name, no readable port, or carries a path, query or fragment
-(`ValueError`).
+A defect of the caller raises `ValueError` before anything is connected and is no
+outcome: a base URL that `video_client.origin.check_base_url` refuses, a deadline
+that is not above 0 and at most `threading.TIMEOUT_MAX`, and a cap that is not
+above 0, NaN included in both.
 
 The call sends no token, blocks and holds no process-global state, so it runs
 in a worker thread (`asyncio.to_thread`); the thread ends by the deadline. It

@@ -337,6 +337,8 @@ Decided by the head.
 outcome, which its module documents. Without a whole answer that outcome is
 `Malformed` (no HTTP), `OverCap`, `PastDeadline`, `Cut` or `Unreachable`
 (`video_client.outcomes`).
+`video_client.origin.check_base_url` judges a base URL as these calls do and connects
+nothing, so an app can check its setting when it starts.
 
 - WIRE-15: `PastDeadline` ends a call only when the caller's own deadline has
   passed, at connect or once connected.

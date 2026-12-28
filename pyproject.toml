@@ -214,6 +214,7 @@ name = "The core imports no adapter"
 type = "forbidden"
 source_modules = [
     "video_client.wire",
+    "video_client.origin",
     "video_client.outcomes",
     "video_client.session_wire",
     "video_provider_contract.protocol",
