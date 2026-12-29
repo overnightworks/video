@@ -1,8 +1,0 @@
-claim_id = "9168ccd39acb4f7ebb30dbd4c86b21a4"
-agent = "Claude 4d59e113-de0b-43ba-a1df-cb5cc08908d3"
-role = "builder"
-base = "d866c137c27853090cd707c65a4e1a5f6b596a1d"
-branch = "claude/issue-375-a-look-loads-from-a-github-release-asset"
-scope = ["docs/ARCHITECTURE.md", "docs/configuration.md", "src/video_service/looks.py", "tests/support/look_server.py", "tests/test_looks_fetch.py"]
-opened_commit = "a25aefc64b61301130d0add6ffcc43e5228ee9fb"
-whole_reason = "One rule of the look fetch with its tests and the two documents that state it."
