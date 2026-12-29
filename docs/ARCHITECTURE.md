@@ -85,8 +85,9 @@ session's end nor the process's exit.
 ## Deployment View
 
 The service runs on the operator's card host, from the checkout or as the release's image.
-CI runs lint, format and the tests with branch coverage over the Python packages, the
-browser package's checks, the browser layer, and then the quality gate. Each measured
+CI runs lint, format, strict type checks of the cleaned Python files and the tests with
+branch coverage over the Python packages, the browser package's checks, the browser layer,
+and then the quality gate. Each measured
 run saves its raw coverage data; the `coverage` job joins them into `coverage-root.xml`
 and judges the root's floor in `pyproject.toml`.
 

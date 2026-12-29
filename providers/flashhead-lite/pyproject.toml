@@ -61,7 +61,7 @@ no-binary-package = [
 ]
 
 [dependency-groups]
-dev = ["coverage==7.17.3", "pytest==9.2.0", "pytest-randomly==5.0.0", "ruff==0.17.5"]
+dev = ["coverage==7.17.3", "pyright==1.1.414", "pytest==9.2.0", "pytest-randomly==5.0.0", "ruff==0.17.5"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/video_provider_flashhead_lite"]
@@ -72,6 +72,19 @@ exclude = [".DS_Store"]
 # wheel; an install from a checkout without the submodule fails here, loudly.
 [tool.hatch.build.targets.wheel.force-include]
 "soulx-flashhead/flash_head" = "flash_head"
+
+[tool.pyright]
+typeCheckingMode = "strict"
+include = [
+    "src/video_provider_flashhead_lite/__init__.py",
+    "src/video_provider_flashhead_lite/worker.py",
+    "tests/conftest.py",
+    "tests/support/deterministic_renderer.py",
+    "tests/test_driver.py",
+]
+extraPaths = ["src", "../provider-contract/src", "tests/support"]
+venvPath = "."
+venv = ".venv"
 
 [tool.pytest.ini_options]
 addopts = "--strict-config --strict-markers --import-mode=importlib --durations=0 --durations-min=1"
