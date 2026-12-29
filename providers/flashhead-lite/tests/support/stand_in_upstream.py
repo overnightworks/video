@@ -15,7 +15,7 @@ import contextlib
 import contextvars
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 from unittest import mock
 
 import torch
@@ -28,11 +28,13 @@ from video_provider_flashhead_lite.upstream_renderer import (
     CardCalls,
     CardMemory,
     LoadedUpstream,
+    UpstreamPipeline,
 )
 
 if TYPE_CHECKING:
     import os
     from collections.abc import Mapping
+    from contextlib import AbstractContextManager
 
     import pytest
     from video_provider_flashhead_lite.upstream import Weights
@@ -63,6 +65,17 @@ def _weighted_mean(embedding: torch.Tensor) -> torch.Tensor:
     # A plain mean of a normalised embedding hardly moves; positions tell audio apart.
     weights = torch.linspace(-1, 1, embedding.numel()).view_as(embedding)
     return (embedding.float() * weights).mean()
+
+
+class _RandomState(Protocol):
+    """The calls of `torch.random`, whose own annotations leave the seed open."""
+
+    def fork_rng(self) -> AbstractContextManager[None]: ...
+
+    def manual_seed(self, seed: int) -> torch.Generator: ...
+
+
+_RANDOM: _RandomState = torch.random
 
 
 class StandInModelError(Exception):
@@ -145,28 +158,30 @@ class _TinyAudioEncoder(Wav2Vec2Model):
             conv_dim=(8, 8),
             conv_stride=(5, 2),
             conv_kernel=(_RECEPTIVE_FIELD, 3),
-            num_feat_extract_layers=2,
             num_conv_pos_embeddings=4,
             num_conv_pos_embedding_groups=2,
         )
         # The same weights every time, so two pipelines hear alike.
-        with torch.random.fork_rng():
-            torch.manual_seed(_WEIGHTS_SEED)
+        with _RANDOM.fork_rng():
+            _RANDOM.manual_seed(_WEIGHTS_SEED)
             return cls(configuration).eval()
 
 
-class _UntrainedFeatureExtractor(Wav2Vec2FeatureExtractor):
-    @classmethod
-    def from_pretrained(cls, directory: str, **_options: object) -> object:
+class _UntrainedFeatureExtractor:
+    @staticmethod
+    def from_pretrained(directory: str, **_options: object) -> Wav2Vec2FeatureExtractor:
         _note_directory("feature_extractor", directory)
-        return cls()
+        return Wav2Vec2FeatureExtractor()
 
 
-class StandInPipeline(flash_head_pipeline.FlashHeadPipeline):
+class StandInPipeline(flash_head_pipeline.FlashHeadPipeline, UpstreamPipeline):
     """Upstream's pipeline with tiny CPU networks.
 
     `directories_read` names, by network, the directory each loader was handed.
     """
+
+    model: _Model
+    vae: _Vae
 
     def __init__(
         self,
@@ -225,8 +240,8 @@ class StandInCard:
     free_bytes: int = 8 << 30
     total_bytes: int = 16 << 30
     visible: bool = True
-    overrides: Mapping[str, int] = field(default_factory=dict)
-    events: list[str] = field(default_factory=list)
+    overrides: Mapping[str, int] = field(default_factory=dict[str, int])
+    events: list[str] = field(default_factory=list[str])
     loaded: LoadedUpstream | None = None
     fraction: float | None = None
     weights: Weights | None = None
@@ -234,7 +249,14 @@ class StandInCard:
     def __post_init__(self) -> None:
         """Silence the card synchronisation upstream's `generate` calls."""
         # `generate` synchronises the card unconditionally.
-        self.monkeypatch.setattr(torch.cuda, "synchronize", lambda *_a, **_k: None)
+        self.monkeypatch.setattr(torch.cuda, "synchronize", lambda: None)
+
+    @property
+    def pipeline(self) -> StandInPipeline:
+        """The pipeline the last load built."""
+        assert self.loaded is not None
+        assert isinstance(self.loaded.pipeline, StandInPipeline)
+        return self.loaded.pipeline
 
     def calls(self) -> CardCalls:
         """The calls the renderer is handed."""
@@ -268,7 +290,10 @@ class StandInCard:
             pipeline = inference.get_pipeline(
                 world_size, str(weights.checkpoint), model_type, str(weights.wav2vec)
             )
-        for name, value in self.overrides.items():
-            self.monkeypatch.setitem(inference.infer_params, name, value)
+        self.monkeypatch.setattr(
+            "flash_head.inference.infer_params",
+            {**inference.get_infer_params(), **self.overrides},
+        )
+        assert isinstance(pipeline, StandInPipeline)
         self.loaded = LoadedUpstream(inference=inference, pipeline=pipeline)
         return self.loaded

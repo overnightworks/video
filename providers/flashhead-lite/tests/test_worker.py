@@ -6,7 +6,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn
+from typing import TYPE_CHECKING, NoReturn, Protocol
 
 import pytest
 from video_provider_contract.protocol import (
@@ -24,7 +24,7 @@ from video_provider_flashhead_lite import worker
 from video_provider_flashhead_lite.renderer import NoCardError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Generator
 
 pytestmark = pytest.mark.integration
 
@@ -46,10 +46,12 @@ def _run_worker(
     )
 
 
+class _StartWorker(Protocol):
+    def __call__(self, **settings: str | None) -> subprocess.Popen[bytes]: ...
+
+
 @pytest.fixture
-def worker_process(
-    monkeypatch: pytest.MonkeyPatch,
-) -> Callable[..., subprocess.Popen[bytes]]:
+def worker_process(monkeypatch: pytest.MonkeyPatch) -> Generator[_StartWorker]:
     """Start the worker with the settings given; at the end every worker is gone."""
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
     started: list[subprocess.Popen[bytes]] = []
@@ -81,7 +83,7 @@ def worker_process(
 
 
 def test_a_worker_on_a_host_without_a_card_answers_failed_for_the_provider_and_exits(
-    worker_process: Callable[..., subprocess.Popen[bytes]],
+    worker_process: _StartWorker,
 ) -> None:
     process = worker_process()
 
@@ -103,7 +105,7 @@ def test_a_worker_on_a_host_without_a_card_answers_failed_for_the_provider_and_e
     ids=["unset", "empty", "not-a-number", "fractional", "zero", "negative"],
 )
 def test_a_worker_with_a_bad_card_memory_cap_ends_before_any_frame_naming_the_variable(
-    worker_process: Callable[..., subprocess.Popen[bytes]], value: str | None
+    worker_process: _StartWorker, value: str | None
 ) -> None:
     process = worker_process(**{CARD_MEMORY_MB_ENV: value})
 
