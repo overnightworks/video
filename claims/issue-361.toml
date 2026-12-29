@@ -1,0 +1,8 @@
+claim_id = "771d982f4eb94be79b9bac4f8b0e677b"
+agent = "Claude 28fd814a-8fb8-4c84-b78e-7e5d5a147219"
+role = "builder"
+base = "b17b60730c65a286f26d6340679a6dd154a0c8c6"
+branch = "claude/issue-361-service-tests-strict"
+scope = ["packages/client/tests", "providers/provider-contract/tests", "pyproject.toml", "tests"]
+opened_commit = "d9c0df4f617d5bc25718316bebcf0d55023d8150"
+whole_reason = "The tests share the supports of one directory, so a support and its callers are typed together."
