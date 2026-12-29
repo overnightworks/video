@@ -30,7 +30,7 @@ def main(serve: Callable[[Provider], NoReturn] = run_worker) -> NoReturn:
     cap_mebibytes = read_required_positive_integer(CARD_MEMORY_MB_ENV)
     # huggingface_hub reads this once, at import; nothing here imports it before.
     os.environ["HF_HUB_OFFLINE"] = "1"
-    from video_provider_flashhead_lite import card  # noqa: PLC0415 - loads torch
+    from video_provider_flashhead_lite import card
 
     renderer = UpstreamRenderer(
         cap_mebibytes=cap_mebibytes,

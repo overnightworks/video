@@ -16,5 +16,5 @@ def import_inference_as_a_card_host() -> None:
     torch.cuda.is_available = lambda: True
     torch.cuda.device_count = lambda: 1
     torch.cuda.current_device = lambda: 0
-    torch.cuda.get_device_name = lambda *_args, **_kwargs: "NVIDIA GeForce RTX 3090"
+    torch.cuda.get_device_name = lambda _device=None: "NVIDIA GeForce RTX 3090"
     import_inference()

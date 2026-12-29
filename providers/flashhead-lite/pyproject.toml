@@ -75,13 +75,7 @@ exclude = [".DS_Store"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
-include = [
-    "src",
-    "typings",
-    "tests/conftest.py",
-    "tests/support/deterministic_renderer.py",
-    "tests/test_driver.py",
-]
+include = ["src", "typings", "tests"]
 extraPaths = ["src", "../provider-contract/src", "tests/support"]
 venvPath = "."
 venv = ".venv"
@@ -95,3 +89,7 @@ testpaths = ["tests"]
 [tool.ruff]
 extend = "../../pyproject.toml"
 target-version = "py314"
+
+[tool.ruff.lint.flake8-tidy-imports]
+# It loads torch, so the worker imports it only after it has set the hub offline.
+banned-module-level-imports = ["video_provider_flashhead_lite.card"]

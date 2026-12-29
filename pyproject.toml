@@ -188,6 +188,10 @@ select = ["ALL"]
 ignore = [
     "COM812",
     "CPY001",
+    # quality judges secrets, random numbers and program paths.
+    "S105",
+    "S311",
+    "S607",
 ]
 
 [tool.ruff.lint.flake8-type-checking]
@@ -206,6 +210,9 @@ convention = "google"
 "providers/fake/tests/**" = ["S101", "D103"]
 "providers/flashhead-lite/tests/**" = ["S101", "D103"]
 "providers/provider-contract/tests/**" = ["S101", "D103"]
+# `settle` hands every error of its work to the future's awaiter and keeps its thread; ruff
+# has no narrower setting than the file.
+"src/video_service/runtime.py" = ["BLE001"]
 
 [tool.coverage.report]
 # The total joins every measured run and is the same on every run of unchanged code; every line and branch is covered, so the floor is the whole.

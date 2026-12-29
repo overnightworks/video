@@ -171,7 +171,7 @@ def test_a_failed_sample_ends_the_group_before_and_after_its_service_exists(
 
 
 def test_a_sampler_that_raises_ends_the_group_as_a_breach_of_the_guard_itself() -> None:
-    group = subprocess.Popen(["sleep", "60"])  # noqa: S607 - the test's own group
+    group = subprocess.Popen(["sleep", "60"])
     watch = _after_a_roomy_first_sample(RuntimeError)
     ended: list[Stop] = []
 

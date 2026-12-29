@@ -105,7 +105,6 @@ def test_audio_encoder_returns_the_hidden_states_of_every_layer(
             conv_dim=(8, 8),
             conv_stride=(5, 2),
             conv_kernel=(10, 3),
-            num_feat_extract_layers=2,
             num_conv_pos_embeddings=4,
             num_conv_pos_embedding_groups=2,
         ),
@@ -113,7 +112,7 @@ def test_audio_encoder_returns_the_hidden_states_of_every_layer(
 
     speech = torch.randn(1, 4000)
     every_layer = encoder.encoder.layers
-    outputs_of_shorter_encoders = []
+    outputs_of_shorter_encoders: list[torch.Tensor] = []
 
     with torch.no_grad():
         output = encoder(speech, seq_len=sequence_length, output_hidden_states=True)
