@@ -16,7 +16,7 @@ from video_service.session_route import mount_session_route
 from video_service.viewer_route import mount_viewer_route
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
     from fastapi import Request
     from fastapi.responses import JSONResponse
@@ -29,7 +29,7 @@ class CallerStoppedServer(uvicorn.Server):
     """uvicorn's server without its own signal handling: its caller owns the stop."""
 
     @contextlib.contextmanager
-    def capture_signals(self) -> Iterator[None]:
+    def capture_signals(self) -> Generator[None]:
         """Install no signal handler."""
         yield
 

@@ -51,7 +51,7 @@ from video_provider_contract.protocol import (
 from video_provider_contract.worker import CARD_MEMORY_MB_ENV, MAX_IMAGE_PIXELS_ENV
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Generator, Iterator, Mapping
     from pathlib import Path
 
     from video_provider_contract import (
@@ -277,7 +277,7 @@ class ProcessProvider:
             return self._info
 
     @contextlib.contextmanager
-    def _refusing(self) -> Iterator[None]:
+    def _refusing(self) -> Generator[None]:
         """A call refused during a failure raises once the failure is logged.
 
         The refusal comes after the locks of the block are released, so the failing
@@ -335,7 +335,7 @@ class ProcessProvider:
             return waiting.outcome.result()
 
     @contextlib.contextmanager
-    def _within(self, seconds: float) -> Iterator[None]:
+    def _within(self, seconds: float) -> Generator[None]:
         """Fail the provider unless the block ends within `seconds`.
 
         The watchdog also ends a write that a hung process holds on a full pipe.
@@ -531,7 +531,7 @@ class _ProcessSession:
 
 
 @contextlib.contextmanager
-def _encoding() -> Iterator[None]:
+def _encoding() -> Generator[None]:
     """A request the protocol cannot hold fails its call, not the provider."""
     try:
         yield

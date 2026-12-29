@@ -25,10 +25,12 @@ import sys
 from contextlib import chdir
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar, Protocol, cast
 
 if TYPE_CHECKING:
-    from types import ModuleType
+    from collections.abc import Callable
+
+    from video_provider_flashhead_lite.upstream_renderer import UpstreamModule
 
 _PACKAGE = "flash_head"
 _WEIGHTS = "weights"
@@ -181,7 +183,7 @@ def locate_weights(environment_prefix: Path | None = None) -> Weights:
     )
 
 
-def import_inference(package_root: Path | None = None) -> ModuleType:
+def import_inference(package_root: Path | None = None) -> UpstreamModule:
     """Import `flash_head.inference` from the directory that holds `flash_head`.
 
     `package_root` names that directory when it is not the installed one.
@@ -193,7 +195,14 @@ def import_inference(package_root: Path | None = None) -> ModuleType:
         inference = importlib.import_module(f"{_PACKAGE}.inference")
     audio = importlib.import_module(f"{_PACKAGE}.audio_analysis.wav2vec2")
     _record_hidden_states(audio.Wav2Vec2Model)
-    return inference
+    # A module imported by name has no type; these are the members the provider calls.
+    return cast("UpstreamModule", inference)
+
+
+class _Encoder(Protocol):
+    """An audio encoder class, whose `forward` takes whatever its model takes."""
+
+    forward: ClassVar[Callable[..., object]]
 
 
 # transformers fills `hidden_states` through the `capture_outputs` decorator on the
@@ -203,7 +212,7 @@ def import_inference(package_root: Path | None = None) -> ModuleType:
 # once: a second wrap would empty the states. transformers is imported only here:
 # the worker imports this module before it sets the hub offline.
 @functools.cache
-def _record_hidden_states(encoder: type) -> None:
+def _record_hidden_states(encoder: type[_Encoder]) -> None:
     capturing = importlib.import_module("transformers.utils.output_capturing")
     record = capturing.capture_outputs(tie_last_hidden_states=False)
     encoder.forward = record(encoder.forward)

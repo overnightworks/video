@@ -22,6 +22,15 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+async def _deny(websocket: WebSocket, refused: StepTimer, code: RefusalCode) -> None:
+    """Refuse the upgrade with `code` and end the session's step as refused."""
+    async with refused:
+        refused.add(max_behind_ms=0, max_idle_call_ms=0)
+        refused.refuse(code.value)
+    param = LOOK_PARAM if code is RefusalCode.INVALID_REQUEST else None
+    await websocket.send_denial_response(refusal_response(code, param))
+
+
 class _SessionRoute:
     def __init__(self, runtime: Runtime, callers: VideoCallers) -> None:
         self._runtime = runtime
@@ -35,17 +44,12 @@ class _SessionRoute:
         )
         look = websocket.query_params.get(LOOK_PARAM, "")
         opener = await self._callers.admit(websocket.headers)
-        placed = (
-            opener
-            if isinstance(opener, RefusalCode)
-            else await self._runtime.open_session(look)
-        )
+        if isinstance(opener, RefusalCode):
+            await _deny(websocket, refused, opener)
+            return
+        placed = await self._runtime.open_session(look)
         if isinstance(placed, RefusalCode):
-            with refused:
-                refused.add(max_behind_ms=0, max_idle_call_ms=0)
-                refused.refuse(placed.value)
-            param = LOOK_PARAM if placed is RefusalCode.INVALID_REQUEST else None
-            await websocket.send_denial_response(refusal_response(placed, param))
+            await _deny(websocket, refused, placed)
             return
         await self._run(websocket, look, placed, opener)
 

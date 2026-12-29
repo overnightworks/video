@@ -6,10 +6,22 @@ handed these calls and imports neither this module nor torch's card API.
 
 from __future__ import annotations
 
+from typing import Protocol
+
 import torch
 
 from video_provider_flashhead_lite.upstream import Weights, import_inference
 from video_provider_flashhead_lite.upstream_renderer import CardMemory, LoadedUpstream
+
+
+class _Allocator(Protocol):
+    """The allocator cap of `torch.cuda`, whose own type leaves `fraction` unknown."""
+
+    def set_per_process_memory_fraction(self, fraction: float) -> None: ...
+
+
+def _allocator() -> _Allocator:
+    return torch.cuda
 
 
 def memory() -> CardMemory | None:
@@ -22,7 +34,7 @@ def memory() -> CardMemory | None:
 
 def limit_allocator(fraction: float) -> None:
     """Cap torch's allocator on the visible card at `fraction` of its total memory."""
-    torch.cuda.set_per_process_memory_fraction(fraction)
+    _allocator().set_per_process_memory_fraction(fraction)
 
 
 def sleep_while_waiting() -> None:

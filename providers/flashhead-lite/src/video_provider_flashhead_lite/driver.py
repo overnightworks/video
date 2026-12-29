@@ -29,7 +29,7 @@ from video_provider_contract.protocol import BYTES_PER_PIXEL
 from video_provider_flashhead_lite.renderer import RenderError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator, Iterator
 
     from numpy.typing import NDArray
 
@@ -39,11 +39,11 @@ if TYPE_CHECKING:
         RenderShape,
     )
 
-_PCM16_FULL_SCALE = 32768
+_PCM16_FULL_SCALE = np.float32(32768)
 
 
 @contextmanager
-def _failing_as_provider_failure() -> Iterator[None]:
+def _failing_as_provider_failure() -> Generator[None]:
     try:
         yield
     except RenderError as error:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Final, Self
+from typing import TYPE_CHECKING, Annotated, Final, Self, cast
 
 from pydantic import (
     BaseModel,
@@ -105,7 +105,7 @@ class Settings(BaseSettings):
 def load_settings() -> Settings:
     """Read `VIDEO_*`; a fault names its setting, never its value."""
     try:
-        return Settings()
+        return Settings.model_validate({})
     except ValidationError as error:
         faults = [
             f"{_ENV_PREFIX}{str(fault['loc'][0]).upper()}: {fault['msg']}"
@@ -153,6 +153,8 @@ class CallerConfig(_FileModel):
     def _app_names_make_login_groups(cls, apps: object) -> object:
         # Runs before the tables are read: a refused name never reaches a location.
         if isinstance(apps, dict):
+            # A TOML table's keys are strings.
+            apps = cast("Mapping[str, object]", apps)
             _login_groups(apps)
         return apps
 

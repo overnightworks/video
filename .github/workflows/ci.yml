@@ -46,6 +46,15 @@ jobs:
       - name: Check types
         run: uv run --locked --no-build pyright
 
+      - name: Check the public types of video_client
+        run: uv run --locked --no-build pyright --verifytypes video_client --ignoreexternal
+
+      - name: Check the public types of video_provider_fake
+        run: uv run --locked --no-build pyright --verifytypes video_provider_fake --ignoreexternal
+
+      - name: Check the public types of video_provider_contract
+        run: uv run --locked --no-build pyright --verifytypes video_provider_contract --ignoreexternal
+
       - name: Check source
         run: uv run --locked --no-build ruff check
 
@@ -132,6 +141,9 @@ jobs:
 
       - name: Check types
         run: uv run --locked --no-build --directory providers/flashhead-lite pyright
+
+      - name: Check the public types of video_provider_flashhead_lite
+        run: uv run --locked --no-build --directory providers/flashhead-lite pyright --verifytypes video_provider_flashhead_lite --ignoreexternal
 
       - name: Test
         env:

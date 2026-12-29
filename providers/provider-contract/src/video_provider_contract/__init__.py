@@ -81,6 +81,7 @@ class ProviderSession(Protocol):
         It may be called while a sentence is open: it takes none of the sentence's
         audio.
         """
+        ...
 
     def feed(self, pcm: bytes, rate: int) -> Iterator[Frame]:
         """Take PCM16 little-endian mono audio of the open sentence at `rate` Hz.
@@ -89,9 +90,11 @@ class ProviderSession(Protocol):
         provider that renders in chunks does until a chunk of audio is there. The
         service feeds at most one frame period of audio a call.
         """
+        ...
 
     def finish_sentence(self) -> Iterator[Frame]:
         """End the open sentence; the frames of its audio not yet drawn come out."""
+        ...
 
     def clear(self) -> None:
         """Drop the open sentence; the face returns to idle."""
@@ -105,12 +108,14 @@ class Provider(Protocol):
 
     def start(self) -> ProviderInfo:
         """Load the model and report what it plays and draws, or raise."""
+        ...
 
     def prepare(self, look: str, image: DecodedImage) -> None:
         """Prepare `look` from `image`, or raise `ProviderFailedError`."""
 
     def open_session(self, look: str) -> ProviderSession:
         """Open a session on a prepared `look`, or raise `ProviderFailedError`."""
+        ...
 
     def close(self) -> None:
         """Release what the provider holds."""
