@@ -1,0 +1,8 @@
+claim_id = "281751f8989140339955d06efc5453c7"
+agent = "Claude 28fd814a-8fb8-4c84-b78e-7e5d5a147219"
+role = "builder"
+base = "5df519034e58035804736a12c58c4383559b748c"
+branch = "claude/issue-369-prints-tmp-sonar"
+scope = ["providers/flashhead-lite/src/video_provider_flashhead_lite/fetch_weights.py", "pyproject.toml", "quality/config.toml", "scripts", "tests/e2e/test_image.py", "tests/scripts", "tests/support/image_support.py"]
+opened_commit = "dc5bf776ec8537642947aac19c29bc277b7bff40"
+whole_reason = "Ten comments in the same few scripts with one deadline."
