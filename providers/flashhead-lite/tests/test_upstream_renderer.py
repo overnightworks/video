@@ -5,7 +5,7 @@ from __future__ import annotations
 import errno
 import fcntl
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, TypedDict, Unpack
+from typing import TYPE_CHECKING, Literal, Protocol, TypedDict, Unpack
 
 import numpy as np
 import pytest
@@ -382,11 +382,11 @@ def test_the_look_is_read_from_a_close_on_exec_descriptor(
     flags: list[int] = []
 
     def reading(
-        cond_image_path_or_dir: str, *use_face_crop: *tuple[bool]
+        cond_image_path_or_dir: str, use_face_crop: Literal[False]
     ) -> dict[str, Image.Image]:
         descriptor = int(Path(cond_image_path_or_dir).name)
         flags.append(fcntl.fcntl(descriptor, fcntl.F_GETFD))
-        return upstream_read(cond_image_path_or_dir, *use_face_crop)
+        return upstream_read(cond_image_path_or_dir, use_face_crop)
 
     monkeypatch.setattr(flash_head_pipeline, "get_cond_image_dict", reading)
 
