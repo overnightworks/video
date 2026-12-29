@@ -291,7 +291,8 @@ class StandInCard:
                 world_size, str(weights.checkpoint), model_type, str(weights.wav2vec)
             )
         self.monkeypatch.setattr(
-            "flash_head.inference.infer_params",
+            inference,
+            "infer_params",
             {**inference.get_infer_params(), **self.overrides},
         )
         assert isinstance(pipeline, StandInPipeline)
