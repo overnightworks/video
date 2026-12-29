@@ -1,0 +1,8 @@
+claim_id = "2003c02da8e94b208323416ead58bdfa"
+agent = "Claude 28fd814a-8fb8-4c84-b78e-7e5d5a147219"
+role = "builder"
+base = "b17b60730c65a286f26d6340679a6dd154a0c8c6"
+branch = "claude/issue-362-flashhead-tests-strict"
+scope = ["providers/flashhead-lite"]
+opened_commit = "e77879e01f7091229b396a3a2fb006e2b543610b"
+whole_reason = "The provider's tests share one stand-in for upstream, so they are typed together."
