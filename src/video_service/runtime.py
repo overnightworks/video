@@ -138,7 +138,7 @@ def settle[Result](outcome: Future[Result], work: Callable[[], Result]) -> None:
     """
     try:
         outcome.set_result(work())
-    except Exception as error:  # noqa: BLE001 - handed to the waiting future
+    except Exception as error:
         outcome.set_exception(error)
 
 

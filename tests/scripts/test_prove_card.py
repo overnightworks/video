@@ -125,7 +125,7 @@ def test_a_dry_run_sweeps_the_default_lag_and_no_session_starves_at_it(
 
     (swept,) = lag["values"]
     assert swept["max_lag_ms"] == value_of(DEFAULT_LAG_MS)
-    assert swept["starved"] == value_of(False)  # noqa: FBT003 - the figure's value
+    assert swept["starved"] == value_of(value=False)
     assert [sentence["sentence"] for sentence in swept["sentences"]] == [
         "first",
         "second",

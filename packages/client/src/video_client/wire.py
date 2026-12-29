@@ -35,7 +35,7 @@ DRAIN_CLOSE_CODE: Final = 1012  # the stopping service's close, with no `error` 
 AUTHENTICATE_HEADER: Final = "WWW-Authenticate"
 AUTHORIZATION_HEADER: Final = "Authorization"
 BEARER_SCHEME: Final = "Bearer"
-WORKLOAD_TOKEN_HEADER: Final = "Video-Workload-Token"  # noqa: S105 - a header name
+WORKLOAD_TOKEN_HEADER: Final = "Video-Workload-Token"
 
 LOOK_NAME_PATTERN: Final = r"^[A-Za-z0-9._-]{1,64}$"
 LookName = Annotated[str, StringConstraints(pattern=LOOK_NAME_PATTERN)]

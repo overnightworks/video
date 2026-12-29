@@ -536,7 +536,7 @@ def test_a_swept_value_whose_load_fails_has_no_outcome_and_ends_the_later_groups
     assert status != 0
     assert "provider_failed" in _ended_by_a_step(error, "lag-2000")
     assert [value["max_lag_ms"]["value"] for value in lag["values"]] == [1000, 2000]
-    assert lag["values"][0]["starved"] == value_of(False)  # noqa: FBT003
+    assert lag["values"][0]["starved"] == value_of(value=False)
     assert is_not_measured(lag["values"][1]["starved"], Reason.PROVIDER_NOT_LOADED)
     assert is_cell_not_measured(record, "lag", Reason.PROVIDER_NOT_LOADED)
     assert is_cell_not_measured(record, "clear", Reason.EARLIER_GROUP_FAILED)
