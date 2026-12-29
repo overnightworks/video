@@ -1,0 +1,8 @@
+claim_id = "7adb768448204515bf39ef8117e7d1fe"
+agent = "Claude 28fd814a-8fb8-4c84-b78e-7e5d5a147219"
+role = "builder"
+base = "b17b60730c65a286f26d6340679a6dd154a0c8c6"
+branch = "claude/issue-363-no-comment-due-on-12-1-2027-is-left"
+scope = ["packages/client/src/video_client/wire.py", "providers/flashhead-lite/pyproject.toml", "providers/flashhead-lite/src/video_provider_flashhead_lite/worker.py", "pyproject.toml", "src/video_service/runtime.py", "tests/scripts/test_card_memory.py", "tests/scripts/test_card_processes.py", "tests/scripts/test_prove_card.py", "tests/scripts/test_prove_card_memory.py", "tests/scripts/test_watch_live.py", "tests/support/image_support.py", "tests/support/images.py"]
+opened_commit = "a7472d87d2be942734fba125d879e9dc3e334854"
+whole_reason = "Ten single lines with one deadline; apart they would each pay a review."
