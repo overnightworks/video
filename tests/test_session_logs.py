@@ -23,6 +23,7 @@ from support.session_support import (
     failure_of,
     opened,
     pcm,
+    portal_of,
     receive,
     sentence_events,
     session_url,
@@ -55,7 +56,7 @@ def _traceparent(trace_id: str) -> str:
     return f"00-{trace_id}-b7ad6b7169203331-01"
 
 
-def _written(capsys: pytest.CaptureFixture[str], event: str) -> list[dict]:
+def _written(capsys: pytest.CaptureFixture[str], event: str) -> list[dict[str, object]]:
     """The JSON lines of `event` written so far."""
     return written(capsys.readouterr().out, event)
 
@@ -72,7 +73,7 @@ def _play_one_sentence_then_drain(client: TestClient, runtime: Runtime) -> None:
         receive(session)
         receive(session)
         # The session ends by the service's own close, which the line follows.
-        client.portal.call(runtime.begin_drain)
+        portal_of(client).call(runtime.begin_drain)
         close_code(session)
 
 
@@ -115,6 +116,8 @@ def test_the_sentence_line_counts_its_audio_and_frames_in_the_sentence_s_trace(
     assert line["audio_ms"] == _SENTENCE_MS
     frame_rate = client.get("/health").json()["provider"]["video"]["frame_rate"]
     assert line["frame_count"] == _SENTENCE_MS * frame_rate // 1000
+    assert isinstance(line["first_output_ms"], float)
+    assert isinstance(line["duration_ms"], float)
     assert line["first_output_ms"] <= line["duration_ms"]
 
 

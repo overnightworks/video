@@ -9,7 +9,7 @@ import math
 import struct
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol
 
 import httpx2
 from aiortc import (
@@ -19,6 +19,8 @@ from aiortc import (
     RTCSessionDescription,
 )
 from aiortc.mediastreams import MediaStreamError
+from av.audio.frame import AudioFrame
+from av.video.frame import VideoFrame
 from websockets.asyncio.client import connect
 
 from support.identity_support import valid_headers
@@ -26,6 +28,7 @@ from support.service_support import (
     READY_WITHIN_SECONDS,
     base_url_of,
     free_port,
+    logged_field,
     start_service,
 )
 from support.session_support import sentence_events
@@ -38,8 +41,12 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
 
     from aiortc.mediastreams import MediaStreamTrack
+    from av.frame import Frame
+    from av.packet import Packet
+    from av.stream import Stream
     from websockets.asyncio.client import ClientConnection
 
+    from video_service.media import Media
     from video_service.runtime import Runtime
 
 WITHIN_SECONDS: Final = 15.0
@@ -118,9 +125,9 @@ class Logged(logging.Handler):
 class Received:
     """What a viewer decoded: video timestamps and brightness, audio loudness."""
 
-    video_pts: list[int] = field(default_factory=list)
-    bright: list[bool] = field(default_factory=list)
-    loud: list[bool] = field(default_factory=list)
+    video_pts: list[int] = field(default_factory=list[int])
+    bright: list[bool] = field(default_factory=list[bool])
+    loud: list[bool] = field(default_factory=list[bool])
     changed: asyncio.Event = field(default_factory=asyncio.Event)
 
     async def until(self, condition: Callable[[Received], bool]) -> None:
@@ -129,6 +136,14 @@ class Received:
             while not condition(self):
                 self.changed.clear()
                 await self.changed.wait()
+
+
+class _Track(Protocol):
+    """A received track, whose frames aiortc's signature leaves partly untyped."""
+
+    async def recv(self) -> Frame | Packet[Stream]:
+        """The next of the track."""
+        ...
 
 
 class Watcher:
@@ -149,7 +164,9 @@ class Watcher:
 
     def prefer(self, kind: str, mime_types: list[str]) -> None:
         """Offer only the codecs of `kind` named by `mime_types`, in that order."""
-        codecs = RTCRtpReceiver.getCapabilities(kind).codecs
+        capabilities = RTCRtpReceiver.getCapabilities(kind)
+        assert capabilities is not None
+        codecs = capabilities.codecs
         ordered = [
             codec
             for mime in mime_types
@@ -172,20 +189,22 @@ class Watcher:
     def _collect(self, track: MediaStreamTrack) -> None:
         self._tasks.append(asyncio.ensure_future(self._receive(track)))
 
-    async def _receive(self, track: MediaStreamTrack) -> None:
+    async def _receive(self, track: _Track) -> None:
         while True:
             try:
                 frame = await track.recv()
             except MediaStreamError:
                 return
             received = self.received
-            if track.kind == "video":
+            if isinstance(frame, VideoFrame):
                 luma = bytes(frame.planes[0])[:_LUMA_SAMPLE]
+                assert frame.pts is not None
                 received.video_pts.append(frame.pts)
                 received.bright.append(sum(luma) / len(luma) > _BRIGHT_LUMA)
             else:
+                assert isinstance(frame, AudioFrame)
                 size = frame.samples * len(frame.layout.channels) * _SAMPLE_BYTES
-                samples = struct.unpack(
+                samples: tuple[int, ...] = struct.unpack(
                     f"<{size // _SAMPLE_BYTES}h", bytes(frame.planes[0])[:size]
                 )
                 received.loud.append(max(map(abs, samples)) > _LOUD_AUDIO)
@@ -213,18 +232,6 @@ class RecordingPeers:
         peer = RTCPeerConnection(configuration)
         self.peers.append(peer)
         return peer
-
-    def stun_servers(self) -> list[tuple[str, int] | None]:
-        """The STUN server each peer's ICE connection was handed, `None` for none."""
-        gatherers = [
-            transceiver.sender.transport.transport.iceGatherer
-            for peer in self.peers
-            for transceiver in peer.getTransceivers()
-        ]
-        return [
-            gatherer._connection.stun_server  # noqa: SLF001 - aiortc keeps it private
-            for gatherer in gatherers
-        ]
 
 
 @dataclass
@@ -308,9 +315,18 @@ class Service:
     logged: Logged
     stack: AsyncExitStack
 
+    def media_of(self, session: OpenSession) -> Media:
+        """The media of the open `session`."""
+        place = self.runtime.session(session.session_id)
+        assert place is not None
+        return place.media
+
     def viewer_ends(self) -> list[str]:
         """What ended each viewer, in the order of the `viewer.ended` lines."""
-        return [line.ended_by for line in self.logged.lines("viewer.ended")]
+        return [
+            str(logged_field(line, "ended_by"))
+            for line in self.logged.lines("viewer.ended")
+        ]
 
     async def open_session(
         self, headers: dict[str, str] | None = None, *, update: bool = True

@@ -44,7 +44,7 @@ from video_service.providers import ProviderName, worker_executable
 
 if TYPE_CHECKING:
     import subprocess
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Generator, Iterator, Sequence
 
 pytestmark = pytest.mark.image
 
@@ -255,7 +255,7 @@ def _probe[Found: BaseModel](
 
 
 @contextmanager
-def _started(image: str, caller_file: Path) -> Iterator[str]:
+def _started(image: str, caller_file: Path) -> Generator[str]:
     """A container of the service with `flashhead-lite`, once its provider refused."""
     with container(
         image, caller_file, cap_mb=1024, name_prefix="video-image-test"

@@ -6,6 +6,7 @@ import time
 from functools import cache
 from typing import TYPE_CHECKING, Final
 
+from webauth.admission import GroupPath
 from webauth.issuer_exchange import KeySetFetchError
 from webauth.testing import FakeIssuer
 
@@ -65,7 +66,7 @@ def _caller_config() -> CallerConfig:
             audience=AUDIENCE,
             workload_role=WORKLOAD_ROLE,
             group_claim=GROUP_CLAIM,
-            service_group=SERVICE_GROUP,
+            service_group=GroupPath(SERVICE_GROUP),
         ),
         apps={
             APP: AppConfig(workload_client=CLIENT),

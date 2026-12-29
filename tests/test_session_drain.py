@@ -15,6 +15,7 @@ from support.session_support import (
     denial,
     opened,
     pcm,
+    portal_of,
     receive,
     sentence_events,
     session_url,
@@ -49,7 +50,7 @@ def client(runtime: Runtime, wire: Callable[[Runtime], TestClient]) -> TestClien
 
 
 def _begin_drain(client: TestClient, runtime: Runtime) -> None:
-    client.portal.call(runtime.begin_drain)
+    portal_of(client).call(runtime.begin_drain)
 
 
 def _speak(session: WebSocketTestSession, milliseconds: int) -> None:
@@ -147,4 +148,4 @@ def test_the_service_is_idle_once_the_drained_sessions_have_ended(
         _begin_drain(client, runtime)
         close_code(session)
 
-    client.portal.call(runtime.wait_idle)
+    portal_of(client).call(runtime.wait_idle)

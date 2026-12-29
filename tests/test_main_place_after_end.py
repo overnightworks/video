@@ -189,7 +189,9 @@ def test_only_one_of_two_waiting_upgrades_takes_the_freed_place(
         service.gate.set()
         async with asyncio.timeout(READY_WITHIN_SECONDS):
             results = await asyncio.gather(*upgrades, return_exceptions=True)
-        admitted = [result for result in results if not isinstance(result, Exception)]
+        admitted = [
+            result for result in results if not isinstance(result, BaseException)
+        ]
         refused = [result for result in results if isinstance(result, InvalidStatus)]
         outcome.extend([len(admitted), [late.response.status_code for late in refused]])
         for session in admitted:
