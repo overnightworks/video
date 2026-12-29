@@ -27,6 +27,7 @@ _UPSTREAM_ENTRY_POINTS = (
 @pytest.fixture
 def fresh_import(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delitem(sys.modules, "flash_head.inference", raising=False)
+    monkeypatch.delattr(sys.modules["flash_head"], "inference", raising=False)
 
 
 @pytest.mark.usefixtures("fresh_import")
