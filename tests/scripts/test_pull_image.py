@@ -237,7 +237,7 @@ def test_anything_but_a_ghcr_image_ends_with_one_line_before_the_login(
 
     assert command.returncode != 0
     assert len(error.splitlines()) == 1
-    assert "ghcr.io" in error
+    assert repr(image) in error
     assert CREDENTIAL not in output + error
     assert pull.docker_calls() == []
     pull.assert_untouched()
