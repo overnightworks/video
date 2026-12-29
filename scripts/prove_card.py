@@ -25,7 +25,7 @@ import tempfile
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, NamedTuple
+from typing import TYPE_CHECKING, Final, NamedTuple, cast
 
 from video_provider_fake import worker as fake_worker
 
@@ -102,6 +102,8 @@ if TYPE_CHECKING:
     from card_drive import Service
     from card_identity import Identity
     from card_inputs import Audio
+    from card_record import Figure, Json, JsonObject
+    from card_supervision import Fragment
     from card_voice import Voice
 
 logger = logging.getLogger(__name__)
@@ -250,7 +252,7 @@ def _provider_of(arguments: argparse.Namespace, group: _Group) -> Mapping[str, s
     return card_provider(os.environ).environment
 
 
-def _stop_figure(service: Service) -> dict[str, object]:
+def _stop_figure(service: Service) -> Figure:
     """How long the service took to exit after its stop, if it was still running."""
     if service.stop_to_exit_ms is None:
         return not_measured(Reason.EXITED_BEFORE_STOP)
@@ -285,7 +287,7 @@ async def _cells_in_turn(
     group: _Group,
     names: list[str],
     drive: Drive,
-    cells: dict[str, object],
+    cells: JsonObject,
     save: Callable[[GroupOutcome], None],
 ) -> GroupOutcome:
     """Drive `names` in turn, saving after each; a cell that raises ends the group."""
@@ -312,7 +314,7 @@ def _drive_cells(
     group: _Group,
     names: list[str],
     drive: Drive,
-    cells: dict[str, object],
+    cells: JsonObject,
     save: Callable[[GroupOutcome], None],
 ) -> GroupOutcome:
     """Drive `names` in turn; a stop ends the group, the service stopped first."""
@@ -378,7 +380,7 @@ def run_group(
     (group,) = (group for group in _groups(arguments) if group.name == name)
     audio = read_audio(arguments.audio)
     names = _chosen(group, arguments)
-    cells: dict[str, object] = {}
+    cells: JsonObject = {}
     with (
         voice_of_group(group.kind, arguments) as voice,
         throwaway_identity(scratch, HOST, arguments.look_image_bytes) as identity,
@@ -407,7 +409,6 @@ def run_group(
         else:
             reason, message = failure
             cells.update(completed_cells(names, {}, reason))
-            figures["start_to_ready_ms"] |= not_measured(reason)
             print(f"the {group.name} group: {message}", file=sys.stderr)
             save(GroupOutcome.RUNNING)
             outcome = GroupOutcome.FAILED
@@ -509,24 +510,25 @@ def _run_group_process(
 class _Gathered:
     """What the groups' fragments add up to, and why no group follows the last."""
 
-    cells: dict[str, object] = field(default_factory=dict)
-    sweep: dict[int, object] = field(default_factory=dict)
-    services: dict[str, object] = field(default_factory=dict)
-    files: list[str] = field(default_factory=list)
+    cells: JsonObject = field(default_factory=dict[str, "Json"])
+    sweep: dict[int, Figure] = field(default_factory=dict[int, "Figure"])
+    services: JsonObject = field(default_factory=dict[str, "Json"])
+    files: list[str] = field(default_factory=list[str])
     failure: str | None = None
     stopped: bool = False
     later: Reason = Reason.EARLIER_GROUP_FAILED
 
     @property
-    def recorded_cells(self) -> dict[str, object]:
+    def recorded_cells(self) -> JsonObject:
         """Every cell run, the sweep's merged into the lag cell, in the cells' order."""
         cells = self.cells | ({"lag": lag_cell(self.sweep)} if self.sweep else {})
         return {name: cells[name] for name in CELLS if name in cells}
 
-    def add_cells(self, group: _Group, cells: dict[str, object]) -> None:
+    def add_cells(self, group: _Group, cells: JsonObject) -> None:
         """Add `group`'s cells: a sweep group's lag cell is one value of the sweep."""
         if group.kind == "lag":
-            self.sweep[group.lag_ms] = cells["lag"]
+            # A group's fragment holds its lag cell, a JSON object.
+            self.sweep[group.lag_ms] = cast("Figure", cells["lag"])
         else:
             self.cells |= cells
 
@@ -536,7 +538,7 @@ class _Gathered:
         return self.failure is not None or self.stopped
 
 
-def _kill_figures(kill: Kill) -> dict[str, object]:
+def _kill_figures(kill: Kill) -> dict[str, Figure]:
     """The kill's two counts, or both not measured when a kill raised."""
     if kill.failed:
         return {name: not_measured(Reason.KILL_FAILED) for name in KILL_FIGURES}
@@ -565,7 +567,7 @@ def _failure(
     group: _Group,
     kill: Kill,
     status: int | None,
-    parts: dict[str, object],
+    parts: Fragment,
     *,
     stopped: bool,
 ) -> str | None:
@@ -591,8 +593,8 @@ def _gather(
     A group the top ended for the card's memory is stopped: what it lacks is
     `memory_refused` or `watchdog_breach`, as is every later group.
     """
-    parts: dict[str, object] = {}
-    top_figures: dict[str, object] = {}
+    parts: Fragment = {}
+    top_figures: dict[str, Figure] = {}
     reason = gathered.later
     unfinished: tuple[Reason, ...] = ()
     if not gathered.ended:

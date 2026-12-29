@@ -37,6 +37,7 @@ from card_record import (
     Reason,
     beside,
     completed_cells,
+    present,
 )
 from card_stop import STOP
 from card_supervision import voice_file, write_fragment
@@ -44,11 +45,13 @@ from card_viewer import FIRST_FRAME_WITHIN_SECONDS
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Iterator
+    from collections.abc import Generator
     from contextlib import AbstractContextManager
     from pathlib import Path
+    from typing import IO
 
     from card_drive import Session
+    from card_record import Json
 
 SIGNAL_POLL_SECONDS: Final = 0.1
 # The session's handshake and two events and the viewer's offer each wait
@@ -182,6 +185,11 @@ class Voice:
     grace_seconds: int
 
     @property
+    def _stdin(self) -> IO[bytes]:
+        """The command's standard input, which `running_voice` pipes."""
+        return present(self.process.stdin)
+
+    @property
     def exited(self) -> bool:
         """Whether the command has ended."""
         return self.process.poll() is not None
@@ -194,13 +202,13 @@ class Voice:
     def start_loaded_half(self) -> None:
         """Write the one line the command waits for; one that gave up fails the cell."""
         try:
-            self.process.stdin.write(b"\n")
-            self.process.stdin.flush()
+            self._stdin.write(b"\n")
+            self._stdin.flush()
         except BrokenPipeError:
             message = f"the voice command ended before its line: {self.last_log_line()}"
             raise NotMeasuredError(Reason.VOICE_GAVE_UP_WAITING, message) from None
 
-    def document(self) -> object:
+    def document(self) -> Json:
         """The JSON document the command printed, once it has ended."""
         try:
             return json.loads(self.output.read_text(encoding="utf-8"))
@@ -220,7 +228,7 @@ class Voice:
                 self.process.kill()
                 self.process.wait()
         with suppress(BrokenPipeError):
-            self.process.stdin.close()
+            self._stdin.close()
 
 
 def _wait_for_signal(voice: Voice, token: str) -> None:
@@ -267,7 +275,7 @@ def _signalled(voice: Voice, token: str, fragment: Path) -> None:
 @contextmanager
 def running_voice(
     arguments: argparse.Namespace, log: Path, fragment: Path
-) -> Iterator[Voice]:
+) -> Generator[Voice]:
     """Start the command and wait for its signal; the block's end ends the command.
 
     The kernel sends the command TERM when the group's process ends, and its TERM
