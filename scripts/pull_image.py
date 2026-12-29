@@ -28,8 +28,11 @@ if TYPE_CHECKING:
 
 REGISTRY: Final = "ghcr.io"
 _DIGEST: Final = r"@sha256:[0-9a-f]{64}"
+# A part of a name, as the image reference grammar separates its letters and digits.
+_PART: Final = r"[a-z0-9]+(?:(?:\.|__|_|-+)[a-z0-9]+)*"
 _IMAGE: Final = re.compile(
-    rf"{re.escape(REGISTRY)}/[a-z0-9._/-]+(?::[A-Za-z0-9._-]+(?:{_DIGEST})?|{_DIGEST})"
+    rf"{re.escape(REGISTRY)}(?:/{_PART})+"
+    rf"(?::[A-Za-z0-9._-]+(?:{_DIGEST})?|{_DIGEST})"
 )
 
 
