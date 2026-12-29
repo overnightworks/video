@@ -145,9 +145,7 @@ class Viewer:
         self._thumbnails: list[Image.Image] = []
         self._last_sampled = float("-inf")
         self._recording_started = False
-        self._recorder = (
-            (MediaRecorder(str(recording.video)), recording) if recording else None
-        )
+        self._recorder = MediaRecorder(str(recording.video)) if recording else None
         self._tasks: list[asyncio.Task[None]] = []
         self._first_frame = asyncio.Event()
         self._first_loud_frame = asyncio.Event()
@@ -158,8 +156,7 @@ class Viewer:
     def _collect(self, track: _Source) -> None:
         counted = _Counted(track, self._note)
         if self._recorder is not None:
-            recorder, _ = self._recorder
-            recorder.addTrack(counted)
+            self._recorder.addTrack(counted)
         else:
             self._tasks.append(asyncio.ensure_future(_drain(counted)))
 
@@ -197,8 +194,7 @@ class Viewer:
         )
         await self.peer.setRemoteDescription(RTCSessionDescription(answer, "answer"))
         if self._recorder is not None:
-            recorder, _ = self._recorder
-            await recorder.start()
+            await self._recorder.start()
             self._recording_started = True
         async with asyncio.timeout(FIRST_FRAME_WITHIN_SECONDS):
             await self._first_frame.wait()
@@ -213,9 +209,8 @@ class Viewer:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
         if self._recorder is not None and self._recording_started:
-            recorder, recording = self._recorder
-            await recorder.stop()
-            self.sheets = _write_sheets(recording, self._thumbnails)
+            await self._recorder.stop()
+            self.sheets = _write_sheets(present(self.recording), self._thumbnails)
 
     def video_frames_in(self, window: Window) -> int:
         """How many video frames arrived within `window`."""

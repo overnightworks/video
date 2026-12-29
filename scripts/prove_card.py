@@ -331,7 +331,6 @@ def _drive_of(
     voice: Voice | None,
 ) -> Drive:
     """What a group's cells drive: the service, the audio, the hold and the voice."""
-    voices = () if voice is None else (voice,)
     return Drive(
         service,
         identity,
@@ -339,8 +338,8 @@ def _drive_of(
         dry_run=arguments.dry_run,
         record=arguments.record,
         hold=Hold(arguments.hold_seconds, arguments.busy_workers),
-        voices=voices,
-        written=[each.log for each in voices],
+        voice=voice,
+        written=[] if voice is None else [voice.log],
     )
 
 

@@ -33,6 +33,7 @@ from card_record import (
     FRAMES_PER_SECOND_LINE,
     beside,
     judged,
+    present,
     value_of,
 )
 from card_viewer import Recording, attached, clear_figure, figures
@@ -82,7 +83,7 @@ class Drive:
     dry_run: bool
     record: Path
     hold: Hold
-    voices: tuple[Voice, ...] = ()
+    voice: Voice | None = None
     written: list[Path] = field(default_factory=list[Path])
 
     def beside(self, suffix: str) -> Path:
@@ -343,7 +344,7 @@ async def _voice(drive: Drive) -> Figure:
     over that span; the command's document and exit status are recorded as it left
     them, and what they judge is the command's.
     """
-    (voice,) = drive.voices
+    voice = present(drive.voice)
     async with (
         drive.session(LOOK_NAMES[0]) as session,
         attached(drive.service, drive.identity, session.created) as viewer,
