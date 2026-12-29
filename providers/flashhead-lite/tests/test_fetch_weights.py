@@ -9,12 +9,11 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import pytest
-from diffusers.utils import CONFIG_NAME as DIFFUSERS_CONFIG_NAME
-from diffusers.utils import SAFETENSORS_WEIGHTS_NAME
+from diffusers.utils.constants import CONFIG_NAME as DIFFUSERS_CONFIG_NAME
+from diffusers.utils.constants import SAFETENSORS_WEIGHTS_NAME
 from stand_in_upstream import StandInCard
-from transformers.feature_extraction_utils import FEATURE_EXTRACTOR_NAME
 from transformers.utils import CONFIG_NAME as TRANSFORMERS_CONFIG_NAME
-from transformers.utils import SAFE_WEIGHTS_NAME
+from transformers.utils import FEATURE_EXTRACTOR_NAME, SAFE_WEIGHTS_NAME
 from video_provider_flashhead_lite import fetch_weights
 from video_provider_flashhead_lite.fetch_weights import FetchError
 from video_provider_flashhead_lite.upstream import (
@@ -48,8 +47,10 @@ class Hub:
     repository, commit and path of a pin made here.
     """
 
-    served: dict[tuple[str, str, str], bytes] = field(default_factory=dict)
-    fails_midway: set[str] = field(default_factory=set)
+    served: dict[tuple[str, str, str], bytes] = field(
+        default_factory=dict[tuple[str, str, str], bytes]
+    )
+    fails_midway: set[str] = field(default_factory=set[str])
     links_into_a_cache: bool = False
 
     def serve(
@@ -352,10 +353,9 @@ def test_upstreams_pipeline_is_handed_directories_holding_the_files_its_loaders_
 
     card.calls().load(weights, model_type="lite", world_size=1)
 
-    assert card.loaded is not None
     read = {
         network: Path(directory)
-        for network, directory in card.loaded.pipeline.directories_read.items()
+        for network, directory in card.pipeline.directories_read.items()
     }
     named = {
         "model": (DIFFUSERS_CONFIG_NAME, SAFETENSORS_WEIGHTS_NAME),

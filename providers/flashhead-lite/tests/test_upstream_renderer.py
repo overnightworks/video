@@ -5,11 +5,12 @@ from __future__ import annotations
 import errno
 import fcntl
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, TypedDict, Unpack
 
 import numpy as np
 import pytest
 import torch
+from flash_head.src.pipeline import flash_head_pipeline
 from stand_in_upstream import StandInCard, StandInModelError, StandInPipeline
 from video_provider_contract import DecodedImage
 from video_provider_flashhead_lite.renderer import (
@@ -27,7 +28,7 @@ from video_provider_flashhead_lite.upstream_renderer import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from PIL import Image
 
 pytestmark = pytest.mark.integration
 
@@ -57,9 +58,7 @@ class _Rig:
 
     @property
     def pipeline(self) -> StandInPipeline:
-        assert self.card.loaded is not None
-        assert isinstance(self.card.loaded.pipeline, StandInPipeline)
-        return self.card.loaded.pipeline
+        return self.card.pipeline
 
     def start(self) -> RenderShape:
         self.shape = self.renderer.start()
@@ -72,14 +71,33 @@ class _Rig:
         return (wave * loudness).astype(np.float32)
 
 
+class _CardState(TypedDict, total=False):
+    """What a test says the stand-in card holds."""
+
+    visible: bool
+    free_bytes: int
+    total_bytes: int
+
+
+class _MakeRig(Protocol):
+    def __call__(
+        self,
+        overrides: dict[str, int] | None = None,
+        *,
+        cap_mebibytes: int = 1024,
+        with_weights: bool = True,
+        **card_state: Unpack[_CardState],
+    ) -> _Rig: ...
+
+
 @pytest.fixture
-def make_rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., _Rig]:
+def make_rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _MakeRig:
     def make(
         overrides: dict[str, int] | None = None,
         *,
         cap_mebibytes: int = 1024,
         with_weights: bool = True,
-        **card_options: object,
+        **card_state: Unpack[_CardState],
     ) -> _Rig:
         weights = locate_weights(tmp_path / ".venv")
         if with_weights:
@@ -87,7 +105,7 @@ def make_rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., _
         card = StandInCard(
             monkeypatch,
             overrides=_SMALL_PICTURE if overrides is None else overrides,
-            **card_options,
+            **card_state,
         )
         return _Rig(
             card,
@@ -177,7 +195,7 @@ def test_the_weights_lie_beside_the_environment(tmp_path: Path) -> None:
 
 
 def test_start_caps_the_allocator_before_it_loads_anything(
-    make_rig: Callable[..., _Rig],
+    make_rig: _MakeRig,
 ) -> None:
     rig = make_rig()
 
@@ -188,7 +206,7 @@ def test_start_caps_the_allocator_before_it_loads_anything(
 
 
 def test_start_makes_the_card_waits_sleep_before_upstream_can_wait(
-    make_rig: Callable[..., _Rig],
+    make_rig: _MakeRig,
 ) -> None:
     rig = make_rig()
 
@@ -198,7 +216,7 @@ def test_start_makes_the_card_waits_sleep_before_upstream_can_wait(
 
 
 def test_start_loads_from_the_weights_the_provider_owns(
-    make_rig: Callable[..., _Rig], tmp_path: Path
+    make_rig: _MakeRig, tmp_path: Path
 ) -> None:
     rig = make_rig()
 
@@ -209,11 +227,12 @@ def test_start_loads_from_the_weights_the_provider_owns(
 
 @pytest.mark.parametrize("overrides", [_SMALL_PICTURE, _OTHER_PICTURE])
 def test_the_shape_follows_upstreams_parameters(
-    make_rig: Callable[..., _Rig], overrides: dict[str, int]
+    make_rig: _MakeRig, overrides: dict[str, int]
 ) -> None:
     rig = make_rig(overrides)
 
     shape = rig.start()
+    assert rig.card.loaded is not None
     parameters = rig.card.loaded.inference.get_infer_params()
 
     assert shape.sample_rate == parameters["sample_rate"]
@@ -227,7 +246,7 @@ def test_the_shape_follows_upstreams_parameters(
 
 
 def test_start_warms_up_with_two_slices_before_it_reports_the_shape(
-    make_rig: Callable[..., _Rig],
+    make_rig: _MakeRig,
 ) -> None:
     rig = make_rig()
 
@@ -236,7 +255,7 @@ def test_start_warms_up_with_two_slices_before_it_reports_the_shape(
     assert len(rig.pipeline.heard) == _WARM_UP_SLICES
 
 
-def test_the_warm_up_look_can_never_be_opened(make_rig: Callable[..., _Rig]) -> None:
+def test_the_warm_up_look_can_never_be_opened(make_rig: _MakeRig) -> None:
     rig = make_rig()
     rig.start()
 
@@ -246,7 +265,7 @@ def test_the_warm_up_look_can_never_be_opened(make_rig: Callable[..., _Rig]) -> 
 
 
 @pytest.mark.parametrize(
-    ("card_options", "refusal"),
+    ("card_state", "refusal"),
     [
         ({"visible": False}, NoCardError),
         ({"free_bytes": 1 * _MEBIBYTE}, CapExceedsCardError),
@@ -258,11 +277,11 @@ def test_the_warm_up_look_can_never_be_opened(make_rig: Callable[..., _Rig]) -> 
     ids=["no card", "above the free memory", "above the total"],
 )
 def test_start_refuses_before_it_caps_or_loads_when_the_card_cannot_serve(
-    make_rig: Callable[..., _Rig],
-    card_options: dict[str, object],
+    make_rig: _MakeRig,
+    card_state: _CardState,
     refusal: type[RenderError],
 ) -> None:
-    rig = make_rig(**card_options)
+    rig = make_rig(**card_state)
 
     with pytest.raises(refusal):
         rig.start()
@@ -273,7 +292,7 @@ def test_start_refuses_before_it_caps_or_loads_when_the_card_cannot_serve(
 
 
 def test_start_refuses_a_missing_weights_directory_before_it_loads(
-    make_rig: Callable[..., _Rig],
+    make_rig: _MakeRig,
 ) -> None:
     rig = make_rig(with_weights=False)
 
@@ -284,7 +303,7 @@ def test_start_refuses_a_missing_weights_directory_before_it_loads(
 
 
 def test_a_renderer_that_is_not_started_refuses_every_look(
-    make_rig: Callable[..., _Rig],
+    make_rig: _MakeRig,
 ) -> None:
     rig = make_rig()
     look = _look(10, 20, 30)
@@ -295,7 +314,7 @@ def test_a_renderer_that_is_not_started_refuses_every_look(
         rig.renderer.open_session("mozart")
 
 
-def test_an_unknown_look_is_refused(make_rig: Callable[..., _Rig]) -> None:
+def test_an_unknown_look_is_refused(make_rig: _MakeRig) -> None:
     rig = make_rig()
     rig.start()
 
@@ -303,7 +322,7 @@ def test_an_unknown_look_is_refused(make_rig: Callable[..., _Rig]) -> None:
         rig.renderer.open_session("mozart")
 
 
-def test_a_closed_renderer_serves_no_look(make_rig: Callable[..., _Rig]) -> None:
+def test_a_closed_renderer_serves_no_look(make_rig: _MakeRig) -> None:
     rig = make_rig()
     rig.start()
     rig.renderer.prepare("mozart", _look(10, 20, 30))
@@ -315,7 +334,7 @@ def test_a_closed_renderer_serves_no_look(make_rig: Callable[..., _Rig]) -> None
 
 
 def test_upstreams_own_reader_sees_the_image_exactly(
-    make_rig: Callable[..., _Rig],
+    make_rig: _MakeRig,
 ) -> None:
     rig = make_rig()
     rig.start()
@@ -329,7 +348,7 @@ def test_upstreams_own_reader_sees_the_image_exactly(
     assert seen.tobytes() == image.rgb
 
 
-def test_preparing_leaves_no_descriptor_open(make_rig: Callable[..., _Rig]) -> None:
+def test_preparing_leaves_no_descriptor_open(make_rig: _MakeRig) -> None:
     rig = make_rig()
     rig.start()
     before = _open_descriptors()
@@ -340,7 +359,7 @@ def test_preparing_leaves_no_descriptor_open(make_rig: Callable[..., _Rig]) -> N
 
 
 def test_a_failed_prepare_leaves_no_descriptor_open_and_passes_the_error_on(
-    make_rig: Callable[..., _Rig],
+    make_rig: _MakeRig,
 ) -> None:
     rig = make_rig()
     rig.start()
@@ -355,20 +374,21 @@ def test_a_failed_prepare_leaves_no_descriptor_open_and_passes_the_error_on(
 
 
 def test_the_look_is_read_from_a_close_on_exec_descriptor(
-    make_rig: Callable[..., _Rig], monkeypatch: pytest.MonkeyPatch
+    make_rig: _MakeRig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rig = make_rig()
     rig.start()
-    pipeline = rig.pipeline
-    upstream_prepare = pipeline.prepare_params
+    upstream_read = flash_head_pipeline.get_cond_image_dict
     flags: list[int] = []
 
-    def reading(**options: object) -> None:
-        descriptor = int(Path(str(options["cond_image_path_or_dir"])).name)
+    def reading(
+        cond_image_path_or_dir: str, *use_face_crop: *tuple[bool]
+    ) -> dict[str, Image.Image]:
+        descriptor = int(Path(cond_image_path_or_dir).name)
         flags.append(fcntl.fcntl(descriptor, fcntl.F_GETFD))
-        upstream_prepare(**options)
+        return upstream_read(cond_image_path_or_dir, *use_face_crop)
 
-    monkeypatch.setattr(pipeline, "prepare_params", reading)
+    monkeypatch.setattr(flash_head_pipeline, "get_cond_image_dict", reading)
 
     rig.renderer.prepare("mozart", _look(10, 20, 30))
 
@@ -377,7 +397,7 @@ def test_the_look_is_read_from_a_close_on_exec_descriptor(
 
 
 def test_a_memory_file_the_system_refuses_is_raised_with_its_errno(
-    make_rig: Callable[..., _Rig], monkeypatch: pytest.MonkeyPatch
+    make_rig: _MakeRig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rig = make_rig()
     rig.start()
@@ -387,7 +407,11 @@ def test_a_memory_file_the_system_refuses_is_raised_with_its_errno(
         def memfd_create(_name: bytes, _flags: int) -> int:
             return -1
 
-    monkeypatch.setattr("ctypes.CDLL", lambda *_a, **_k: _RefusingLibrary())
+    def refusing(_name: str | None, *, use_errno: bool) -> _RefusingLibrary:
+        assert use_errno
+        return _RefusingLibrary()
+
+    monkeypatch.setattr("ctypes.CDLL", refusing)
     monkeypatch.setattr("ctypes.get_errno", lambda: errno.EMFILE)
     look = _look(10, 20, 30)
 
@@ -398,7 +422,7 @@ def test_a_memory_file_the_system_refuses_is_raised_with_its_errno(
 
 
 def test_a_slice_is_the_renders_frames_as_uint8_rgb_without_the_motion_frames(
-    make_rig: Callable[..., _Rig],
+    make_rig: _MakeRig,
 ) -> None:
     rig = make_rig()
     shape = rig.start()
@@ -412,7 +436,7 @@ def test_a_slice_is_the_renders_frames_as_uint8_rgb_without_the_motion_frames(
 
 
 def test_two_looks_each_draw_from_their_own_look(
-    make_rig: Callable[..., _Rig],
+    make_rig: _MakeRig,
 ) -> None:
     mozart_look, bach_look = _look(200, 40, 40), _look(30, 30, 220)
     together = make_rig()
@@ -436,7 +460,7 @@ def test_two_looks_each_draw_from_their_own_look(
 
 
 def test_two_sessions_on_one_look_keep_their_own_motion_and_window(
-    make_rig: Callable[..., _Rig],
+    make_rig: _MakeRig,
 ) -> None:
     rig = make_rig()
     rig.start()
@@ -457,7 +481,7 @@ def test_two_sessions_on_one_look_keep_their_own_motion_and_window(
 
 
 def test_a_session_hears_only_its_own_audio_window(
-    make_rig: Callable[..., _Rig],
+    make_rig: _MakeRig,
 ) -> None:
     rig = make_rig()
     rig.start()
@@ -479,7 +503,7 @@ def test_a_session_hears_only_its_own_audio_window(
 
 
 def test_a_session_carries_its_motion_from_one_slice_to_the_next(
-    make_rig: Callable[..., _Rig],
+    make_rig: _MakeRig,
 ) -> None:
     rig = make_rig()
     rig.start()
@@ -494,7 +518,7 @@ def test_a_session_carries_its_motion_from_one_slice_to_the_next(
 
 
 def test_a_look_prepared_again_changes_new_sessions_and_leaves_open_ones(
-    make_rig: Callable[..., _Rig],
+    make_rig: _MakeRig,
 ) -> None:
     rig = make_rig()
     rig.start()
@@ -519,7 +543,7 @@ def test_a_look_prepared_again_changes_new_sessions_and_leaves_open_ones(
 
 
 def test_the_audio_window_drops_what_is_older_than_its_length(
-    make_rig: Callable[..., _Rig],
+    make_rig: _MakeRig,
 ) -> None:
     rig = make_rig()
     rig.start()
@@ -540,7 +564,7 @@ def test_the_audio_window_drops_what_is_older_than_its_length(
 
 @pytest.mark.parametrize("failing_call", ["prepare", "render"])
 def test_an_upstream_exception_is_not_converted(
-    make_rig: Callable[..., _Rig], failing_call: str
+    make_rig: _MakeRig, failing_call: str
 ) -> None:
     rig = make_rig()
     rig.start()
