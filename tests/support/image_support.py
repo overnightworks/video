@@ -68,7 +68,7 @@ def caller_file_in(directory: Path) -> Path:
 def docker(*arguments: str, timeout: float = 60.0) -> subprocess.CompletedProcess[str]:
     """Run docker with the test's own arguments."""
     return subprocess.run(  # noqa: S603 - docker, with the test's own arguments
-        ["docker", *arguments],  # noqa: S607 - the runner's docker
+        ["docker", *arguments],
         capture_output=True,
         text=True,
         timeout=timeout,
