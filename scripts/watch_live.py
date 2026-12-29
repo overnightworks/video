@@ -351,11 +351,8 @@ class _SameOrigin:
 def _ice_route(ice: IceConfiguration) -> Route:
     """The route that hands the page the servers of `ice` for its `watch`."""
     servers = [server.model_dump(exclude_none=True) for server in ice.ice_servers]
-
-    def ice_servers(_request: Request) -> JSONResponse:
-        return JSONResponse(servers)
-
-    return Route("/ice", ice_servers)
+    # A response is itself an app: it answers every request with the same servers.
+    return Route("/ice", JSONResponse(servers), methods=["GET"])
 
 
 def application(page: LivePage, package: Path, ice: IceConfiguration) -> Starlette:

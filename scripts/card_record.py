@@ -266,11 +266,7 @@ def step_figures(line: Mapping[str, Json]) -> JsonObject:
 
 
 def service_figures(
-    service: Service,
-    log: Path,
-    max_lag_ms: int,
-    *,
-    dry_run: bool,
+    service: Service, log: Path, max_lag_ms: int, *, dry_run: bool
 ) -> JsonObject:
     """The service's lag, start, load and preparations; its stop comes once it ends.
 

@@ -38,6 +38,10 @@ if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
     from pathlib import Path
 
+    from av import AudioStream, VideoStream
+    from av.frame import Frame
+    from av.packet import Packet
+
     from card_drive import Service
     from card_identity import Identity
     from card_record import JsonObject
@@ -82,7 +86,7 @@ class _Source(Protocol):
 
     kind: str
 
-    async def recv(self) -> object:
+    async def recv(self) -> Frame | Packet[VideoStream | AudioStream]:
         """The next frame."""
         ...
 
