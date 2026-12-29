@@ -76,8 +76,8 @@ exclude = [".DS_Store"]
 [tool.pyright]
 typeCheckingMode = "strict"
 include = [
-    "src/video_provider_flashhead_lite/__init__.py",
-    "src/video_provider_flashhead_lite/worker.py",
+    "src",
+    "typings",
     "tests/conftest.py",
     "tests/support/deterministic_renderer.py",
     "tests/test_driver.py",

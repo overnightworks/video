@@ -129,7 +129,7 @@ class _Sentence:
     traceparent: str | None
     generation: int
     first_audio_at: float = 0.0
-    chunks: deque[_Chunk] = field(default_factory=deque)
+    chunks: deque[_Chunk] = field(default_factory=deque[_Chunk])
     samples: int = 0
     ended: bool = False
     ended_at: float = 0.0
@@ -413,8 +413,8 @@ class Session:
 
     async def _first_to_end[Outcome](self, *work: Awaitable[Outcome]) -> Outcome | _End:
         """The first of `work` to end, or the drain's end, whichever is first."""
-        tasks = [asyncio.ensure_future(step) for step in work]
-        tasks.append(asyncio.create_task(self._until_drained()))
+        steps: tuple[Awaitable[Outcome | _End], ...] = (*work, self._until_drained())
+        tasks = [asyncio.ensure_future(step) for step in steps]
         try:
             done, _pending = await asyncio.wait(
                 tasks, return_when=asyncio.FIRST_COMPLETED

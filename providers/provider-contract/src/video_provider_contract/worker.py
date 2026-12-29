@@ -53,7 +53,7 @@ if TYPE_CHECKING:
 
 MAX_IMAGE_PIXELS_ENV = "VIDEO_PROVIDER_MAX_IMAGE_PIXELS"
 CARD_MEMORY_MB_ENV = "VIDEO_CARD_MEMORY_MB"
-logger = logging.getLogger(__name__)
+logger: logging.Logger = logging.getLogger(__name__)
 _PROTOCOL_FAILED = 1
 _STDIN = 0
 _STDOUT = 1

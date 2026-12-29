@@ -53,6 +53,7 @@ class RenderSession(Protocol):
         Returns exactly that slice's frames, each `width` times `height` pixels of
         three bytes, row by row. Raises `RenderError` when it cannot draw.
         """
+        ...
 
     def close(self) -> None:
         """Release the session."""
@@ -63,12 +64,14 @@ class Renderer(Protocol):
 
     def start(self) -> RenderShape:
         """Load and warm up the model and report its shape, or raise `RenderError`."""
+        ...
 
     def prepare(self, look: str, image: DecodedImage) -> None:
         """Prepare `look` from `image`, or raise `RenderError`."""
 
     def open_session(self, look: str) -> RenderSession:
         """Open a render session on a prepared `look`, or raise `RenderError`."""
+        ...
 
     def close(self) -> None:
         """Release the model."""

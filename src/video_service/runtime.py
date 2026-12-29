@@ -366,7 +366,11 @@ class Runtime:
     def enrol(self, session_id: str, session: Session) -> Callable[[], None]:
         """Make `session` findable by its id; the returned call withdraws it."""
         self._sessions[session_id] = session
-        return partial(self._sessions.pop, session_id, None)
+
+        def withdraw() -> None:
+            self._sessions.pop(session_id, None)
+
+        return withdraw
 
     def session(self, session_id: str) -> Session | None:
         """The open session with this id, if any."""

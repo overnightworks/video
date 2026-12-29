@@ -9,9 +9,9 @@ import os
 import shutil
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final, Protocol
 
-from huggingface_hub import hf_hub_download
+import huggingface_hub
 
 from video_provider_flashhead_lite.upstream import PINNED_FILES, locate_weights
 
@@ -25,6 +25,21 @@ _CHUNK_BYTES = 1 << 20
 _PICKLED_CHECKPOINT = "autoencoder.pth"
 
 
+class _Hub(Protocol):
+    """The download call of `huggingface_hub`, whose own type is partly unknown."""
+
+    def hf_hub_download(
+        self, repo_id: str, filename: str, *, revision: str, local_dir: Path
+    ) -> str: ...
+
+
+def _hub() -> _Hub:
+    return huggingface_hub
+
+
+_HUB: Final = _hub()
+
+
 class FetchError(Exception):
     """A pinned file could not be placed; the message names it."""
 
@@ -32,7 +47,7 @@ class FetchError(Exception):
 def fetch_weights(
     weights: Weights,
     pins: Iterable[PinnedFile],
-    download: Callable[..., str] = hf_hub_download,
+    download: Callable[..., str] = _HUB.hf_hub_download,
 ) -> None:
     """Place every pinned file under `weights.root`, each only at its pinned digest.
 
@@ -61,7 +76,7 @@ def fetch_weights(
         shutil.rmtree(weights.staging)
 
 
-def main(download: Callable[..., str] = hf_hub_download) -> None:
+def main(download: Callable[..., str] = _HUB.hf_hub_download) -> None:
     """Fetch the pinned files beside this environment; a failure ends non-zero."""
     try:
         fetch_weights(locate_weights(), PINNED_FILES, download)
