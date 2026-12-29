@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 async def _deny(websocket: WebSocket, refused: StepTimer, code: RefusalCode) -> None:
     """Refuse the upgrade with `code` and end the session's step as refused."""
-    with refused:
+    async with refused:
         refused.add(max_behind_ms=0, max_idle_call_ms=0)
         refused.refuse(code.value)
     param = LOOK_PARAM if code is RefusalCode.INVALID_REQUEST else None
