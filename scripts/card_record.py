@@ -12,7 +12,7 @@ import operator
 from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, TypedDict, cast
 
 from logline import Outcome
 
@@ -22,7 +22,23 @@ if TYPE_CHECKING:
 
     from card_drive import Service
 
-Figure = dict[str, object]
+# What JSON can hold, which is all the record, a fragment and a log line are made of.
+type Json = str | int | float | Sequence[Json] | Mapping[str, Json] | None
+type JsonObject = dict[str, Json]
+type Figure = JsonObject
+
+
+class _Starved(TypedDict, total=False):
+    """Whether a swept value starved: the figure's value, or why it has none."""
+
+    value: bool
+    reason: str
+
+
+def present[Value](value: Value | None) -> Value:
+    """`value` where the types allow none and the run cannot give one."""
+    (found,) = (each for each in (value,) if each is not None)
+    return found
 
 
 class Verdict(StrEnum):
@@ -172,7 +188,7 @@ def beside(record: Path, suffix: str) -> Path:
     return record.with_name(f"{record.stem}.{suffix}")
 
 
-def value_of(value: object) -> Figure:
+def value_of(value: Json) -> Figure:
     """A figure with no line to judge it by."""
     return {"value": value}
 
@@ -191,8 +207,8 @@ def judged(value: float, line: Line, *, dry_run: bool) -> Figure:
 
 
 def closed_record(
-    *, dry_run: bool, cells: dict[str, object], services: dict[str, object]
-) -> dict[str, object]:
+    *, dry_run: bool, cells: Mapping[str, Json], services: Mapping[str, Json]
+) -> JsonObject:
     """The whole record: the cells run and each service's start and stop."""
     return {
         "mode": "dry-run" if dry_run else "card",
@@ -203,11 +219,11 @@ def closed_record(
 
 def completed_cells(
     names: Sequence[str],
-    cells: dict[str, object],
+    cells: Mapping[str, Json],
     reason: Reason,
     *,
     replacing: Collection[Reason] = (),
-) -> dict[str, object]:
+) -> JsonObject:
     """Every cell of `names`: its figures in `cells`, or not measured for `reason`.
 
     A cell `cells` holds as not measured for a reason in `replacing` counts as missing.
@@ -222,7 +238,7 @@ def completed_cells(
     }
 
 
-def _not_measured_for(figure: object, reasons: Collection[Reason]) -> bool:
+def _not_measured_for(figure: Json, reasons: Collection[Reason]) -> bool:
     """Whether `figure` is missing, or not measured for one of `reasons`."""
     return figure is None or (
         isinstance(figure, dict)
@@ -231,16 +247,16 @@ def _not_measured_for(figure: object, reasons: Collection[Reason]) -> bool:
     )
 
 
-def completed_service(figures: dict[str, object], reason: Reason) -> dict[str, object]:
+def completed_service(figures: Mapping[str, Json], reason: Reason) -> JsonObject:
     """A service's every figure: those in `figures`, the rest not measured for `reason`.
 
     No figure in `figures` is dropped, so one the proof adds without naming it in
     `SERVICE_FIGURES` shows in the record, where a finished group's keys are checked.
     """
-    return {name: not_measured(reason) for name in SERVICE_FIGURES} | figures
+    return {name: not_measured(reason) for name in SERVICE_FIGURES} | dict(figures)
 
 
-def step_figures(line: dict[str, object]) -> dict[str, object]:
+def step_figures(line: Mapping[str, Json]) -> JsonObject:
     """A load or preparation as the service logged it: outcome, reason, duration."""
     return {
         name: value_of(line[name])
@@ -250,13 +266,22 @@ def step_figures(line: dict[str, object]) -> dict[str, object]:
 
 
 def service_figures(
-    service: Service, log: Path, max_lag_ms: int, *, dry_run: bool
-) -> dict[str, object]:
-    """The service's lag, start, load and preparations; its stop comes once it ends."""
+    service: Service,
+    log: Path,
+    max_lag_ms: int,
+    *,
+    dry_run: bool,
+) -> JsonObject:
+    """The service's lag, start, load and preparations; its stop comes once it ends.
+
+    A service whose load or preparation failed has no verdict on its start.
+    """
+    failure = failed_load(service)
+    start = judged(service.start_to_ready_ms, START_TO_READY_LINE, dry_run=dry_run)
     return {
         "max_lag_ms": value_of(max_lag_ms),
-        "start_to_ready_ms": judged(
-            service.start_to_ready_ms, START_TO_READY_LINE, dry_run=dry_run
+        "start_to_ready_ms": (
+            start if failure is None else start | not_measured(failure[0])
         ),
         "provider_load": step_figures(service.lines("provider_load.ended")[0]),
         "look_preparations": [
@@ -288,13 +313,15 @@ def failed_load(service: Service) -> tuple[Reason, str] | None:
     return None
 
 
-def _lag_entry(max_lag_ms: int, cell: object) -> dict[str, object]:
+def _lag_entry(max_lag_ms: int, cell: Figure) -> JsonObject:
     """One swept value's figures: its cell's, or its cell's reason where it has none."""
-    figures = cell if "starved" in cell else {"starved": cell, "sentences": cell}
+    figures: JsonObject = (
+        cell if "starved" in cell else {"starved": cell, "sentences": cell}
+    )
     return {"max_lag_ms": value_of(max_lag_ms)} | figures
 
 
-def lag_cell(sweep: Mapping[int, object]) -> dict[str, object]:
+def lag_cell(sweep: Mapping[int, Json]) -> JsonObject:
     """The `lag` cell: each swept value's figures and the two figures the sweep is for.
 
     `sweep` holds each value's cell as its group left it: its figures, or not
@@ -302,24 +329,24 @@ def lag_cell(sweep: Mapping[int, object]) -> dict[str, object]:
     starved. A value with no outcome leaves both figures not measured, for the reason
     of the smallest such value.
     """
-    entries = [_lag_entry(lag, sweep[lag]) for lag in sorted(sweep)]
-    outcomes = [entry["starved"] for entry in entries]
-    figures = {"values": entries}
-    if unmeasured := next(
-        (outcome for outcome in outcomes if "reason" in outcome), None
+    lags = sorted(sweep)
+    # A group's fragment holds its lag cell, a JSON object with its figure in it.
+    entries = [_lag_entry(lag, cast("Figure", sweep[lag])) for lag in lags]
+    outcomes: list[_Starved] = [cast("_Starved", entry["starved"]) for entry in entries]
+    figures: JsonObject = {"values": entries}
+    if reason := next(
+        (outcome["reason"] for outcome in outcomes if "reason" in outcome), None
     ):
-        gap = not_measured(unmeasured["reason"])
+        gap = not_measured(reason)
         return figures | {
             LagFigure.SMALLEST_WITHOUT_STARVATION: gap,
             LagFigure.LARGEST_STARVED: gap,
         }
     starved = [
-        entry["max_lag_ms"]["value"]
-        for entry, outcome in zip(entries, outcomes, strict=True)
-        if outcome["value"]
+        lag for lag, outcome in zip(lags, outcomes, strict=True) if outcome.get("value")
     ]
-    above = [lag for lag in sorted(sweep) if not starved or lag > max(starved)]
-    return figures | {
+    above = [lag for lag in lags if not starved or lag > max(starved)]
+    conclusions: JsonObject = {
         LagFigure.SMALLEST_WITHOUT_STARVATION: (
             value_of(above[0]) if above else not_measured(Reason.LARGEST_VALUE_STARVED)
         ),
@@ -327,3 +354,4 @@ def lag_cell(sweep: Mapping[int, object]) -> dict[str, object]:
             value_of(max(starved)) if starved else not_measured(Reason.NO_VALUE_STARVED)
         ),
     }
+    return figures | conclusions

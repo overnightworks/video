@@ -19,7 +19,7 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Timer
-from typing import TYPE_CHECKING, Final, NamedTuple
+from typing import TYPE_CHECKING, Final, NamedTuple, TypedDict
 
 from card_processes import end_processes_below
 from card_stop import KILL_GRACE_SECONDS, STOP, STOP_SIGNALS
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 
     from card_memory import Ender, GroupWatch, Stop
     from card_processes import Kill, ProcessControl
+    from card_record import JsonObject
 
 CHILD_MARKER: Final = "PROVE_CARD_GROUP"
 PROBE_RUN: Final = "probe-run"
@@ -59,6 +60,15 @@ def voice_file(fragment: Path) -> Path:
 def compiler_home(run_directory: Path) -> Path:
     """The run's one compiler home, in the temporary directory every group shares."""
     return run_directory / "compiler-home"
+
+
+class Fragment(TypedDict, total=False):
+    """What a group's process has measured so far; a part it never reached is absent."""
+
+    outcome: str
+    cells: JsonObject
+    services: dict[str, JsonObject]
+    files: list[str]
 
 
 def checked_fragment(arguments: argparse.Namespace) -> None:
@@ -91,12 +101,12 @@ def write_replacing(path: Path, text: str) -> None:
     temporary.replace(path)
 
 
-def write_fragment(path: Path, fragment: dict[str, object]) -> None:
+def write_fragment(path: Path, fragment: Fragment) -> None:
     """Write `fragment` whole, so a reader never sees a part of it."""
     write_replacing(path, json.dumps(fragment))
 
 
-def read_fragment(path: Path) -> dict[str, object]:
+def read_fragment(path: Path) -> Fragment:
     """The fragment a group's process wrote, or none when it wrote none."""
     return json.loads(path.read_text()) if path.exists() else {}
 
@@ -136,7 +146,7 @@ class Stops:
     records, and a stop after the mark is not acted on.
     """
 
-    recorded: list[int] = field(default_factory=list)
+    recorded: list[int] = field(default_factory=list[int])
     before_ending: int | None = None
 
     def record(self, signum: int, _frame: object) -> None:

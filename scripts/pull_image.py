@@ -19,6 +19,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
+from card_record import present
 from card_stop import SIGNAL_EXIT_BASE, STOP_SIGNALS
 
 if TYPE_CHECKING:
@@ -65,7 +66,8 @@ def run_step(
     if finished.returncode != 0:
         message = f"{step} failed with status {finished.returncode}"
         raise SystemExit(message)
-    return finished.stdout.strip() if capture else ""
+    # Only a captured step has an output.
+    return (finished.stdout or "").strip()
 
 
 def pull(image: str, directory: str) -> None:
@@ -96,7 +98,7 @@ def pull(image: str, directory: str) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Pull the image; a failed step ends the command with one line naming it."""
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=present(__doc__).splitlines()[0])
     parser.add_argument("image", help="the image to pull, with its tag")
     arguments = parser.parse_args(argv)
     for stopping in STOP_SIGNALS:

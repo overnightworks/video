@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Final, override
 
 from pydantic import ValidationError
 
+from card_record import present
 from video_client.session_wire import BYTES_PER_SAMPLE, PcmFormat
 from video_service.config import Settings
 from video_service.looks import LookFailure, LookRefusedError, decode_image
@@ -23,11 +24,11 @@ from video_service.providers import ProviderName
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from pydantic_settings import PydanticBaseSettingsSource
+    from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 
 MINIMUM_AUDIO_SECONDS: Final = 1
 # The service's own settings name the variables that configure it.
-ENVIRONMENT_PREFIX: Final[str] = Settings.model_config["env_prefix"]
+ENVIRONMENT_PREFIX: Final = present(Settings.model_config.get("env_prefix"))
 PROVIDER_VARIABLE: Final = f"{ENVIRONMENT_PREFIX}PROVIDER"
 FAKE_PROVIDER: Final = MappingProxyType({PROVIDER_VARIABLE: ProviderName.FAKE.value})
 _PROVIDER_FIELDS: Final = ("provider_root", "card_memory_mb")
@@ -135,9 +136,11 @@ class _GivenSettings(Settings):
     @override
     def settings_customise_sources(
         cls,
-        settings_cls: type[Settings],
+        settings_cls: type[BaseSettings],
         init_settings: PydanticBaseSettingsSource,
-        **_other_sources: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         return (init_settings,)
 
@@ -147,7 +150,7 @@ def checked_lags(texts: Sequence[str]) -> list[int]:
 
     The refusal is one line that names the argument.
     """
-    lags = []
+    lags: list[int] = []
     for text in texts:
         try:
             lag = int(text)
@@ -187,7 +190,9 @@ def card_provider(environ: Mapping[str, str]) -> CardProvider:
         message = f"{variables['provider_root']} is required without --dry-run"
         raise SystemExit(message)
     try:
-        settings = _GivenSettings(provider=ProviderName.FLASHHEAD_LITE, **given)
+        settings = _GivenSettings.model_validate(
+            {"provider": ProviderName.FLASHHEAD_LITE, **given}
+        )
     except ValidationError as error:
         field_name = str(error.errors()[0]["loc"][0])
         message = f"{ENVIRONMENT_PREFIX}{field_name.upper()} is missing or invalid"
@@ -195,4 +200,5 @@ def card_provider(environ: Mapping[str, str]) -> CardProvider:
     environment = {PROVIDER_VARIABLE: ProviderName.FLASHHEAD_LITE.value} | {
         variables[name]: value for name, value in given.items()
     }
-    return CardProvider(environment, settings.card_memory_mb)
+    # The service's settings refuse `flashhead-lite` without its cap.
+    return CardProvider(environment, present(settings.card_memory_mb))

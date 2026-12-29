@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine, Iterator
+    from collections.abc import Callable, Coroutine, Generator
     from typing import IO
 
 STOP_SIGNALS: Final = (signal.SIGINT, signal.SIGTERM)
@@ -77,7 +77,7 @@ class GroupStop:
         return SystemExit(SIGNAL_EXIT_BASE + self.signum)
 
     @contextmanager
-    def stacks_into(self, file: IO[bytes]) -> Iterator[None]:
+    def stacks_into(self, file: IO[bytes]) -> Generator[None]:
         """Dump the stacks into `file` once a stop is recorded, past the block's end."""
         self._stacks_to = file
         try:
@@ -87,7 +87,9 @@ class GroupStop:
                 self.arm_stacks()
 
     async def _until_stopped[Result](
-        self, work: Coroutine[object, object, Result], on_stop: Callable[[], None]
+        self,
+        work: Coroutine[object, object, Result],
+        on_stop: Callable[[], bool | None],
     ) -> Result:
         loop = asyncio.get_running_loop()
         task = loop.create_task(work)
@@ -121,7 +123,9 @@ class GroupStop:
             signal.pthread_sigmask(signal.SIG_SETMASK, masked)
 
     def run_until_stopped[Result](
-        self, work: Coroutine[object, object, Result], on_stop: Callable[[], None]
+        self,
+        work: Coroutine[object, object, Result],
+        on_stop: Callable[[], bool | None],
     ) -> Result:
         """Run `work` in an event loop of its own; a stop cancels it and ends the group.
 

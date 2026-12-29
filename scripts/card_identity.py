@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, override
 
 import trustme
 from PIL import Image
@@ -28,7 +28,7 @@ from webauth.testing import FakeIssuer
 from video_client.wire import CallerTokens, token_headers
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator, Sequence
+    from collections.abc import Generator, Iterable, Sequence
     from pathlib import Path
 
 LOOK_NAMES: Final = ("alpha", "beta")
@@ -168,8 +168,9 @@ def _handler(files: dict[str, bytes]) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
-        def log_message(self, *args: object) -> None:
-            del args
+        @override
+        def log_message(self, format: str, *args: object) -> None:
+            del format, args
 
         def do_GET(self) -> None:
             body = files.get(self.path)
@@ -188,7 +189,7 @@ def throwaway_identity(
     host: str,
     alpha_image: bytes | None = None,
     looks: Sequence[str] = LOOK_NAMES,
-) -> Iterator[Identity]:
+) -> Generator[Identity]:
     """Serve the issuer and the looks `looks` on `host` until the block ends.
 
     `alpha_image` is served unchanged as the look `alpha`, in place of its square, when

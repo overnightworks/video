@@ -13,11 +13,12 @@ import itertools
 import time
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol, cast
 
 from aiortc import RTCConfiguration, RTCPeerConnection, RTCSessionDescription
 from aiortc.contrib.media import MediaRecorder
 from aiortc.mediastreams import MediaStreamError, MediaStreamTrack
+from av import AudioFrame, VideoFrame
 from PIL import Image
 
 from card_drive import Window, post_viewer_offer
@@ -28,18 +29,18 @@ from card_record import (
     Reason,
     judged,
     not_measured,
+    present,
     value_of,
 )
 from video_service.media import VIDEO_CLOCK_RATE
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable
+    from collections.abc import AsyncGenerator, Callable
     from pathlib import Path
-
-    from av import AudioFrame, VideoFrame
 
     from card_drive import Service
     from card_identity import Identity
+    from card_record import JsonObject
     from video_client.session_wire import SessionCreated
 
 FIRST_FRAME_WITHIN_SECONDS: Final = 15.0
@@ -70,10 +71,35 @@ class Recording:
 class Received:
     """What reached the peer: arrival times, video timestamps and loud audio."""
 
-    video_times: list[float] = field(default_factory=list)
-    video_ticks: list[int] = field(default_factory=list)
-    loud_times: list[float] = field(default_factory=list)
+    video_times: list[float] = field(default_factory=list[float])
+    video_ticks: list[int] = field(default_factory=list[int])
+    loud_times: list[float] = field(default_factory=list[float])
     frame_size: tuple[int, int] = (0, 0)
+
+
+class _Source(Protocol):
+    """A received track, as far as this module reads one; aiortc leaves it open."""
+
+    kind: str
+
+    async def recv(self) -> object:
+        """The next frame."""
+        ...
+
+
+class _Pictured(Protocol):
+    """A video frame's image, which the stubs of av leave untyped."""
+
+    def to_image(self) -> Image.Image:
+        """The frame as an image."""
+        ...
+
+
+def _thumbnail(frame: _Pictured) -> Image.Image:
+    """The frame's image, shrunk to one cell of a contact sheet."""
+    image = frame.to_image()
+    image.thumbnail((SHEET_CELL_PIXELS, SHEET_CELL_PIXELS))
+    return image
 
 
 class _Counted(MediaStreamTrack):
@@ -81,22 +107,22 @@ class _Counted(MediaStreamTrack):
 
     def __init__(
         self,
-        source: MediaStreamTrack,
-        video: Callable[[VideoFrame, float], None],
-        audio: Callable[[AudioFrame, float], None],
+        source: _Source,
+        note: Callable[[VideoFrame | AudioFrame, float], None],
     ) -> None:
         super().__init__()
         self.kind = source.kind
         self._source = source
-        self._count = video if source.kind == "video" else audio
+        self._count = note
 
     async def recv(self) -> VideoFrame | AudioFrame:
-        frame = await self._source.recv()
+        # A track received from a peer yields decoded frames and no packets.
+        frame = cast("VideoFrame | AudioFrame", await self._source.recv())
         self._count(frame, time.monotonic())
         return frame
 
 
-async def _drain(track: MediaStreamTrack) -> None:
+async def _drain(track: _Counted) -> None:
     """Receive until the track ends."""
     with suppress(MediaStreamError):
         while True:
@@ -115,7 +141,9 @@ class Viewer:
         self._thumbnails: list[Image.Image] = []
         self._last_sampled = float("-inf")
         self._recording_started = False
-        self._recorder = MediaRecorder(str(recording.video)) if recording else None
+        self._recorder = (
+            (MediaRecorder(str(recording.video)), recording) if recording else None
+        )
         self._tasks: list[asyncio.Task[None]] = []
         self._first_frame = asyncio.Event()
         self._first_loud_frame = asyncio.Event()
@@ -123,24 +151,30 @@ class Viewer:
             self.peer.addTransceiver(kind, direction="recvonly")
         self.peer.on("track", self._collect)
 
-    def _collect(self, track: MediaStreamTrack) -> None:
-        counted = _Counted(track, self._note_video, self._note_audio)
+    def _collect(self, track: _Source) -> None:
+        counted = _Counted(track, self._note)
         if self._recorder is not None:
-            self._recorder.addTrack(counted)
+            recorder, _ = self._recorder
+            recorder.addTrack(counted)
         else:
             self._tasks.append(asyncio.ensure_future(_drain(counted)))
+
+    def _note(self, frame: VideoFrame | AudioFrame, arrived: float) -> None:
+        if isinstance(frame, VideoFrame):
+            self._note_video(frame, arrived)
+        else:
+            self._note_audio(frame, arrived)
 
     def _note_video(self, frame: VideoFrame, arrived: float) -> None:
         received = self.received
         received.video_times.append(arrived)
-        received.video_ticks.append(frame.pts)
+        # A frame decoded from the peer carries its RTP timestamp.
+        received.video_ticks.append(present(frame.pts))
         received.frame_size = (frame.width, frame.height)
         self._first_frame.set()
         if self.recording and arrived - self._last_sampled >= SHEET_INTERVAL_SECONDS:
             self._last_sampled = arrived
-            thumbnail = frame.to_image()
-            thumbnail.thumbnail((SHEET_CELL_PIXELS, SHEET_CELL_PIXELS))
-            self._thumbnails.append(thumbnail)
+            self._thumbnails.append(_thumbnail(frame))
 
     def _note_audio(self, frame: AudioFrame, arrived: float) -> None:
         size = frame.samples * len(frame.layout.channels) * SAMPLE_BYTES
@@ -159,7 +193,8 @@ class Viewer:
         )
         await self.peer.setRemoteDescription(RTCSessionDescription(answer, "answer"))
         if self._recorder is not None:
-            await self._recorder.start()
+            recorder, _ = self._recorder
+            await recorder.start()
             self._recording_started = True
         async with asyncio.timeout(FIRST_FRAME_WITHIN_SECONDS):
             await self._first_frame.wait()
@@ -174,8 +209,9 @@ class Viewer:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
         if self._recorder is not None and self._recording_started:
-            await self._recorder.stop()
-            self.sheets = _write_sheets(self.recording, self._thumbnails)
+            recorder, recording = self._recorder
+            await recorder.stop()
+            self.sheets = _write_sheets(recording, self._thumbnails)
 
     def video_frames_in(self, window: Window) -> int:
         """How many video frames arrived within `window`."""
@@ -210,7 +246,7 @@ class Viewer:
 def _write_sheets(recording: Recording, thumbnails: list[Image.Image]) -> list[Path]:
     """The thumbnails laid out in grids, one image per `SHEET_COLUMNS * SHEET_ROWS`."""
     per_sheet = SHEET_COLUMNS * SHEET_ROWS
-    written = []
+    written: list[Path] = []
     for number, first in enumerate(range(0, len(thumbnails), per_sheet), start=1):
         sheet = Image.new(
             "RGB",
@@ -233,7 +269,7 @@ async def attached(
     identity: Identity,
     created: SessionCreated,
     recording: Recording | None = None,
-) -> AsyncIterator[Viewer]:
+) -> AsyncGenerator[Viewer]:
     """A viewer of the session; its recording is finished at the block's end."""
     viewer = Viewer(recording)
     try:
@@ -257,7 +293,7 @@ def clear_figure(viewer: Viewer, cleared_at: float, *, dry_run: bool) -> Figure:
 
 def figures(
     viewer: Viewer, *, sentence: Window, idle: Window, frame_rate: int, dry_run: bool
-) -> dict[str, object]:
+) -> JsonObject:
     """One viewer's frames per second in a sentence and between, silence and gaps."""
     gap_ticks = GAP_FRAME_PERIODS * VIDEO_CLOCK_RATE / frame_rate
     steps = viewer.timestamp_steps()
