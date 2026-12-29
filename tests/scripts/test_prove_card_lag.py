@@ -153,6 +153,11 @@ def test_a_value_without_an_outcome_leaves_the_summary_unmeasured_for_it() -> No
     assert cell["values"][1]["starved"] == not_measured(Reason.PROVIDER_NOT_LOADED)
 
 
+def test_a_swept_value_with_neither_an_outcome_nor_a_reason_ends_the_run() -> None:
+    with pytest.raises(KeyError):
+        lag_cell({100: {"starved": {}, "sentences": []}})
+
+
 class _ClosedConnection:
     """A connection the service has closed after the `received` messages it sent."""
 

@@ -28,11 +28,19 @@ type JsonObject = dict[str, Json]
 type Figure = JsonObject
 
 
-class _Starved(TypedDict, total=False):
-    """Whether a swept value starved: the figure's value, or why it has none."""
+class _Measured(TypedDict):
+    """Whether a swept value starved."""
 
     value: bool
+
+
+class _Unmeasured(TypedDict):
+    """Why a swept value has no outcome."""
+
     reason: str
+
+
+type _Starved = _Measured | _Unmeasured
 
 
 def present[Value](value: Value | None) -> Value:
@@ -317,7 +325,7 @@ def _lag_entry(max_lag_ms: int, cell: Figure) -> JsonObject:
     return {"max_lag_ms": value_of(max_lag_ms)} | figures
 
 
-def lag_cell(sweep: Mapping[int, Json]) -> JsonObject:
+def lag_cell(sweep: Mapping[int, Figure]) -> JsonObject:
     """The `lag` cell: each swept value's figures and the two figures the sweep is for.
 
     `sweep` holds each value's cell as its group left it: its figures, or not
@@ -326,8 +334,7 @@ def lag_cell(sweep: Mapping[int, Json]) -> JsonObject:
     of the smallest such value.
     """
     lags = sorted(sweep)
-    # A group's fragment holds its lag cell, a JSON object with its figure in it.
-    entries = [_lag_entry(lag, cast("Figure", sweep[lag])) for lag in lags]
+    entries = [_lag_entry(lag, sweep[lag]) for lag in lags]
     outcomes: list[_Starved] = [cast("_Starved", entry["starved"]) for entry in entries]
     figures: JsonObject = {"values": entries}
     if reason := next(
@@ -339,7 +346,9 @@ def lag_cell(sweep: Mapping[int, Json]) -> JsonObject:
             LagFigure.LARGEST_STARVED: gap,
         }
     starved = [
-        lag for lag, outcome in zip(lags, outcomes, strict=True) if outcome.get("value")
+        lag
+        for lag, outcome in zip(lags, outcomes, strict=True)
+        if "reason" not in outcome and outcome["value"]
     ]
     above = [lag for lag in lags if not starved or lag > max(starved)]
     conclusions: JsonObject = {

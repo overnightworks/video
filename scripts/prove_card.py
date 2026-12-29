@@ -25,7 +25,7 @@ import tempfile
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Final, NamedTuple
+from typing import TYPE_CHECKING, Final, NamedTuple, cast
 
 from video_provider_fake import worker as fake_worker
 
@@ -512,7 +512,7 @@ class _Gathered:
     """What the groups' fragments add up to, and why no group follows the last."""
 
     cells: JsonObject = field(default_factory=dict[str, "Json"])
-    sweep: dict[int, Json] = field(default_factory=dict[int, "Json"])
+    sweep: dict[int, Figure] = field(default_factory=dict[int, "Figure"])
     services: JsonObject = field(default_factory=dict[str, "Json"])
     files: list[str] = field(default_factory=list[str])
     failure: str | None = None
@@ -528,7 +528,8 @@ class _Gathered:
     def add_cells(self, group: _Group, cells: JsonObject) -> None:
         """Add `group`'s cells: a sweep group's lag cell is one value of the sweep."""
         if group.kind == "lag":
-            self.sweep[group.lag_ms] = cells["lag"]
+            # A group's fragment holds its lag cell, a JSON object.
+            self.sweep[group.lag_ms] = cast("Figure", cells["lag"])
         else:
             self.cells |= cells
 
