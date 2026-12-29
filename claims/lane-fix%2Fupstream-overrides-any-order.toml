@@ -1,8 +1,0 @@
-claim_id = "05a7be4154464426a50f55098934a5ee"
-agent = "Claude 28fd814a-8fb8-4c84-b78e-7e5d5a147219"
-role = "builder"
-base = "beaa8604f46fcd7c1c9061ba3f9d390ade6324e8"
-branch = "fix/upstream-overrides-any-order"
-scope = ["providers/flashhead-lite/tests"]
-opened_commit = "37e572b863dd3a7f0bb087ff7f88ba67b8a48caf"
-whole_reason = "The supports and the tests that patch upstream share one flaw, wherever it stands in this directory."
