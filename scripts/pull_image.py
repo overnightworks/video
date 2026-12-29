@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -26,6 +27,10 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 REGISTRY: Final = "ghcr.io"
+_DIGEST: Final = r"@sha256:[0-9a-f]{64}"
+_IMAGE: Final = re.compile(
+    rf"{re.escape(REGISTRY)}/[a-z0-9._/-]+(?::[A-Za-z0-9._-]+(?:{_DIGEST})?|{_DIGEST})"
+)
 
 
 def exit_on_stop(signum: int, _frame: object) -> None:
@@ -41,6 +46,18 @@ def exit_on_stop(signum: int, _frame: object) -> None:
     sys.exit(SIGNAL_EXIT_BASE + signum)
 
 
+def checked_image(named: str) -> str:
+    """`named` as an image of the registry, with a tag or digest, or one line.
+
+    The login is for that registry alone, so another image could only fail later.
+    """
+    image = _IMAGE.fullmatch(named)
+    if image is None:
+        message = f"{named!r} is no {REGISTRY} image with a tag or a digest"
+        raise SystemExit(message)
+    return image.group()
+
+
 def run_step(
     step: str,
     command: Sequence[str],
@@ -51,8 +68,7 @@ def run_step(
 ) -> str:
     """Run one step: its output when captured; a failure ends with one line."""
     try:
-        # The operator names the image that the command passes on.
-        finished = subprocess.run(  # NOSONAR(S8705)  # noqa: S603 - gh and docker
+        finished = subprocess.run(  # noqa: S603 - gh and docker
             command,
             env=environment,
             input=standard_input,
@@ -99,13 +115,15 @@ def pull(image: str, directory: str) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     """Pull the image; a failed step ends the command with one line naming it."""
     parser = argparse.ArgumentParser(description=present(__doc__).splitlines()[0])
-    parser.add_argument("image", help="the image to pull, with its tag")
-    arguments = parser.parse_args(argv)
+    parser.add_argument(
+        "image", help=f"the {REGISTRY} image to pull, with its tag or digest"
+    )
+    image = checked_image(parser.parse_args(argv).image)
     for stopping in STOP_SIGNALS:
         signal.signal(stopping, exit_on_stop)
     with tempfile.TemporaryDirectory(prefix="pull-image-") as directory:
         try:
-            pull(arguments.image, directory)
+            pull(image, directory)
         finally:
             # A stop during the removal would leave the directory and its login.
             signal.pthread_sigmask(signal.SIG_BLOCK, STOP_SIGNALS)

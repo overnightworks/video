@@ -74,6 +74,8 @@ armed=--armed
 [[ ${1-} == "$armed" ]] || exec setpriv --pdeathsig TERM "$0" "$armed" "$@"
 shift
 echo "$*" >> "$PROBE_RUN_LOG"
+# The command's last word names the file with the group's options, one JSON line.
+{ cat "${@: -1}"; echo; } >> "$PROBE_RUN_LOG.options"
 if [ -n "$PROBE_RUN_CAP" ]; then set -- "$1" "$2" "$PROBE_RUN_CAP" "${@:4}"; fi
 timeout_options=("${@:1:3}")
 shift 3
@@ -438,6 +440,11 @@ class Run:
         return [
             json.loads(line) for line in self.workers_saw_file.read_text().splitlines()
         ]
+
+    def group_options(self) -> list[list[str]]:
+        """The options each group's process was started with, in order."""
+        options = Path(f"{self.probe_run_log}.options")
+        return [json.loads(line) for line in options.read_text().splitlines()]
 
     def answers_given(self, reading: str) -> int:
         """How many times the `nvidia-smi` stand-in answered with `reading`."""
