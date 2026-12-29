@@ -431,6 +431,7 @@ def test_a_voice_that_ignores_term_is_killed_after_its_grace(run: Run) -> None:
         stdout=subprocess.PIPE,
     )
     try:
+        assert deaf.stdout is not None
         deaf.stdout.readline()
 
         card_voice.Voice(

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import signal
 from typing import TYPE_CHECKING
@@ -59,7 +58,7 @@ def test_a_dry_run_hold_records_every_figure_and_leaves_no_busy_worker(
             "1",
         )
     )
-    hold = json.loads(run.record.read_text())["cells"]["hold"]
+    hold = run.recorded()["cells"]["hold"]
 
     assert status == 0, error
     assert set(_FIGURES) <= set(hold)
@@ -90,7 +89,7 @@ def test_a_hold_whose_provider_dies_ends_early_with_its_figures_and_exits_zero(
         os.killpg(worker, signal.SIGKILL)
 
     status, error = run.finish(command)
-    hold = json.loads(run.record.read_text())["cells"]["hold"]
+    hold = run.recorded()["cells"]["hold"]
 
     assert serving
     assert status == 0, error
