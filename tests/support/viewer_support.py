@@ -141,11 +141,6 @@ class Received:
 class _Track(Protocol):
     """A received track, whose frames aiortc's signature leaves partly untyped."""
 
-    @property
-    def kind(self) -> str:
-        """`audio` or `video`."""
-        ...
-
     async def recv(self) -> Frame | Packet[Stream]:
         """The next of the track."""
         ...
