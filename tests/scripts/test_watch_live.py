@@ -1041,10 +1041,10 @@ def test_a_press_while_the_session_ends_answers_503(tmp_path: Path) -> None:
     async def scenario() -> int:
         connection = _EndingConnection()
         session = Session(connection, SessionCreated.model_construct())
-        ends: list[str] = []
+        ends: list[watch_live.PageEnd] = []
 
-        def over(reason: str, *, failed: bool = False) -> None:  # noqa: ARG001 - the Over signature
-            ends.append(reason)
+        def over(reason: str, *, failed: bool = False) -> None:
+            ends.append(watch_live.PageEnd(reason, failed))
 
         page = watch_live.LivePage(
             ViewerBounds("http://127.0.0.1:1", ENDED_WITHIN_SECONDS, 1),
@@ -1061,7 +1061,7 @@ def test_a_press_while_the_session_ends_answers_503(tmp_path: Path) -> None:
             connection.end(error)
             answered = await pressing
             await reader
-        assert ends
+        assert [end.failed for end in ends] == [True]
         return answered.status_code
 
     status = asyncio.run(asyncio.wait_for(scenario(), ENDED_WITHIN_SECONDS))

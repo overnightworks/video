@@ -20,7 +20,7 @@ class Picture:
 
 def noisy_picture(width: int, height: int) -> Picture:
     """A PNG of random pixels, which no compression makes small."""
-    noise = random.Random(0).randbytes(width * height * 3)  # noqa: S311 - test data
+    noise = random.Random(0).randbytes(width * height * 3)
     buffer = io.BytesIO()
     Image.frombytes("RGB", (width, height), noise).save(buffer, "PNG")
     data = buffer.getvalue()

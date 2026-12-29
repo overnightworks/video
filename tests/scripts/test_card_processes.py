@@ -299,7 +299,7 @@ def top(tmp_path: Path) -> Iterator[StandInTop]:
 def test_the_kill_ends_a_tree_of_three_levels_and_spares_an_unrelated_sibling(
     top: StandInTop,
 ) -> None:
-    sibling = subprocess.Popen(["sleep", "60"])  # noqa: S607 - the test's own sibling
+    sibling = subprocess.Popen(["sleep", "60"])
     try:
         top.start("tree")
         formed = wait_until(

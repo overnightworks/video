@@ -95,3 +95,7 @@ testpaths = ["tests"]
 [tool.ruff]
 extend = "../../pyproject.toml"
 target-version = "py314"
+
+[tool.ruff.lint.flake8-tidy-imports]
+# It loads torch, so the worker imports it only after it has set the hub offline.
+banned-module-level-imports = ["video_provider_flashhead_lite.card"]
