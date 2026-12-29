@@ -1,8 +1,0 @@
-claim_id = "774f6bdce11b458883fef397c62e4918"
-agent = "Claude 28fd814a-8fb8-4c84-b78e-7e5d5a147219"
-role = "builder"
-base = "90639eeee174320e0e03b5017633e6069f39658f"
-branch = "claude/issue-358-production-strict"
-scope = [".github/workflows/ci.yml", "AGENTS.md", "packages/client/src", "providers/fake/src", "providers/flashhead-lite/pyproject.toml", "providers/flashhead-lite/src", "providers/flashhead-lite/typings", "providers/flashhead-lite/uv.lock", "providers/provider-contract/src", "pyproject.toml", "src", "uv.lock"]
-opened_commit = "0a51085efe3995ac982409cb9b4bdd1e83111d41"
-whole_reason = "The packages' public types and the service that uses them are typed together; the findings are about thirty, one sitting to read."
