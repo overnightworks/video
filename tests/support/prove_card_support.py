@@ -24,7 +24,11 @@ from card_supervision import CHILD_MARKER
 from video_service.config import Settings
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
+
     from card_record import Reason
+    from card_supervision import Fragment
+    from support.record_support import Record
 
 REPOSITORY_ROOT: Final = Path(__file__).resolve().parents[2]
 SCRIPTS: Final = REPOSITORY_ROOT / "scripts"
@@ -302,13 +306,13 @@ def environment_entries(pid: int) -> list[bytes]:
 
 def marked_processes(name: str, value: str) -> dict[int, str]:
     """The live processes whose environment holds `name=value`, by pid, with state."""
-    found = {}
+    found: dict[int, str] = {}
     for entry in Path("/proc").iterdir():
         if not entry.name.isdigit():
             continue
         if f"{name}={value}".encode() in environment_entries(int(entry.name)):
             state = process_state(int(entry.name))
-            if state not in {None, "Z"}:
+            if state is not None and state != "Z":
                 found[int(entry.name)] = state
     return found
 
@@ -318,20 +322,25 @@ def ended(pid: int) -> bool:
     return process_state(pid) in {None, "Z"}
 
 
-def is_not_measured(figure: dict, reason: Reason) -> bool:
+def is_not_measured(figure: object, reason: Reason) -> bool:
     """Whether `figure` is nothing measured, for `reason`."""
     return figure == {"verdict": Verdict.NOT_MEASURED, "reason": reason}
 
 
-def is_cell_not_measured(record: dict, name: str, reason: Reason) -> bool:
+def is_cell_not_measured(record: Record, name: str, reason: Reason) -> bool:
     """Whether the record's cell `name` is nothing measured, for `reason`.
 
     The lag cell is never whole not measured: its summary figures are.
     """
-    cell = record["cells"][name]
     if name == "lag":
-        return all(is_not_measured(cell[figure], reason) for figure in LagFigure)
-    return is_not_measured(cell, reason)
+        return _are_not_measured(record["cells"]["lag"], tuple(LagFigure), reason)
+    return _are_not_measured(record["cells"], (name,), reason)
+
+
+def _are_not_measured(
+    figures: Mapping[str, object], names: Iterable[str], reason: Reason
+) -> bool:
+    return all(is_not_measured(figures[name], reason) for name in names)
 
 
 class Run:
@@ -576,7 +585,7 @@ class Run:
 
     def alive(self) -> dict[int, str]:
         """The processes of this run, still alive, with their command lines."""
-        found = {}
+        found: dict[int, str] = {}
         for pid in marked_processes(MARKER, self.marker):
             with contextlib.suppress(OSError):
                 line = (
@@ -616,7 +625,7 @@ class Run:
         """The service logs beside the record."""
         return sorted(self.directory.glob(f"{self.record.stem}.*.log"))
 
-    def recorded(self) -> dict:
+    def recorded(self) -> Record:
         """The record the command wrote."""
         return json.loads(self.record.read_text())
 
@@ -627,7 +636,9 @@ class Run:
     def fragment_cells(self) -> list[str] | None:
         """The cells the wire group's fragment holds, once it is written."""
         for fragment in self.scratch.glob("prove-card-record-*/wire.json"):
-            return list(json.loads(fragment.read_text())["cells"])
+            written: Fragment = json.loads(fragment.read_text())
+            assert "cells" in written
+            return list(written["cells"])
         return None
 
     def has_spoken(self) -> bool:

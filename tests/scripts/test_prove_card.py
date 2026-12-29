@@ -51,8 +51,11 @@ from video_client.session_wire import PcmFormat
 from video_service.provider_process import ProcessBounds
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Generator
     from pathlib import Path
+
+    from card_supervision import Fragment
+    from support.record_support import Record
 
 pytestmark = pytest.mark.integration
 
@@ -61,16 +64,16 @@ STOP_BOUND_SECONDS: Final = 1.0
 
 
 @pytest.fixture(scope="module")
-def dry_run(tmp_path_factory: pytest.TempPathFactory) -> tuple[Run, dict]:
+def dry_run(tmp_path_factory: pytest.TempPathFactory) -> tuple[Run, Record]:
     """One dry run of every cell, which the tests below read."""
     prepared = Run(tmp_path_factory.mktemp("dry-run"))
     status, error = prepared.finish(prepared.start("--dry-run"))
     assert status == 0, error
-    return prepared, json.loads(prepared.record.read_text())
+    return prepared, prepared.recorded()
 
 
 def test_a_dry_run_records_each_sentence_against_the_audio(
-    dry_run: tuple[Run, dict],
+    dry_run: tuple[Run, Record],
 ) -> None:
     sentences = dry_run[1]["cells"]["sentences"]["sentences"]
 
@@ -84,7 +87,7 @@ def test_a_dry_run_records_each_sentence_against_the_audio(
         assert sentence["first_output_ms"]["value"] > 0
 
 
-def test_a_dry_run_gives_no_verdict_on_a_card_line(dry_run: tuple[Run, dict]) -> None:
+def test_a_dry_run_gives_no_verdict_on_a_card_line(dry_run: tuple[Run, Record]) -> None:
     cells = dry_run[1]["cells"]
     judged = [
         cells["sentences"]["sentences"][0]["first_output_ms"],
@@ -99,7 +102,7 @@ def test_a_dry_run_gives_no_verdict_on_a_card_line(dry_run: tuple[Run, dict]) ->
 
 
 def test_a_clear_inside_a_sentence_is_confirmed_and_cancels_it(
-    dry_run: tuple[Run, dict],
+    dry_run: tuple[Run, Record],
 ) -> None:
     cleared = dry_run[1]["cells"]["clear"]
 
@@ -110,7 +113,7 @@ def test_a_clear_inside_a_sentence_is_confirmed_and_cancels_it(
 
 
 def test_two_looks_in_sequence_are_each_recorded_under_their_look(
-    dry_run: tuple[Run, dict],
+    dry_run: tuple[Run, Record],
 ) -> None:
     looks = dry_run[1]["cells"]["looks"]
 
@@ -119,7 +122,7 @@ def test_two_looks_in_sequence_are_each_recorded_under_their_look(
 
 
 def test_a_dry_run_sweeps_the_default_lag_and_no_session_starves_at_it(
-    dry_run: tuple[Run, dict],
+    dry_run: tuple[Run, Record],
 ) -> None:
     lag = dry_run[1]["cells"]["lag"]
 
@@ -135,7 +138,7 @@ def test_a_dry_run_sweeps_the_default_lag_and_no_session_starves_at_it(
 
 
 def test_a_dry_runs_services_name_the_lag_each_runs_at(
-    dry_run: tuple[Run, dict],
+    dry_run: tuple[Run, Record],
 ) -> None:
     services = dry_run[1]["services"]
 
@@ -147,7 +150,7 @@ def test_a_dry_runs_services_name_the_lag_each_runs_at(
 
 
 def test_the_first_service_of_a_run_starts_on_an_empty_compiler_home(
-    dry_run: tuple[Run, dict],
+    dry_run: tuple[Run, Record],
 ) -> None:
     first = dry_run[1]["services"][LAG_SERVICE]
 
@@ -155,7 +158,7 @@ def test_the_first_service_of_a_run_starts_on_an_empty_compiler_home(
 
 
 def test_every_service_of_the_run_stops_and_none_is_left(
-    dry_run: tuple[Run, dict],
+    dry_run: tuple[Run, Record],
 ) -> None:
     services = dry_run[1]["services"]
 
@@ -174,7 +177,7 @@ def test_every_service_of_the_run_stops_and_none_is_left(
 
 
 def test_a_dry_run_records_the_providers_load_and_each_looks_preparation(
-    dry_run: tuple[Run, dict],
+    dry_run: tuple[Run, Record],
 ) -> None:
     service = dry_run[1]["services"]["wire"]
 
@@ -216,11 +219,11 @@ def test_only_the_named_cells_run(run: Run, named: str) -> None:
     status, error = run.finish(run.start("--dry-run", "--cells", named))
 
     assert status == 0, error
-    assert list(json.loads(run.record.read_text())["cells"]) == [named]
+    assert list(run.recorded()["cells"]) == [named]
 
 
 def test_each_group_runs_under_probe_run_with_its_kill_grace_and_cap(
-    dry_run: tuple[Run, dict],
+    dry_run: tuple[Run, Record],
 ) -> None:
     calls = dry_run[0].probe_run_log.read_text().splitlines()
 
@@ -270,7 +273,7 @@ def test_an_interrupted_run_ends_with_one_line_and_leaves_nothing(
 
 
 def test_one_viewer_receives_frames_in_both_windows_and_no_loud_audio_when_idle(
-    dry_run: tuple[Run, dict],
+    dry_run: tuple[Run, Record],
 ) -> None:
     viewer = dry_run[1]["cells"]["viewer"]["viewer"]
 
@@ -282,7 +285,7 @@ def test_one_viewer_receives_frames_in_both_windows_and_no_loud_audio_when_idle(
 
 
 def test_five_viewers_each_have_their_figures_and_the_encoders_share_is_recorded(
-    dry_run: tuple[Run, dict],
+    dry_run: tuple[Run, Record],
 ) -> None:
     cell = dry_run[1]["cells"]["viewers"]
     cores = cell["service_cpu_cores"]
@@ -301,7 +304,7 @@ def test_five_viewers_each_have_their_figures_and_the_encoders_share_is_recorded
 
 
 def test_a_clear_after_the_viewers_first_loud_frame_records_the_time_to_the_last_one(
-    dry_run: tuple[Run, dict],
+    dry_run: tuple[Run, Record],
 ) -> None:
     figure = dry_run[1]["cells"]["clear"]["clear_to_last_loud_frame_ms"]
 
@@ -315,7 +318,7 @@ def test_a_clear_when_no_loud_frame_reached_the_viewer_is_not_measured(
     write_audio(run.audio, seconds=AUDIO_SECONDS, amplitude=0)
 
     status, error = run.finish(run.start("--dry-run", "--cells", "clear"))
-    cell = json.loads(run.record.read_text())["cells"]["clear"]
+    cell = run.recorded()["cells"]["clear"]
 
     assert status == 0, error
     assert cell["clear_to_last_loud_frame_ms"]["verdict"] == "not_measured"
@@ -327,7 +330,7 @@ def test_a_clear_when_no_loud_frame_reached_the_viewer_is_not_measured(
 
 
 def test_the_recording_is_playable_and_its_sheets_are_images_named_in_the_record(
-    dry_run: tuple[Run, dict],
+    dry_run: tuple[Run, Record],
 ) -> None:
     run, record = dry_run
     files = record["cells"]["viewer"]["files"]
@@ -355,7 +358,7 @@ def test_a_finished_run_leaves_each_groups_log_beside_the_record_and_prints_the_
         check=True,
         timeout=RUN_WITHIN_SECONDS,
     )
-    record = json.loads(run.record.read_text())
+    record = run.recorded()
     logged = record["services"]["wire"]["log"]["value"]
     beside = sorted(path.name for path in run.directory.iterdir() if path.is_file())
 
@@ -370,7 +373,7 @@ def test_cells_naming_only_a_viewer_cell_run_only_that_cell(run: Run) -> None:
     status, error = run.finish(run.start("--dry-run", "--cells", "viewers"))
 
     assert status == 0, error
-    assert list(json.loads(run.record.read_text())["cells"]) == ["viewers"]
+    assert list(run.recorded()["cells"]) == ["viewers"]
 
 
 def _short_audio(run: Run) -> None:
@@ -500,6 +503,7 @@ def test_a_service_that_stops_in_time_takes_its_worker_with_it(tmp_path: Path) -
 
     assert ended(service_pid)
     assert all(ended(worker) for worker in workers)
+    assert service.stop_to_exit_ms is not None
     assert service.stop_to_exit_ms < card_drive.STOP_WITHIN_SECONDS * 1000
 
 
@@ -599,7 +603,7 @@ def test_a_group_process_killed_before_its_fragment_measures_what_the_top_ends(
     os.kill(run.group_pid(), signal.SIGKILL)
 
     status, _ = run.finish(command)
-    record = json.loads(run.record.read_text())
+    record = run.recorded()
     service = record["services"]["wire"]
     measured_by_the_top = {*KILL_FIGURES, *MEMORY_FIGURES, "compiler_home_at_start"}
 
@@ -628,7 +632,7 @@ def test_a_group_process_killed_after_its_first_cell_keeps_that_cells_figures(
     os.kill(run.group_pid(), signal.SIGKILL)
 
     status, _ = run.finish(command)
-    record = json.loads(run.record.read_text())
+    record = run.recorded()
     service = record["services"]["wire"]
 
     assert first
@@ -658,7 +662,7 @@ def test_a_failed_cell_is_recorded_with_the_later_cells_of_its_group_ended(
     _fail_the_cell_being_driven(run)
 
     status, error = run.finish(command)
-    record = json.loads(run.record.read_text())
+    record = run.recorded()
 
     assert status != 0
     assert error.strip().splitlines()[-1] == "the wire cells ended with status 1"
@@ -686,7 +690,7 @@ def test_a_session_the_service_refuses_as_too_large_fails_its_cell_and_the_comma
     status, error = run.finish(
         run.start("--dry-run", "--cells", cell, "--lag-ms", str(lag_ms))
     )
-    record = json.loads(run.record.read_text())
+    record = run.recorded()
 
     assert status != 0
     assert "Traceback (most recent call last)" in error
@@ -699,7 +703,7 @@ def test_a_failed_group_ends_the_command_and_no_later_group_starts(run: Run) -> 
     _fail_the_cell_being_driven(run)
 
     status, _ = run.finish(command)
-    record = json.loads(run.record.read_text())
+    record = run.recorded()
 
     assert status != 0
     assert list(record["cells"]) == ["viewer", "lag"]
@@ -726,12 +730,12 @@ def test_a_failed_cells_reasons_are_in_the_fragment_before_the_service_stops(
     )
     arguments.fragment = tmp_path / "wire.json"
     arguments.fragment.parent.joinpath("identity").mkdir()
-    held_at_the_stop: dict = {}
+    held_at_the_stop: Fragment = {}
 
     @contextlib.contextmanager
     def service_read_at_its_stop(
         start: card_drive.ServiceStart,
-    ) -> Iterator[card_drive.Service]:
+    ) -> Generator[card_drive.Service]:
         with card_drive.running_service(start) as service:
             yield service
             held_at_the_stop.update(json.loads(arguments.fragment.read_text()))
@@ -745,9 +749,11 @@ def test_a_failed_cells_reasons_are_in_the_fragment_before_the_service_stops(
     )
 
     assert outcome is prove_card.GroupOutcome.FAILED
-    assert is_not_measured(held_at_the_stop["cells"]["sentences"], Reason.CELL_FAILED)
-    assert is_not_measured(held_at_the_stop["cells"]["clear"], Reason.GROUP_ENDED)
-    assert is_not_measured(held_at_the_stop["cells"]["looks"], Reason.GROUP_ENDED)
+    assert "cells" in held_at_the_stop
+    cells = held_at_the_stop["cells"]
+    assert is_not_measured(cells["sentences"], Reason.CELL_FAILED)
+    assert is_not_measured(cells["clear"], Reason.GROUP_ENDED)
+    assert is_not_measured(cells["looks"], Reason.GROUP_ENDED)
 
 
 def test_a_service_figure_the_fragment_holds_is_never_dropped_from_the_record() -> None:

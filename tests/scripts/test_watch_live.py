@@ -11,6 +11,7 @@ import signal
 import socket
 import sys
 import types
+from http import HTTPStatus
 from typing import TYPE_CHECKING, cast
 from urllib.parse import urlsplit
 
@@ -60,6 +61,7 @@ if TYPE_CHECKING:
     from playwright.async_api import Page
 
     from card_identity import Identity
+    from card_record import Json, JsonObject
 
 pytestmark = pytest.mark.integration
 
@@ -113,7 +115,7 @@ class Live:
         """The status the page's route answers a POST to `path` with."""
         return httpx2.post(self.address + path.lstrip("/")).status_code
 
-    def records(self, event: str) -> list[dict[str, object]]:
+    def records(self, event: str) -> list[JsonObject]:
         """The service's log lines of `event`."""
         records = (
             json.loads(line)
@@ -122,7 +124,7 @@ class Live:
         )
         return [record for record in records if record["event"] == event]
 
-    def sentences(self) -> list[int]:
+    def sentences(self) -> list[Json]:
         """The audio length in ms of each sentence the service has ended."""
         return [line["audio_ms"] for line in self.records("sentence.ended")]
 
@@ -244,7 +246,7 @@ def test_a_viewer_request_relayed_after_a_stop_signal_ends_the_command_quietly(
         )
         command.command.send_signal(stop)
         assert wait_until(
-            lambda: command.records("process.stopped"), ENDED_WITHIN_SECONDS
+            lambda: bool(command.records("process.stopped")), ENDED_WITHIN_SECONDS
         )
 
         relayed = httpx2.delete(command.address + "viewers/unknown")
@@ -336,24 +338,25 @@ def test_a_request_for_another_host_or_from_another_origin_is_refused(
 
 
 @pytest.mark.parametrize(
-    ("send", "status", "code"),
+    ("asked", "content", "status", "code"),
     [
         pytest.param(
-            lambda address: httpx2.post(
-                address + "viewers", content=bytes(MAX_OFFER_BYTES + 1)
-            ),
+            "POST viewers",
+            bytes(MAX_OFFER_BYTES + 1),
             httpx2.codes.CONTENT_TOO_LARGE,
             None,
             id="an offer over the wire's bound is refused with 413",
         ),
         pytest.param(
-            lambda address: httpx2.post(address + "viewers", content=b"not an offer"),
+            "POST viewers",
+            b"not an offer",
             REFUSAL_STATUS[RefusalCode.INVALID_REQUEST],
             RefusalCode.INVALID_REQUEST,
             id="an offer the service refuses is relayed with its status and code",
         ),
         pytest.param(
-            lambda address: httpx2.delete(address + "viewers/unknown"),
+            "DELETE viewers/unknown",
+            None,
             REFUSAL_STATUS[RefusalCode.NOT_FOUND],
             None,
             id="a viewer the service does not know is refused on delete",
@@ -362,13 +365,15 @@ def test_a_request_for_another_host_or_from_another_origin_is_refused(
 )
 def test_a_request_the_page_refuses_or_relays_answers_with_its_status(
     live: Callable[..., Live],
-    send: Callable[[str], httpx2.Response],
+    asked: str,
+    content: bytes | None,
     status: int,
     code: RefusalCode | None,
 ) -> None:
     command = live()
 
-    refused = send(command.address)
+    method, path = asked.split()
+    refused = httpx2.request(method, command.address + path, content=content)
 
     assert refused.status_code == status
     if code is not None:
@@ -623,21 +628,21 @@ def given(tmp_path: Path, package: Path) -> Callable[..., list[str]]:
     good = tmp_path / "speech.wav"
     write_audio(good, seconds=1)
 
-    def arguments(**changed: object) -> list[str]:
-        parts = {
-            "log": tmp_path / "service.log",
-            "audio": [good],
-            "package": package,
-            "dry_run": True,
-        } | changed
+    def arguments(
+        *,
+        log: Path | None = None,
+        audio: list[Path] | None = None,
+        package_at: Path | None = None,
+        dry_run: bool = True,
+    ) -> list[str]:
         return [
             "--log",
-            str(parts["log"]),
+            str(log or tmp_path / "service.log"),
             "--audio",
-            *map(str, parts["audio"]),
+            *map(str, audio or [good]),
             "--package",
-            str(parts["package"]),
-            *(["--dry-run"] if parts["dry_run"] else []),
+            str(package_at or package),
+            *(["--dry-run"] if dry_run else []),
         ]
 
     return arguments
@@ -679,7 +684,7 @@ def test_a_log_in_a_missing_directory_is_refused(
 def test_a_browser_package_that_is_not_built_is_refused(
     given: Callable[..., list[str]], tmp_path: Path
 ) -> None:
-    assert "not built" in _refusal(given(package=tmp_path))
+    assert "not built" in _refusal(given(package_at=tmp_path))
 
 
 def test_a_look_image_the_service_refuses_is_refused(
@@ -733,19 +738,27 @@ def test_a_viewer_gone_between_two_polls_still_starts_the_idle_time() -> None:
     assert idle.expired(160, 0, 1)
 
 
-class _ViewerLines:
-    """The service's lines of `viewer.ended`, as the page counts viewers from them."""
+class _ViewerLines(card_drive.Service):
+    """A service whose log holds `lines` for the event asked of it."""
 
-    def __init__(self, *lines: dict[str, str]) -> None:
+    def __init__(self, *lines: JsonObject) -> None:
         self._lines = list(lines)
 
-    def lines(self, _event: str) -> list[dict[str, str]]:
+    def lines(self, event: str) -> list[JsonObject]:
+        del event
         return self._lines
 
 
-_ADMITTED_ENDED = {"outcome": "ok", "ended_by": "peer_closed"}
-_REFUSED = {"outcome": "refused", "reason": "unavailable"}
-_FAILED = {"outcome": "failed"}
+class _Admitted(watch_live.LivePage):
+    """A page whose relay has admitted `admitted` offers."""
+
+    def __init__(self, admitted: int) -> None:
+        self.admitted = admitted
+
+
+_ADMITTED_ENDED: JsonObject = {"outcome": "ok", "ended_by": "peer_closed"}
+_REFUSED: JsonObject = {"outcome": "refused", "reason": "unavailable"}
+_FAILED_LINE: JsonObject = {"outcome": "failed"}
 
 
 @pytest.mark.parametrize(
@@ -755,13 +768,13 @@ _FAILED = {"outcome": "failed"}
         (2, [_ADMITTED_ENDED], 1),
         (2, [_ADMITTED_ENDED, _ADMITTED_ENDED], 0),
         (1, [_REFUSED], 1),
-        (1, [_FAILED], 1),
+        (1, [_FAILED_LINE], 1),
     ],
 )
 def test_the_viewers_attached_are_the_admitted_ones_that_have_not_ended(
-    admitted: int, lines: list[dict[str, str]], attached: int
+    admitted: int, lines: list[JsonObject], attached: int
 ) -> None:
-    page = types.SimpleNamespace(admitted=admitted)
+    page = _Admitted(admitted)
 
     assert watch_live.viewers_attached(_ViewerLines(*lines), page) == attached
 
@@ -772,15 +785,14 @@ def test_the_idle_end_counts_a_viewer_admitted_and_ended_before_the_first_poll(
     monkeypatch.setattr(watch_live, "IDLE_POLL_SECONDS", 0)
     ended: list[str] = []
     service = _ViewerLines(_ADMITTED_ENDED)
-    page = types.SimpleNamespace(admitted=1)
+    page = _Admitted(1)
+
+    def over(reason: str, *, failed: bool = False) -> None:
+        del failed
+        ended.append(reason)
 
     asyncio.run(
-        asyncio.wait_for(
-            watch_live.end_when_unwatched(  # type: ignore[arg-type]
-                service, page, 0, ended.append
-            ),
-            5,
-        )
+        asyncio.wait_for(watch_live.end_when_unwatched(service, page, 0, over), 5)
     )
 
     assert ended == ["no viewer for 0 seconds"]
@@ -866,6 +878,9 @@ def test_the_pages_viewer_route_answers_what_the_services_answer_says(
         tokens=lambda: CallerTokens("a-workload-token", "a-person-token")
     )
 
+    def over(reason: str, *, failed: bool = False) -> None:
+        del reason, failed
+
     async def scenario() -> httpx2.Response:
         async with await asyncio.start_server(answer, "127.0.0.1", 0) as service:
             port = service.sockets[0].getsockname()[1]
@@ -877,7 +892,7 @@ def test_the_pages_viewer_route_answers_what_the_services_answer_says(
                 cast("Identity", identity),
                 cast("Session", session),
                 {},
-                lambda _reason: None,
+                over,
             )
             async with _browser_of(page, tmp_path) as browser:
                 return await browser.request(*asked.split(), content=b"v=0")
@@ -889,7 +904,7 @@ def test_the_pages_viewer_route_answers_what_the_services_answer_says(
         assert response.json() == body
     else:
         assert response.content == body
-    if status == httpx2.codes.CREATED:
+    if status == HTTPStatus.CREATED:
         assert response.headers["Location"] == "/viewers/viewer-1"
         assert response.headers["Content-Type"] == "application/sdp"
 
@@ -997,7 +1012,8 @@ class _EndingConnection:
         self._reading = False
         self._delivered = False
 
-    async def send(self, _message: str | bytes) -> None:
+    async def send(self, message: str | bytes) -> None:
+        del message
         self.sending.set()
         await self._send_ended
         raise ConnectionClosedOK(None, None)

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 from collections import deque
 from typing import TYPE_CHECKING, Final, cast
 
@@ -19,7 +18,10 @@ from video_client.session_wire import ErrorEvent, SessionCreated, SessionFailure
 from video_client.wire import RefusalCode
 
 if TYPE_CHECKING:
-    from websockets.asyncio.client import ClientConnection
+    from collections.abc import AsyncIterator
+
+    from card_record import Figure
+    from support.record_support import Record
 
 pytestmark = pytest.mark.integration
 
@@ -51,7 +53,7 @@ def test_without_the_lag_cell_no_sweep_runs_and_the_wire_group_takes_the_largest
     status, error = run.finish(
         run.start("--dry-run", "--cells", "sentences", "--lag-ms", "1600", "900")
     )
-    record = json.loads(run.record.read_text())
+    record = run.recorded()
 
     assert status == 0, error
     assert list(record["services"]) == ["wire"]
@@ -59,8 +61,8 @@ def test_without_the_lag_cell_no_sweep_runs_and_the_wire_group_takes_the_largest
     assert list(record["cells"]) == ["sentences"]
 
 
-def _swept(run: Run, *lags: int) -> tuple[int, dict]:
-    """A card-mode sweep of `lags` and the wire group's sentences; the record."""
+def _swept(run: Run, *lags: int) -> tuple[int, str, Record]:
+    """A card-mode sweep of `lags` and the wire group's sentences."""
     run.in_card_mode()
     run.render_in_chunks(
         chunk_frames=CHUNK_FRAMES, render_seconds=RENDER_SECONDS, idle_render_seconds=0
@@ -68,16 +70,18 @@ def _swept(run: Run, *lags: int) -> tuple[int, dict]:
     status, error = run.finish(
         run.start("--cells", "sentences", "lag", "--lag-ms", *map(str, lags))
     )
-    return status, json.loads(run.record.read_text()) | {"error": error}
+    return status, error, run.recorded()
 
 
 def test_a_value_below_one_render_starves_and_larger_values_do_not(run: Run) -> None:
     high = max(BEYOND_TWO_RENDERS_MS)
 
-    status, record = _swept(run, high, BELOW_ONE_RENDER_MS, min(BEYOND_TWO_RENDERS_MS))
+    status, error, record = _swept(
+        run, high, BELOW_ONE_RENDER_MS, min(BEYOND_TWO_RENDERS_MS)
+    )
     lag = record["cells"]["lag"]
 
-    assert status == 0, record["error"]
+    assert status == 0, error
     assert [value["max_lag_ms"]["value"] for value in lag["values"]] == [
         BELOW_ONE_RENDER_MS,
         *BEYOND_TWO_RENDERS_MS,
@@ -100,7 +104,7 @@ def test_a_value_below_one_render_starves_and_larger_values_do_not(run: Run) -> 
 def test_a_sweep_in_which_every_value_starves_ends_with_the_wire_group_failed(
     run: Run,
 ) -> None:
-    status, record = _swept(run, BELOW_ONE_RENDER_MS, BELOW_ONE_RENDER_MS // 2)
+    status, _, record = _swept(run, BELOW_ONE_RENDER_MS, BELOW_ONE_RENDER_MS // 2)
     lag = record["cells"]["lag"]
 
     assert status != 0
@@ -123,7 +127,7 @@ def test_a_sweep_in_which_every_value_starves_ends_with_the_wire_group_failed(
 def test_the_summary_names_the_smallest_value_without_starvation_above_every_starved(
     starved: list[bool], smallest: int | None, largest: int | None
 ) -> None:
-    sweep = {
+    sweep: dict[int, Figure] = {
         (position + 1) * 100: {"starved": value_of(flag), "sentences": []}
         for position, flag in enumerate(starved)
     }
@@ -139,7 +143,7 @@ def test_the_summary_names_the_smallest_value_without_starvation_above_every_sta
 
 
 def test_a_value_without_an_outcome_leaves_the_summary_unmeasured_for_it() -> None:
-    sweep = {
+    sweep: dict[int, Figure] = {
         100: {"starved": value_of(value=True), "sentences": []},
         200: not_measured(Reason.PROVIDER_NOT_LOADED),
         300: not_measured(Reason.EARLIER_GROUP_FAILED),
@@ -149,8 +153,12 @@ def test_a_value_without_an_outcome_leaves_the_summary_unmeasured_for_it() -> No
 
     for figure in ("smallest_without_starvation_ms", "largest_starved_ms"):
         assert cell[figure] == not_measured(Reason.PROVIDER_NOT_LOADED)
-    assert cell["values"][1]["max_lag_ms"] == value_of(200)
-    assert cell["values"][1]["starved"] == not_measured(Reason.PROVIDER_NOT_LOADED)
+    values = cell["values"]
+    assert isinstance(values, list)
+    second = values[1]
+    assert isinstance(second, dict)
+    assert second["max_lag_ms"] == value_of(200)
+    assert second["starved"] == not_measured(Reason.PROVIDER_NOT_LOADED)
 
 
 def test_a_swept_value_with_neither_an_outcome_nor_a_reason_ends_the_run() -> None:
@@ -169,8 +177,13 @@ class _ClosedConnection:
             return self._received.popleft()
         raise _closed()
 
-    async def send(self, _message: str | bytes) -> None:
+    async def send(self, message: str | bytes) -> None:
+        del message
         raise _closed()
+
+    async def __aiter__(self) -> AsyncIterator[str]:
+        while self._received:
+            yield self._received.popleft()
 
 
 def _closed() -> ConnectionClosedOK:
@@ -178,8 +191,7 @@ def _closed() -> ConnectionClosedOK:
 
 
 def _session_over(received: list[str]) -> Session:
-    connection = cast("ClientConnection", _ClosedConnection(received))
-    return Session(connection, cast("SessionCreated", None))
+    return Session(_ClosedConnection(received), cast("SessionCreated", None))
 
 
 def _unavailable() -> str:

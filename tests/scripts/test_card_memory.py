@@ -26,6 +26,8 @@ from video_service.card import CardMemory, CardReadingError
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from card_record import Figure
+
 pytestmark = pytest.mark.integration
 
 CAP: Final = 500
@@ -58,7 +60,7 @@ def _after_a_roomy_first_sample(*readings: CardMemory | type[Exception]) -> Grou
     return watch
 
 
-class _Child:
+class _Child(subprocess.Popen[bytes]):
     """The group's `probe-run`: it times out of `wait` `ticks` times, then ends."""
 
     name = "probe-run"
@@ -74,7 +76,7 @@ class _Child:
         return self.status
 
 
-class _Lingering:
+class _Lingering(subprocess.Popen[bytes]):
     """A `probe-run` the kill did not end: no bounded wait on it ever returns."""
 
     name = "probe-run"
@@ -92,7 +94,7 @@ class _Lingering:
 
 def _watched(
     watch: GroupWatch, ticks: int, *, kill: Kill = NOTHING_LEFT
-) -> tuple[int, list[Stop]]:
+) -> tuple[int | None, list[Stop]]:
     """Let `watch` guard a group that is serving for `ticks` intervals."""
     stops: list[Stop] = []
 
@@ -337,6 +339,7 @@ def test_the_seconds_to_no_process_are_a_value_only_when_the_kill_ended_them_all
     assert record["floor_mb"] == value_of(FLOOR)
     assert record["cap_mb"] == value_of(CAP)
     seconds = record["seconds_to_no_process_left"]
+    assert isinstance(seconds, dict)
     assert ("value" in seconds) is measured
     if not measured:
         assert is_not_measured(seconds, Reason.KILL_FAILED)
@@ -355,7 +358,9 @@ def test_a_probe_run_that_outlives_the_kill_gives_no_status_after_a_bounded_wait
     assert status is None
     assert watch.stop is not None
     assert None not in child.waited
-    assert child.waited[-1] <= KILL_WITHIN_SECONDS
+    last = child.waited[-1]
+    assert last is not None
+    assert last <= KILL_WITHIN_SECONDS
 
 
 @pytest.mark.parametrize(
@@ -380,7 +385,7 @@ def test_a_failed_groups_peaks_become_the_cells_reason_except_those_already_unme
     cell_reasons: list[Reason], kept: Reason | None, expected: Reason
 ) -> None:
     cells = {f"cell{i}": not_measured(reason) for i, reason in enumerate(cell_reasons)}
-    entry = {name: value_of(1) for name in PEAK_FIGURES}
+    entry: dict[str, Figure] = {name: value_of(1) for name in PEAK_FIGURES}
     entry[MEMORY_STOP] = {"reason": StopReason.BELOW_FLOOR}
     if kept is not None:
         entry[MemoryFigure.USED_MOST] = not_measured(kept)
@@ -396,6 +401,6 @@ def test_a_failed_groups_peaks_become_the_cells_reason_except_those_already_unme
 
 
 def test_a_group_with_no_failed_cell_keeps_every_peak_figure() -> None:
-    entry = {name: value_of(1) for name in PEAK_FIGURES}
+    entry: dict[str, Figure] = {name: value_of(1) for name in PEAK_FIGURES}
 
     assert peaks_of_a_failed_group({"cell": value_of(3)}, entry) == {}

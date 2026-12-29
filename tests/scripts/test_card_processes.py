@@ -13,7 +13,7 @@ import signal
 import subprocess
 import sys
 import uuid
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, TypedDict
 
 import pytest
 
@@ -231,6 +231,26 @@ elif mode == "split-name":
 """
 
 
+class _Report(TypedDict):
+    """What the stand-in reports; which of these it holds follows from its mode."""
+
+    failed: bool
+    left: int
+    alive: int
+    reused: int
+    reparented: int
+    unchanged: int
+    signals: list[int]
+    grandchild: int
+    unkillable: int
+    killable: int
+    unreadable: int
+    sleeper: int
+    named: int
+    spared: int
+    reaped: int
+
+
 class StandInTop:
     """A stand-in top the test started, and the processes marked as its own."""
 
@@ -259,7 +279,7 @@ class StandInTop:
         """Every live process of this test, by pid, with its state letter."""
         return marked_processes(MARKER, self.marker)
 
-    def result(self) -> dict[str, object]:
+    def result(self) -> _Report:
         """What the stand-in reported, once it has."""
         path = self.directory / "result.json"
         assert wait_until(path.exists, ENDS_WITHIN_SECONDS)
@@ -301,11 +321,11 @@ def test_the_kill_ends_a_tree_of_three_levels_and_spares_an_unrelated_sibling(
 ) -> None:
     sibling = subprocess.Popen(["sleep", "60"])
     try:
-        top.start("tree")
+        process = top.start("tree")
         formed = wait_until(
             lambda: len(top.marked()) >= TREE_PROCESSES, APPEARS_WITHIN_SECONDS
         )
-        tree = set(top.marked()) - {top.process.pid}
+        tree = set(top.marked()) - {process.pid}
         (top.directory / "go").touch()
         stopped: list[int] = []
 
