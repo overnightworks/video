@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import threading
 from contextlib import contextmanager
+from dataclasses import dataclass
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import TYPE_CHECKING, override
@@ -18,6 +19,16 @@ if TYPE_CHECKING:
 POLL_SECONDS = 0.01
 
 
+@dataclass(frozen=True, slots=True)
+class Redirect:
+    """What a look source answers in place of a file."""
+
+    location: str | None
+    status: HTTPStatus = HTTPStatus.FOUND
+    unsent_bytes: int = 0
+    """The length of a body the answer declares and never sends."""
+
+
 class LookServer:
     """The files a look source serves, by path, and the paths it was asked for."""
 
@@ -25,7 +36,7 @@ class LookServer:
         """Serve nothing yet; `base_url` ends with a slash once the server listens."""
         self.base_url = ""
         self.files: dict[str, bytes] = {}
-        self.redirects: dict[str, str] = {}
+        self.redirects: dict[str, Redirect] = {}
         self.requested: list[str] = []
 
     def url(self, name: str) -> str:
@@ -51,10 +62,11 @@ def _handler(source: LookServer) -> type[BaseHTTPRequestHandler]:
         def do_GET(self) -> None:
             name = self.path.removeprefix("/looks/")
             source.requested.append(name)
-            if name in source.redirects:
-                self.send_response(HTTPStatus.FOUND)
-                self.send_header("Location", source.redirects[name])
-                self.send_header("Content-Length", "0")
+            if redirect := source.redirects.get(name):
+                self.send_response(redirect.status)
+                if redirect.location is not None:
+                    self.send_header("Location", redirect.location)
+                self.send_header("Content-Length", str(redirect.unsent_bytes))
                 self.end_headers()
                 return
             body = source.files.get(name)
