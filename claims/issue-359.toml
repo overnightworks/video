@@ -1,8 +1,0 @@
-claim_id = "9973c912709e457293bd8a5d1a6d7f8a"
-agent = "Claude 28fd814a-8fb8-4c84-b78e-7e5d5a147219"
-role = "builder"
-base = "90639eeee174320e0e03b5017633e6069f39658f"
-branch = "claude/issue-359-scripts-strict"
-scope = ["pyproject.toml", "scripts"]
-opened_commit = "df30414282d2b478d9c3eac929ed2cd04f523eb0"
-whole_reason = "The scripts import one another and share their records, so they are typed together."
