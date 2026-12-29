@@ -19,7 +19,7 @@ import time
 import uuid
 from contextlib import ExitStack, asynccontextmanager, contextmanager, suppress
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Literal, Protocol, TypedDict, cast, overload
 
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed
@@ -53,13 +53,19 @@ from video_client.wire import (
 from video_service.provider_process import ProcessBounds
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Awaitable, Iterator, Mapping, Sequence
+    from collections.abc import (
+        AsyncGenerator,
+        AsyncIterator,
+        Awaitable,
+        Generator,
+        Mapping,
+        Sequence,
+    )
     from pathlib import Path
     from typing import IO
 
-    from websockets.asyncio.client import ClientConnection
-
     from card_identity import Identity
+    from card_record import JsonObject
 
 # On top of the service's own bounds for the provider's start and each preparation.
 READY_SLACK_SECONDS: Final = 30.0
@@ -116,6 +122,32 @@ def started_below_this_process(
     )
 
 
+class SentenceLine(TypedDict):
+    """What the service's `sentence.ended` line says of a sentence it drew."""
+
+    audio_ms: float
+    frame_count: int
+    late_frame_count: int
+    outcome: str
+    first_output_ms: float
+
+
+class ServiceConnection(Protocol):
+    """A session's connection; the service sends text frames alone."""
+
+    async def recv(self) -> str:
+        """The next message."""
+        ...
+
+    async def send(self, message: str | bytes) -> None:
+        """Send one message."""
+        ...
+
+    def __aiter__(self) -> AsyncIterator[str]:
+        """Every message until the connection closes."""
+        ...
+
+
 class Service:
     """A running service: its port, its log and the time its start and stop took."""
 
@@ -128,7 +160,7 @@ class Service:
         # None while the stop has not timed an exit: a service gone before its stop.
         self.stop_to_exit_ms: int | None = None
 
-    def lines(self, event: str) -> list[dict[str, object]]:
+    def lines(self, event: str) -> list[JsonObject]:
         """The JSON lines of `event` the service has ended; one still written waits."""
         text = self.log.read_text(encoding="utf-8")
         ended = text[: text.rfind("\n") + 1]
@@ -137,7 +169,15 @@ class Service:
         )
         return [record for record in records if record["event"] == event]
 
-    async def line(self, event: str, **fields: object) -> dict[str, object]:
+    @overload
+    async def line(
+        self, event: Literal["sentence.ended"], **fields: str
+    ) -> SentenceLine: ...
+
+    @overload
+    async def line(self, event: str, **fields: str) -> JsonObject: ...
+
+    async def line(self, event: str, **fields: str) -> JsonObject | SentenceLine:
         """The line of `event` holding `fields`, once it is written."""
         deadline = time.monotonic() + LINE_WITHIN_SECONDS
         while time.monotonic() < deadline:
@@ -271,7 +311,7 @@ class ServiceStart:
 
 
 @contextmanager
-def running_service(start: ServiceStart) -> Iterator[Service]:
+def running_service(start: ServiceStart) -> Generator[Service]:
     """Start the service as `start` says; the block's end stops it.
 
     The parent-death signal follows the thread that starts the service, so the
@@ -353,7 +393,7 @@ class Session:
 
     def __init__(
         self,
-        connection: ClientConnection,
+        connection: ServiceConnection,
         created: SessionCreated,
     ) -> None:
         """Wrap the connection that has read `session.created`."""
@@ -392,7 +432,7 @@ class Session:
         start = SentenceStart(
             type="sentence.start",
             sentence=sentence,
-            format=PcmFormat(type="audio/pcm", rate=audio.rate),
+            format=PcmFormat.model_validate({"type": "audio/pcm", "rate": audio.rate}),
             traceparent=f"00-{trace_id}-{uuid.uuid4().hex[:16]}-01",
         )
         await self.send(start)
@@ -434,7 +474,7 @@ async def opened_session(
     identity: Identity,
     look: str,
     ice: IceConfiguration = _NO_ICE,
-) -> AsyncIterator[Session]:
+) -> AsyncGenerator[Session]:
     """A session past `session.updated`, with the time that took.
 
     `ice` is the configuration `session.update` sends: no servers on the policy `all`
@@ -446,13 +486,15 @@ async def opened_session(
         additional_headers=identity.headers(),
         open_timeout=EVENT_WITHIN_SECONDS,
     ) as socket_:
+        # The stubs leave text or binary open; the service sends text frames alone.
+        connection = cast("ServiceConnection", socket_)
         first = parse_server_event(
-            await asyncio.wait_for(socket_.recv(), EVENT_WITHIN_SECONDS)
+            await asyncio.wait_for(connection.recv(), EVENT_WITHIN_SECONDS)
         )
         if not isinstance(first, SessionCreated):
             message = "the session did not start with session.created"
             raise DriveError(message)
-        session = Session(socket_, first)
+        session = Session(connection, first)
         update = SessionUpdate(type="session.update", session=ice)
         with suppress(ConnectionClosed):
             await session.send(update)

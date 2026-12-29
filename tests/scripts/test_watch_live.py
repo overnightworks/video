@@ -389,6 +389,23 @@ def test_a_request_from_the_pages_own_origin_is_answered(
     command.ended()
 
 
+def test_the_page_is_given_the_relays_servers(live: Callable[..., Live]) -> None:
+    command = live()
+
+    given = httpx2.get(command.address + "ice")
+
+    assert given.status_code == httpx2.codes.OK
+    (server,) = given.json()
+    (url,) = server["urls"]
+    assert url.startswith("turn:127.0.0.1:")
+    assert server["username"]
+    assert server["credential"]
+    assert command.post("/ice") == httpx2.codes.METHOD_NOT_ALLOWED
+
+    command.post("/end")
+    command.ended()
+
+
 def test_the_page_lists_the_audio_files_and_speaks_the_one_it_is_told_to(
     live: Callable[..., Live], run: Run
 ) -> None:

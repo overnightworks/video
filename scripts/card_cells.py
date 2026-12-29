@@ -7,6 +7,7 @@ import os
 import time
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Final, NamedTuple
 
 from video_provider_contract.grid import periods_filled
@@ -32,6 +33,7 @@ from card_record import (
     FRAMES_PER_SECOND_LINE,
     beside,
     judged,
+    present,
     value_of,
 )
 from card_viewer import Recording, attached, clear_figure, figures
@@ -45,11 +47,11 @@ from video_client.wire import RefusalCode
 
 if TYPE_CHECKING:
     from contextlib import AbstractAsyncContextManager
-    from pathlib import Path
 
-    from card_drive import Service, Session
+    from card_drive import SentenceLine, Service, Session
     from card_identity import Identity
     from card_inputs import Audio
+    from card_record import Figure, JsonObject
     from card_voice import Voice
 
 IDLE_SECONDS: Final = 0.5
@@ -82,7 +84,7 @@ class Drive:
     record: Path
     hold: Hold
     voice: Voice | None = None
-    written: list[Path] = field(default_factory=list)
+    written: list[Path] = field(default_factory=list[Path])
 
     def beside(self, suffix: str) -> Path:
         """A path beside the record, named after it."""
@@ -94,25 +96,21 @@ class Drive:
 
 
 def _sentence_figures(
-    line: dict[str, object], audio: Audio, frame_rate: int, *, dry_run: bool
-) -> dict[str, object]:
+    line: SentenceLine, audio: Audio, frame_rate: int, *, dry_run: bool
+) -> JsonObject:
     """What a sentence's own log line says, against the frames its audio fills."""
-    return (
-        {name: value_of(line[name]) for name in _SENTENCE_COLUMNS}
-        | {
-            "frames_the_audio_needs": value_of(
-                periods_filled(audio.samples, audio.rate, frame_rate)
-            )
-        }
-        | {
-            "first_output_ms": judged(
-                float(line["first_output_ms"]), FIRST_OUTPUT_LINE, dry_run=dry_run
-            )
-        }
-    )
+    columns: JsonObject = {name: value_of(line[name]) for name in _SENTENCE_COLUMNS}
+    return columns | {
+        "frames_the_audio_needs": value_of(
+            periods_filled(audio.samples, audio.rate, frame_rate)
+        ),
+        "first_output_ms": judged(
+            float(line["first_output_ms"]), FIRST_OUTPUT_LINE, dry_run=dry_run
+        ),
+    }
 
 
-async def _spoken(drive: Drive, session: Session, name: str) -> dict[str, object]:
+async def _spoken(drive: Drive, session: Session, name: str) -> JsonObject:
     trace_id = await session.speak(name, drive.audio)
     await session.until(OutputAudioBufferStopped)
     line = await drive.service.line("sentence.ended", trace_id=trace_id)
@@ -125,7 +123,7 @@ async def _spoken(drive: Drive, session: Session, name: str) -> dict[str, object
 
 
 async def _two_sentences(
-    drive: Drive, session: Session, spoken: list[dict[str, object]]
+    drive: Drive, session: Session, spoken: list[JsonObject]
 ) -> None:
     """Two sentences of `session` with idle between them, each added to `spoken`."""
     spoken.append(await _spoken(drive, session, "first"))
@@ -133,9 +131,9 @@ async def _two_sentences(
     spoken.append(await _spoken(drive, session, "second"))
 
 
-async def _sentences(drive: Drive) -> object:
+async def _sentences(drive: Drive) -> Figure:
     """Two sentences of one session on a look, with idle between them."""
-    spoken: list[dict[str, object]] = []
+    spoken: list[JsonObject] = []
     async with drive.session(LOOK_NAMES[0]) as session:
         await _two_sentences(drive, session, spoken)
         return {
@@ -145,7 +143,7 @@ async def _sentences(drive: Drive) -> object:
         }
 
 
-async def _clear(drive: Drive) -> object:
+async def _clear(drive: Drive) -> Figure:
     """A clear inside a sentence, watched by a viewer: confirmation and silence.
 
     The clear waits for the viewer's first loud audio frame, since the viewer's audio
@@ -184,7 +182,7 @@ async def _steady(drive: Drive) -> Window:
     return window
 
 
-async def _viewer(drive: Drive) -> object:
+async def _viewer(drive: Drive) -> Figure:
     """One recording viewer through a sentence, the idle after it and another."""
     recording = Recording(drive.beside("viewer.mp4"), drive.beside("viewer-sheet"))
     async with drive.session(LOOK_NAMES[0]) as session:
@@ -213,7 +211,7 @@ async def _viewer(drive: Drive) -> object:
     }
 
 
-async def _viewers(drive: Drive) -> object:
+async def _viewers(drive: Drive) -> Figure:
     """Five viewers of one session: each one's figures, the CPU against none."""
     async with drive.session(LOOK_NAMES[0]) as session:
         frame_rate = session.created.session.video.frame_rate
@@ -248,9 +246,9 @@ async def _viewers(drive: Drive) -> object:
     }
 
 
-async def _looks(drive: Drive) -> object:
+async def _looks(drive: Drive) -> list[Figure]:
     """One session on each look in sequence, each recorded under its look."""
-    sessions = []
+    sessions: list[Figure] = []
     for look in LOOK_NAMES:
         async with drive.session(look) as session:
             sessions.append(
@@ -260,14 +258,14 @@ async def _looks(drive: Drive) -> object:
     return sessions
 
 
-async def _lag(drive: Drive) -> object:
+async def _lag(drive: Drive) -> Figure:
     """Two sentences of one session at the service's lag; whether the session starved.
 
     A session the service ends `unavailable` counts as starved, whatever made a call
     fail: a call that missed the lag, or any other failure of the worker. The sentences
     that completed before are recorded.
     """
-    spoken: list[dict[str, object]] = []
+    spoken: list[JsonObject] = []
     starved = False
     try:
         async with drive.session(LOOK_NAMES[0]) as session:
@@ -295,7 +293,7 @@ async def _speaking_and_idle(drive: Drive, session: Session) -> None:
             raise
 
 
-async def _hold(drive: Drive) -> object:
+async def _hold(drive: Drive) -> Figure:
     """One session alternating speech and idle, beside busy workers on the group's CPUs.
 
     The group's CPU set is the one its process was pinned to; the busy workers, the
@@ -338,7 +336,7 @@ async def _hold(drive: Drive) -> object:
     }
 
 
-async def _voice(drive: Drive) -> object:
+async def _voice(drive: Drive) -> Figure:
     """One idle session and viewer through the voice command's loaded half.
 
     The line that starts the half is written once the viewer has its first frame; the
@@ -346,7 +344,7 @@ async def _voice(drive: Drive) -> object:
     over that span; the command's document and exit status are recorded as it left
     them, and what they judge is the command's.
     """
-    voice = drive.voice
+    voice = present(drive.voice)
     async with (
         drive.session(LOOK_NAMES[0]) as session,
         attached(drive.service, drive.identity, session.created) as viewer,

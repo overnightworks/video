@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Generator, Iterable
 
 type ThreadNanoseconds = dict[tuple[int, str], int]
 
@@ -39,7 +39,7 @@ def cpu_set(text: str) -> frozenset[int]:
 
 
 @contextmanager
-def busy_workers(count: int) -> Iterator[None]:
+def busy_workers(count: int) -> Generator[None]:
     """Start `count` processes that spin on the CPUs this process may use.
 
     They inherit its affinity and environment, so the group's supervision finds
@@ -70,7 +70,7 @@ def thread_count(pids: Iterable[int]) -> int:
 
 
 def _schedstat(pids: Iterable[int], field: int) -> ThreadNanoseconds:
-    found = {}
+    found: ThreadNanoseconds = {}
     for pid in pids:
         for thread in _threads(pid):
             with suppress(OSError):

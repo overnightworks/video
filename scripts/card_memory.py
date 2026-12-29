@@ -30,9 +30,10 @@ from card_record import (
 from video_service.card import CardMemory, CardReadingError
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from card_processes import Kill
+    from card_record import Figure, Json
 
 logger = logging.getLogger(__name__)
 SAMPLE_INTERVAL_SECONDS: Final = 0.5
@@ -51,8 +52,8 @@ PEAK_FIGURES: Final = (
 
 
 def peaks_of_a_failed_group(
-    cells: dict[str, object], entry: dict[str, object]
-) -> dict[str, object]:
+    cells: Mapping[str, Json], entry: Mapping[str, Figure]
+) -> dict[str, Figure]:
     """The peak figures of `entry` not measured for the failed step the cells name.
 
     No session rendered in a group whose provider failed to load or whose look was not
@@ -109,7 +110,7 @@ class Stop:
             f"floor {self.floor_mb} MiB"
         )
 
-    def record(self, kill: Kill, seconds: float) -> dict[str, object]:
+    def record(self, kill: Kill, seconds: float) -> Figure:
         """The group's entry for the stop; the seconds count a kill that ended all."""
         ended = not kill.failed and kill.processes_alive == 0
         return {
@@ -128,7 +129,7 @@ class Stop:
         }
 
 
-def _after_not_measured(reason: Reason) -> dict[str, object]:
+def _after_not_measured(reason: Reason) -> dict[str, Figure]:
     return {
         name: not_measured(reason)
         for name in (MemoryFigure.USED_AFTER, MemoryFigure.USED_AFTER_MINUS_BEFORE)
@@ -207,9 +208,9 @@ class GroupWatch:
             self.kill = end_of_group_kill()
         return self.kill
 
-    def entry(self) -> dict[str, object]:
+    def entry(self) -> dict[str, Figure]:
         """What the samples say, as the group's service entry names it."""
-        figures: dict[str, object] = {MemoryFigure.FLOOR: value_of(self.floor_mb)}
+        figures: dict[str, Figure] = {MemoryFigure.FLOOR: value_of(self.floor_mb)}
         before, least, most = self._before, self._least_free, self._most_used
         if self._before_failed:
             figures |= {
@@ -242,7 +243,7 @@ class GroupWatch:
             figures[MEMORY_STOP] = self.stop.record(self.kill, self._seconds)
         return figures
 
-    def _after_figures(self, before: int) -> dict[str, object]:
+    def _after_figures(self, before: int) -> dict[str, Figure]:
         after = self._after
         if after is None:
             return _after_not_measured(Reason.SAMPLE_FAILED)

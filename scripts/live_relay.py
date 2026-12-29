@@ -23,7 +23,7 @@ from video_client.session_wire import IceConfiguration, IceServer
 
 if TYPE_CHECKING:
     import subprocess
-    from collections.abc import Iterator
+    from collections.abc import Generator
     from pathlib import Path
 
 RELAY_PROGRAM: Final = "turnserver"
@@ -52,7 +52,7 @@ def _wait_until_relay_listens(relay: subprocess.Popen[bytes], port: int) -> None
 
 
 @contextmanager
-def running_relay(port: int, scratch: Path) -> Iterator[IceConfiguration]:
+def running_relay(port: int, scratch: Path) -> Generator[IceConfiguration]:
     """Start a TURN relay on the loopback `port`; the block's end ends it.
 
     The user and password reach the relay through a file in `scratch` that is gone
