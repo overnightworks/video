@@ -30,7 +30,8 @@ def memory() -> CardMemory | None:
 
 def limit_allocator(fraction: float) -> None:
     """Cap torch's allocator on the visible card at `fraction` of its total memory."""
-    cast("_Allocator", torch.cuda).set_per_process_memory_fraction(fraction)
+    allocator: _Allocator = cast("_Allocator", torch.cuda)
+    allocator.set_per_process_memory_fraction(fraction)
 
 
 def sleep_while_waiting() -> None:
