@@ -170,10 +170,11 @@ select = ["ALL"]
 ignore = [
     "COM812",
     "CPY001",
-    # quality judges secrets, random numbers and program paths.
+    # quality judges secrets, random numbers, program paths and prints.
     "S105",
     "S311",
     "S607",
+    "T20",
 ]
 
 [tool.ruff.lint.flake8-type-checking]

@@ -1,7 +1,5 @@
 """Fetch Lite's pinned weights and notices, each kept only at its digest."""
 
-# ruff: noqa: T201 - this command prints what it kept and what it fetched
-
 from __future__ import annotations
 
 import hashlib

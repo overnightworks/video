@@ -17,8 +17,6 @@ service when the end button is pressed, when no viewer has been attached for a m
 at SIGINT or SIGTERM and at the cap; it writes nothing but the service's log.
 """
 
-# ruff: noqa: T201 - the command reports its address and its end on the command line
-
 from __future__ import annotations
 
 import argparse
@@ -595,6 +593,11 @@ def _unforwardable(page_port: int, relay_port: int) -> tuple[str, str]:
     }.get((_bindable(page_port), _bindable(relay_port)), (f"{page} or {relay}", "one"))
 
 
+def _report_stop(line: str) -> None:
+    """Write the line of a stop that ends the group to standard error."""
+    print(line, file=sys.stderr)
+
+
 def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) -> int:
     """Serve the page until it ends; non-zero when the card or the service failed."""
     given = sys.argv[1:] if argv is None else argv
@@ -620,7 +623,7 @@ def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) ->
         # identity directory and the relay's port file, which the parent writes.
         fragment = Path(scratch) / "watch.json"
         status = _under_probe_run(
-            arguments, fragment, Supervision(stops, control, watch)
+            arguments, fragment, Supervision(stops, control, watch, _report_stop)
         )
         kill = ended_below(control, watch)
     return _outcome(status, kill_failed=kill.failed, stops=stops, watch=watch)

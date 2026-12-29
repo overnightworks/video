@@ -5,8 +5,6 @@ top records every stop and sends it on to the group, and in card mode it samples
 card and ends the group when the card's memory calls for it.
 """
 
-# ruff: noqa: T201 - the stop's line goes to standard error where it happens
-
 from __future__ import annotations
 
 import json
@@ -26,7 +24,7 @@ from card_stop import KILL_GRACE_SECONDS, STOP, STOP_SIGNALS
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from card_memory import Ender, GroupWatch, Stop
     from card_processes import Kill, ProcessControl
@@ -181,24 +179,25 @@ class Stops:
 
 @dataclass(frozen=True)
 class Supervision:
-    """How the top supervises one group: its stops, the kernel and the card watch."""
+    """How the top supervises one group: its stops, kernel, card watch and report."""
 
     stops: Stops
     control: ProcessControl
     watch: GroupWatch | None
+    report: Callable[[str], None]
 
 
-def ending(stops: Stops, control: ProcessControl, spare: int | None) -> Ender:
-    """The stop's end of the group: the mark, one line on standard error, the kill.
+def ending(supervision: Supervision, spare: int | None) -> Ender:
+    """The stop's end of the group: the mark, the report of one line, the kill.
 
     `spare` is `probe-run`'s id while it is unreaped: the kill leaves its status to the
     `Popen` that holds it.
     """
 
     def end(stop: Stop) -> Kill:
-        stops.begin_ending()
-        print(stop.line(), file=sys.stderr)
-        return end_processes_below(control, spare=spare)
+        supervision.stops.begin_ending()
+        supervision.report(stop.line())
+        return end_processes_below(supervision.control, spare=spare)
 
     return end
 
@@ -224,13 +223,12 @@ def _waited_for(
     child: subprocess.Popen[bytes], fragment: Path, supervision: Supervision
 ) -> int | None:
     """The status of `child`, which the card watch samples while it waits."""
-    stops, control = supervision.stops, supervision.control
     if supervision.watch is None:
         return child.wait()
     return supervision.watch.until_ended(
         child,
         service_exists=lambda: service_exists(fragment),
-        end=ending(stops, control, child.pid),
+        end=ending(supervision, child.pid),
     )
 
 
@@ -332,9 +330,7 @@ def started_under_probe_run(
             message = f"{tool} is not on PATH; the command does not run without it"
             raise SystemExit(message)
     watch = supervision.watch
-    if watch is not None and watch.refuse_first(
-        ending(supervision.stops, supervision.control, None)
-    ):
+    if watch is not None and watch.refuse_first(ending(supervision, None)):
         return Probed(started=False, status=None)
     if supervision.stops.recorded:
         return Probed(started=False, status=None)

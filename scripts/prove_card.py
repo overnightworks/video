@@ -11,8 +11,6 @@ and a reason for the rest; the recording and its contact sheets are written besi
 and each service's log is written there from the service's start.
 """
 
-# ruff: noqa: T201 - the command reports its result on the command line
-
 from __future__ import annotations
 
 import argparse
@@ -476,6 +474,11 @@ def _under_probe_run(
             print(f"beside it: {log}")
 
 
+def _report_stop(line: str) -> None:
+    """Write the line of a stop that ends a group to standard error."""
+    print(line, file=sys.stderr)
+
+
 def _run_group_process(
     group: _Group,
     arguments: argparse.Namespace,
@@ -495,7 +498,7 @@ def _run_group_process(
     for stopping in STOP_SIGNALS:
         signal.signal(stopping, stops.record)
     probed = _under_probe_run(
-        group, arguments, fragment, Supervision(stops, control, watch)
+        group, arguments, fragment, Supervision(stops, control, watch, _report_stop)
     )
     kill = ended_below(control, watch)
     # A stop after the handlers are back reaches the top's own handler; one before is
