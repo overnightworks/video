@@ -8,7 +8,6 @@ import os
 import subprocess
 import sys
 import uuid
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, Final
 
 import pytest
@@ -17,6 +16,7 @@ from websockets.asyncio.server import serve
 import card_drive
 import card_identity
 import card_inputs
+from card_drive import Service
 from support.prove_card_support import (
     APPEARS_WITHIN_SECONDS,
     GONE_WITHIN_SECONDS,
@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from contextlib import AbstractContextManager
     from pathlib import Path
 
-    from card_drive import Service
+    from websockets.asyncio.server import ServerConnection
 
 pytestmark = pytest.mark.integration
 
@@ -161,9 +161,11 @@ def test_a_service_that_does_not_become_ready_is_a_drive_error_and_leaves_no_pro
     ready_within: float | None,
 ) -> None:
     if ready_within is not None:
-        monkeypatch.setattr(
-            card_drive, "ready_within_seconds", lambda _looks: ready_within
-        )
+
+        def within(_look_count: int, bound: float = ready_within) -> float:
+            return bound
+
+        monkeypatch.setattr(card_drive, "ready_within_seconds", within)
     marker = uuid.uuid4().hex
     monkeypatch.setenv(MARKER, marker)
 
@@ -200,19 +202,28 @@ def test_a_viewer_offer_for_a_session_the_service_does_not_know_names_the_404(
         asyncio.run(offer)
 
 
-def test_a_session_that_does_not_start_with_session_created_is_a_drive_error() -> None:
-    async def scenario() -> None:
-        async def another_event_first(connection: object) -> None:
+class _ServiceAt(Service):
+    """A service of which a session opens at whatever listens on `port`."""
+
+    def __init__(self, port: int) -> None:
+        self.port = port
+
+
+def test_a_session_that_does_not_start_with_session_created_is_a_drive_error(
+    tmp_path: Path,
+) -> None:
+    async def scenario(identity: card_identity.Identity) -> None:
+        async def another_event_first(connection: ServerConnection) -> None:
             await connection.send(json.dumps({"type": "session.updated"}))
 
         async with serve(another_event_first, "127.0.0.1", 0) as server:
             port = server.sockets[0].getsockname()[1]
-            stand_in = SimpleNamespace(url=lambda look: f"ws://127.0.0.1:{port}/{look}")
-            identity = SimpleNamespace(headers=dict)
+            stand_in = _ServiceAt(port)
             async with card_drive.opened_session(stand_in, identity, "alpha"):
                 pytest.fail("the session opened")
 
-    opening = scenario()
+    with card_identity.throwaway_identity(tmp_path, card_drive.HOST) as identity:
+        opening = scenario(identity)
 
-    with pytest.raises(card_drive.DriveError, match=r"session\.created"):
-        asyncio.run(opening)
+        with pytest.raises(card_drive.DriveError, match=r"session\.created"):
+            asyncio.run(opening)

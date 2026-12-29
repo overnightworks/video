@@ -62,7 +62,7 @@ def _siblings() -> list[int]:
     The parse repeats card_processes' `_stat_fields` because this file runs as its own
     interpreter, without `scripts/` on its path.
     """
-    siblings = []
+    siblings: list[int] = []
     for entry in Path("/proc").iterdir():
         if not entry.name.isdigit():
             continue

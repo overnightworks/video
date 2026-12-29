@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import signal
 import time
@@ -102,7 +101,7 @@ def test_a_worker_that_outlives_its_service_ends_with_the_namespace_of_the_group
     os.kill(service, signal.SIGKILL)
 
     status, _ = run.finish(command)
-    record = json.loads(run.record.read_text())
+    record = run.recorded()
     entry = record["services"]["wire"]
 
     assert serving
@@ -282,7 +281,7 @@ def test_a_kill_that_raises_is_recorded_as_failed_and_no_later_group_starts(
     status, error = run.finish(
         _start_with(run, harness, "raise", "--dry-run", "--cells", "clear", "lag")
     )
-    record = json.loads(run.record.read_text())
+    record = run.recorded()
     entry = record["services"][LAG_SERVICE]
 
     assert status != 0
@@ -350,7 +349,7 @@ def test_a_stop_during_the_breachs_kill_is_held_and_forwarded_to_no_process(
     status, error = run.finish(
         _start_with(run, harness, "breach-stop", "--cells", "lag")
     )
-    record = json.loads(run.record.read_text())
+    record = run.recorded()
 
     assert status == 1
     assert "watchdog breach" in error
@@ -380,7 +379,7 @@ def test_a_breach_replaces_the_group_ended_of_the_cells_a_failed_cell_left_unfin
     run.write_reading(BELOW_THE_FLOOR)
 
     status, error = run.finish(command)
-    cells = json.loads(run.record.read_text())["cells"]
+    cells = run.recorded()["cells"]
 
     assert first
     assert status != 0
@@ -405,7 +404,7 @@ def test_a_kill_that_fails_on_the_breach_path_is_closed_and_the_record_is_writte
     # Its exit takes the parent-death chain to the group.
     group_follows = wait_until(lambda: run.processes() == [], GROUP_FOLLOWS_SECONDS)
     status, error = run.finish(command)
-    record = json.loads(run.record.read_text())
+    record = run.recorded()
     entry = record["services"][LAG_SERVICE]
 
     assert status != 0

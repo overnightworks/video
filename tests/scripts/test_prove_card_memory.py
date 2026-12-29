@@ -7,11 +7,10 @@ a card.
 
 from __future__ import annotations
 
-import json
 import os
 import signal
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 import pytest
 
@@ -47,6 +46,9 @@ from support.prove_card_support import (
 )
 from support.wait_support import wait_until
 
+if TYPE_CHECKING:
+    from support.record_support import Record, ServiceEntry
+
 pytestmark = pytest.mark.integration
 
 FLOOR_ARGUMENT: Final = 3000
@@ -56,11 +58,7 @@ LOADING_SECONDS: Final = 3
 KILL_BOUND_SECONDS: Final = card_processes.KILL_WITHIN_SECONDS + 1
 
 
-def _record(run: Run) -> dict:
-    return json.loads(run.record.read_text())
-
-
-def _cells_are(record: dict, reason: Reason) -> bool:
+def _cells_are(record: Record, reason: Reason) -> bool:
     return all(is_cell_not_measured(record, name, reason) for name in record["cells"])
 
 
@@ -73,7 +71,7 @@ def test_a_card_run_with_room_records_the_cards_memory_and_judges_its_lines(
     status, error = run.finish(
         run.start("--cells", "lag", "--memory-floor-mb", str(FLOOR_ARGUMENT))
     )
-    record = _record(run)
+    record = run.recorded()
     entry = record["services"][LAG_SERVICE]
 
     assert status == 0, error
@@ -108,7 +106,7 @@ def test_a_card_run_records_the_use_before_its_service_started_and_the_peak_afte
     }
 
     status, error = run.finish(run.start("--cells", "lag"))
-    entry = _record(run)["services"][LAG_SERVICE]
+    entry = run.recorded()["services"][LAG_SERVICE]
 
     assert status == 0, error
     assert entry[MemoryFigure.USED_BEFORE] == value_of(USED_MB)
@@ -123,7 +121,7 @@ def test_a_card_run_starts_its_services_on_one_compiler_home_that_is_gone_after_
     run.in_card_mode()
 
     status, error = run.finish(run.start("--cells", "clear", "lag"))
-    services = _record(run)["services"]
+    services = run.recorded()["services"]
     homes = {saw["HOME"] for saw in run.workers_saw()}
     (home,) = homes
 
@@ -188,7 +186,7 @@ def test_a_floor_of_zero_is_the_operators_choice_and_the_group_runs(run: Run) ->
     status, error = run.finish(run.start("--cells", "lag", "--memory-floor-mb", "0"))
 
     assert status == 0, error
-    assert _record(run)["services"][LAG_SERVICE][MemoryFigure.FLOOR] == value_of(0)
+    assert run.recorded()["services"][LAG_SERVICE][MemoryFigure.FLOOR] == value_of(0)
 
 
 def test_a_group_the_card_has_no_room_for_is_refused_and_nothing_of_it_starts(
@@ -198,7 +196,7 @@ def test_a_group_the_card_has_no_room_for_is_refused_and_nothing_of_it_starts(
     run.write_reading(NO_ROOM_FOR_THE_CAP)
 
     status, error = run.finish(run.start("--cells", "clear", "lag"))
-    record = _record(run)
+    record = run.recorded()
     entry = record["services"][LAG_SERVICE]
 
     assert status != 0
@@ -228,7 +226,7 @@ def test_a_first_sample_that_fails_refuses_the_group_and_names_the_failed_sample
     run.write_reading(reading)
 
     status, error = run.finish(run.start("--cells", "lag"))
-    entry = _record(run)["services"][LAG_SERVICE]
+    entry = run.recorded()["services"][LAG_SERVICE]
     stop = entry[MEMORY_STOP]
 
     assert status != 0
@@ -250,7 +248,7 @@ def test_the_floor_argument_is_what_the_refusal_judges_by(run: Run) -> None:
 
     assert status != 0
     assert str(floor) in error
-    assert _record(run)["services"][LAG_SERVICE][MEMORY_STOP]["floor_mb"] == value_of(
+    assert run.recorded()["services"][LAG_SERVICE][MEMORY_STOP]["floor_mb"] == value_of(
         floor
     )
 
@@ -264,7 +262,7 @@ def test_a_second_group_the_card_has_no_room_for_is_refused_after_the_first_ran(
     run.environment["WORKER_READING_AT_SESSION"] = NO_ROOM_FOR_THE_CAP
 
     status, error = run.finish(run.start("--cells", "clear", "lag"))
-    record = _record(run)
+    record = run.recorded()
 
     assert status != 0
     assert "refused" in error
@@ -293,9 +291,9 @@ def test_a_group_is_refused_when_the_memory_falls_before_its_service_exists(
     assert held
     assert status != 0
     assert "refused" in error
-    assert _record(run)["services"][LAG_SERVICE][MEMORY_STOP]["refused"] is True
+    assert run.recorded()["services"][LAG_SERVICE][MEMORY_STOP]["refused"] is True
     assert is_not_measured(
-        _record(run)["services"][LAG_SERVICE][MemoryFigure.USED_AFTER],
+        run.recorded()["services"][LAG_SERVICE][MemoryFigure.USED_AFTER],
         Reason.MEMORY_REFUSED,
     )
     assert run.answers_given(NO_ROOM_FOR_THE_CAP) == 1
@@ -331,7 +329,7 @@ def test_a_breach_while_the_provider_loads_ends_the_tree_and_starts_no_second_gr
     run.breach_while_loading()
 
     status, error = run.finish(run.start("--cells", "clear", "lag"))
-    record = _record(run)
+    record = run.recorded()
     entry = record["services"][LAG_SERVICE]
     stop = entry[MEMORY_STOP]
 
@@ -385,7 +383,7 @@ def test_a_breach_while_sessions_run_keeps_the_cells_finished_before_it(
     run.write_reading(reading)
 
     status, error = run.finish(command)
-    record = _record(run)
+    record = run.recorded()
     entry = record["services"]["wire"]
 
     assert first
@@ -441,7 +439,7 @@ def test_a_dry_run_records_the_memory_figures_as_not_measured_and_samples_no_car
     run: Run,
 ) -> None:
     status, error = run.finish(run.start("--dry-run", "--cells", "lag"))
-    entry = _record(run)["services"][LAG_SERVICE]
+    entry = run.recorded()["services"][LAG_SERVICE]
 
     assert status == 0, error
     assert all(is_not_measured(entry[name], Reason.NO_CARD) for name in MEMORY_FIGURES)
@@ -449,7 +447,7 @@ def test_a_dry_run_records_the_memory_figures_as_not_measured_and_samples_no_car
     assert not run.nvidia_smi_log.exists()
 
 
-def _unmeasured_for(entry: dict, reason: Reason) -> bool:
+def _unmeasured_for(entry: ServiceEntry, reason: Reason) -> bool:
     """Whether the start (line and value kept) and the peaks are not measured."""
     start = entry["start_to_ready_ms"]
     return (
@@ -475,7 +473,7 @@ def test_a_provider_that_fails_to_load_ends_its_group_before_its_first_cell(
     run.fail_the_load_of(LAG_SERVICE)
 
     status, error = run.finish(run.start("--cells", "clear", "lag"))
-    record = _record(run)
+    record = run.recorded()
     entry = record["services"][LAG_SERVICE]
 
     assert status != 0
@@ -504,7 +502,7 @@ def test_a_provider_that_fails_to_load_in_a_later_group_keeps_the_cells_before_i
     run.fail_the_load_of("wire")
 
     status, error = run.finish(run.start("--cells", "clear", "lag"))
-    record = _record(run)
+    record = run.recorded()
 
     assert status != 0
     assert "provider_failed" in _ended_by_a_step(error, "wire")
@@ -530,7 +528,7 @@ def test_a_swept_value_whose_load_fails_has_no_outcome_and_ends_the_later_groups
     status, error = run.finish(
         run.start("--cells", "clear", "lag", "--lag-ms", "2000", "1000")
     )
-    record = _record(run)
+    record = run.recorded()
     lag = record["cells"]["lag"]
 
     assert status != 0
@@ -554,7 +552,7 @@ def test_a_look_that_is_not_prepared_ends_its_group_naming_the_look_and_the_reas
     run.fail_the_preparation_of(look)
 
     status, error = run.finish(run.start("--cells", "clear", "lag"))
-    record = _record(run)
+    record = run.recorded()
     entry = record["services"][LAG_SERVICE]
     prepared = {
         preparation["look"]["value"]: preparation["outcome"]["value"]
@@ -582,7 +580,7 @@ def test_a_provider_root_without_the_worker_ends_the_group_as_a_failed_load(
     run.without_worker()
 
     status, error = run.finish(run.start("--cells", "lag"))
-    record = _record(run)
+    record = run.recorded()
 
     assert status != 0
     assert "provider_failed" in _ended_by_a_step(error, LAG_SERVICE)
