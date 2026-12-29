@@ -61,11 +61,23 @@ sha256 = "0f3a...64 lowercase hex characters"
 - CONFIG-5: Each prefix of `VIDEO_LOOK_SOURCES` is http or https with a lowercase host,
 no user, query or fragment, and a path that starts and ends with `/`, holds only ASCII
 letters, digits and `-._~/` and has no empty, `.` or `..` segment. At start each look's
-image is fetched once, only from a URL under such a prefix, without following a redirect.
-It is kept when its sha256 is the file's, it is within `VIDEO_LOOK_MAX_BYTES` and, by its
-header, `VIDEO_LOOK_MAX_PIXELS`, and it decodes as PNG, JPEG or WebP. A look that fails a
-check, or that the provider refuses, stays not ready in health and is logged with its
-`reason`; the other looks serve.
+image is fetched once, only from a URL under such a prefix. One redirect (301, 302, 303,
+307 or 308) is followed, to an address that itself lies under such a prefix; unlike a look's
+URL it may carry a query, as a signed address does. A redirect to any other address is
+refused `source_not_allowed` and that address is not asked; a second redirect, or one whose
+target is missing or cannot be read or sent, is refused `fetch_failed`. The image is kept
+when its sha256 is the file's, it is within `VIDEO_LOOK_MAX_BYTES` and, by its header,
+`VIDEO_LOOK_MAX_PIXELS`, and it decodes as PNG, JPEG or WebP. A look that fails a check, or
+that the provider refuses, stays not ready in health and is logged with its `reason`; the
+other looks serve.
+
+A GitHub release asset answers with a redirect to GitHub's asset host, so it needs two
+prefixes:
+
+```sh
+VIDEO_LOOK_SOURCES='["https://github.com/<owner>/<repository>/releases/download/<tag>/",
+  "https://release-assets.githubusercontent.com/github-production-release-asset/"]'
+```
 
 ## Caller file
 

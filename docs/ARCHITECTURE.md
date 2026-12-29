@@ -115,8 +115,11 @@ and judges the root's floor in `pyproject.toml`.
 
 **Trust.**
 - The look file, the caller file and `VIDEO_LOOK_SOURCES` are the operator's. The look
-  source is not trusted: its bytes are bounded input (size, digest, format, pixels) and a
-  redirect is never followed, so an allowed host cannot send the service to another.
+  source is not trusted: its bytes are bounded input (size, digest, format, pixels). One
+  redirect is followed, only to an address under an allowed prefix and without reading the
+  redirect's body, so an allowed host cannot send the service to a host the operator did
+  not allow. It can choose the path and query of one GET under any allowed prefix, so each
+  prefix is one that may be asked with any query.
 - A session needs two tokens from the configured issuer for the service's own audience;
   the person must be in exactly the service group and the app's group, and the app must be
   registered. The issuer's keys are fetched over https on demand; an issuer that cannot be

@@ -1,8 +1,8 @@
 """The looks the service offers: the look file and each look's image, fetched once.
 
-An image is fetched from an allowed source, kept only when its sha256 matches, and
-decoded under a pixel cap. Nothing here runs during a session: the service fetches
-at start and never again.
+An image is fetched from an allowed source, over one redirect at most and only to an
+allowed source again, kept only when its sha256 matches, and decoded under a pixel cap.
+Nothing here runs during a session: the service fetches at start and never again.
 """
 
 from __future__ import annotations
@@ -10,12 +10,14 @@ from __future__ import annotations
 import hashlib
 import io
 import re
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from enum import StrEnum
+from http import HTTPStatus
 from http.client import HTTPException
 from typing import IO, TYPE_CHECKING, Annotated, Final, override
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from PIL import Image
 from pydantic import (
@@ -38,6 +40,15 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _FETCH_SECONDS: Final = 30
+_REDIRECTS: Final = frozenset(
+    {
+        HTTPStatus.MOVED_PERMANENTLY,
+        HTTPStatus.FOUND,
+        HTTPStatus.SEE_OTHER,
+        HTTPStatus.TEMPORARY_REDIRECT,
+        HTTPStatus.PERMANENT_REDIRECT,
+    }
+)
 _IMAGE_FORMATS: Final = ("PNG", "JPEG", "WEBP")
 _WEBP_HEADER_BYTES: Final = 30
 _VP8_SIGNATURE: Final = b"\x9d\x01\x2a"
@@ -141,23 +152,24 @@ class LookLimits:
     max_pixels: int
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """A redirect leaves the allowed source, so it is an error answer."""
+class _RedirectsUnfollowed(urllib.request.HTTPRedirectHandler):
+    """A redirect stays an error answer, its target unparsed and its body unread."""
 
     @override
-    def redirect_request(
+    def http_error_302(
         self,
         req: urllib.request.Request,
         fp: IO[bytes],
         code: int,
         msg: str,
         headers: HTTPMessage,
-        newurl: str,
     ) -> None:
         return None
 
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
 
-_OPENER: Final = urllib.request.build_opener(_NoRedirect)
+
+_OPENER: Final = urllib.request.build_opener(_RedirectsUnfollowed)
 
 
 def _under_a_source(url: str, sources: Sequence[str]) -> bool:
@@ -169,14 +181,40 @@ def _under_a_source(url: str, sources: Sequence[str]) -> bool:
     )
 
 
-def _fetch(url: str, max_bytes: int) -> bytes:
+def _redirect_target(url: str, location: str | None, sources: Sequence[str]) -> str:
+    """Where the redirect of `url` to `location` leads, or `LookRefusedError`."""
+    if not location:
+        raise LookRefusedError(LookFailure.FETCH_FAILED)
+    target = urljoin(url, location)
+    # A signed address carries a query. The fragment is looked for in `location`,
+    # since `urljoin` drops an empty one.
+    if "#" in location or not _under_a_source(target.partition("?")[0], sources):
+        raise LookRefusedError(LookFailure.SOURCE_NOT_ALLOWED)
+    return target
+
+
+def _get(url: str, max_bytes: int) -> bytes:
+    # The URL lies under an allowed source, and those are http or https.
+    with _OPENER.open(url, timeout=_FETCH_SECONDS) as response:
+        return response.read(max_bytes + 1)
+
+
+def _fetch(url: str, limits: LookLimits) -> bytes:
+    # A `ValueError` is a target that cannot be read or sent. No cause is chained: it
+    # quotes the target, whose query is a signature.
     try:
-        # The URL lies under an allowed source, and those are http or https.
-        with _OPENER.open(url, timeout=_FETCH_SECONDS) as response:
-            body = response.read(max_bytes + 1)
-    except OSError, HTTPException:
+        try:
+            body = _get(url, limits.max_bytes)
+        except urllib.error.HTTPError as answer:
+            answer.close()
+            if answer.code not in _REDIRECTS:
+                raise
+            location = answer.headers.get("Location")
+            target = _redirect_target(url, location, limits.sources)
+            body = _get(target, limits.max_bytes)
+    except OSError, HTTPException, ValueError:
         raise LookRefusedError(LookFailure.FETCH_FAILED) from None
-    if len(body) > max_bytes:
+    if len(body) > limits.max_bytes:
         raise LookRefusedError(LookFailure.TOO_LARGE)
     return body
 
@@ -225,7 +263,7 @@ def fetch_image(source: LookSource, limits: LookLimits) -> DecodedImage:
     """The decoded image of `source`, or `LookRefusedError` for the check it failed."""
     if not _under_a_source(source.url, limits.sources):
         raise LookRefusedError(LookFailure.SOURCE_NOT_ALLOWED)
-    data = _fetch(source.url, limits.max_bytes)
+    data = _fetch(source.url, limits)
     if hashlib.sha256(data).hexdigest() != source.sha256:
         raise LookRefusedError(LookFailure.DIGEST_MISMATCH)
     return decode_image(data, limits.max_pixels)
