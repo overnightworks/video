@@ -1,8 +1,0 @@
-claim_id = "e84ae0bfecb24c3c848466ab32f42b06"
-agent = "Claude 28fd814a-8fb8-4c84-b78e-7e5d5a147219"
-role = "builder"
-base = "5df519034e58035804736a12c58c4383559b748c"
-branch = "claude/issue-368-script-tests-strict"
-scope = ["docs/ARCHITECTURE.md", "pyproject.toml", "tests/scripts", "tests/support"]
-opened_commit = "0153110438abc4dffd76ec61c8d2124c505a0ca8"
-whole_reason = "The modules share two supports and one way to read a record, so they are typed together."
