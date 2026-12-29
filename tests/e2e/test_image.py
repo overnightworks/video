@@ -24,11 +24,12 @@ from video_provider_flashhead_lite.upstream import PINNED_FILES
 from support.image_support import (
     HEALTH,
     PORT,
-    RUN_AS_THE_DEPLOYMENT,
     container,
     docker,
     events,
+    image_environment,
     logs_of,
+    run_as_the_deployment,
     wait_for_event,
 )
 from video_client.wire import (
@@ -216,11 +217,10 @@ def configuration(image: str) -> _ImageConfiguration:
 
 
 @pytest.fixture(scope="module")
-def provider_python(configuration: _ImageConfiguration) -> str:
+def provider_python(image: str) -> str:
     """The provider's own interpreter, beside the worker the service looks for."""
-    environment = dict(entry.split("=", 1) for entry in configuration.environment)
     worker = worker_executable(
-        ProviderName.FLASHHEAD_LITE, Path(environment[_PROVIDER_ROOT_ENV])
+        ProviderName.FLASHHEAD_LITE, Path(image_environment(image)[_PROVIDER_ROOT_ENV])
     )
     return str(worker.parent / "python")
 
@@ -238,7 +238,7 @@ def _run(
     return docker(
         "run",
         "--rm",
-        *RUN_AS_THE_DEPLOYMENT,
+        *run_as_the_deployment(image),
         *environment,
         image,
         *command,

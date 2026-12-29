@@ -1,8 +1,8 @@
 """Starting the built image as the deployment starts it, for the image tests.
 
-Every container runs with a read-only root, `/tmp` writable and executable, no
-capability, no new privilege and no network; `container` removes what it starts when
-its block ends.
+Every container runs with a read-only root, the image's `TMPDIR` writable and
+executable, no capability, no new privilege and no network; `container` removes what it
+starts when its block ends.
 """
 
 from __future__ import annotations
@@ -26,17 +26,6 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-RUN_AS_THE_DEPLOYMENT: Final = (
-    "--read-only",
-    "--tmpfs",
-    "/tmp:exec",  # noqa: S108 - the container's own memory-backed directory
-    "--cap-drop",
-    "ALL",
-    "--security-opt",
-    "no-new-privileges",
-    "--network",
-    "none",
-)
 CALLER_DIRECTORY: Final = "/run/callers"
 PORT: Final = Settings.model_fields["port"].default
 POLL_SECONDS: Final = 1.0
@@ -73,6 +62,29 @@ def docker(*arguments: str, timeout: float = 60.0) -> subprocess.CompletedProces
         text=True,
         timeout=timeout,
         check=False,
+    )
+
+
+def image_environment(image: str) -> dict[str, str]:
+    """The environment variables the image declares."""
+    inspected = docker("image", "inspect", "--format", "{{json .Config.Env}}", image)
+    assert inspected.returncode == 0, inspected.stderr
+    return dict(entry.split("=", 1) for entry in json.loads(inspected.stdout))
+
+
+def run_as_the_deployment(image: str) -> tuple[str, ...]:
+    """The `docker run` flags that confine `image` as its deployment does."""
+    return (
+        "--read-only",
+        "--tmpfs",
+        # The container's own memory-backed directory.
+        f"{image_environment(image)['TMPDIR']}:exec",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--network",
+        "none",
     )
 
 
@@ -120,7 +132,7 @@ def container(
             "--detach",
             "--name",
             name,
-            *RUN_AS_THE_DEPLOYMENT,
+            *run_as_the_deployment(image),
             *(("--gpus", "all") if with_card else ()),
             "--volume",
             f"{caller_file.parent}:{CALLER_DIRECTORY}:ro",
