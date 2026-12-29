@@ -17,8 +17,6 @@ service when the end button is pressed, when no viewer has been attached for a m
 at SIGINT or SIGTERM and at the cap; it writes nothing but the service's log.
 """
 
-# ruff: noqa: T201 - the command reports its address and its end on the command line
-
 from __future__ import annotations
 
 import argparse
@@ -71,11 +69,13 @@ from card_record import FREE_MEMORY_LINE
 from card_stop import STOP, STOP_SIGNALS
 from card_supervision import (
     CHILD_MARKER,
+    GroupScript,
     Stops,
     Supervision,
     become_subreaper,
     begun_child,
     checked_fragment,
+    child_arguments,
     child_began,
     compiler_home,
     ended_below,
@@ -539,9 +539,7 @@ def _under_probe_run(
     """
     page_port, relay_port = free_loopback_ports(2)
     relay_port_file(fragment).write_text(str(relay_port))
-    tail = [
-        sys.executable,
-        str(Path(__file__).resolve()),
+    options = [
         "--log",
         str(arguments.log),
         "--fragment",
@@ -558,7 +556,11 @@ def _under_probe_run(
         *(["--dry-run"] if arguments.dry_run else []),
     ]
     status = started_under_probe_run(
-        tail, GROUP_NAME, fragment, supervision, (page_port, relay_port)
+        GroupScript(Path(__file__).resolve(), options),
+        GROUP_NAME,
+        fragment,
+        supervision,
+        (page_port, relay_port),
     ).status
     if status not in {0, None, *PROBE_RUN_UNSTARTED_STATUSES} and not (
         child_began(fragment) or supervision.stops.recorded
@@ -591,10 +593,17 @@ def _unforwardable(page_port: int, relay_port: int) -> tuple[str, str]:
     }.get((_bindable(page_port), _bindable(relay_port)), (f"{page} or {relay}", "one"))
 
 
+def _report_stop(line: str) -> None:
+    """Write the line of a stop that ends the group to standard error."""
+    print(line, file=sys.stderr)
+
+
 def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) -> int:
     """Serve the page until it ends; non-zero when the card or the service failed."""
-    arguments = _arguments(sys.argv[1:] if argv is None else argv)
-    if os.environ.get(CHILD_MARKER) == GROUP_NAME:
+    given = sys.argv[1:] if argv is None else argv
+    in_group = os.environ.get(CHILD_MARKER) == GROUP_NAME
+    arguments = _arguments(child_arguments(given) if in_group else given)
+    if in_group:
         return _child(arguments)
     _checked(arguments)
     if not arguments.dry_run:
@@ -614,7 +623,7 @@ def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) ->
         # identity directory and the relay's port file, which the parent writes.
         fragment = Path(scratch) / "watch.json"
         status = _under_probe_run(
-            arguments, fragment, Supervision(stops, control, watch)
+            arguments, fragment, Supervision(stops, control, watch, _report_stop)
         )
         kill = ended_below(control, watch)
     return _outcome(status, kill_failed=kill.failed, stops=stops, watch=watch)

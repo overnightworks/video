@@ -216,16 +216,16 @@ class Service:
             process.wait()
         return in_time
 
+    # The two URLs write the loopback address out instead of `HOST`, because SonarCloud
+    # exempts plain HTTP on it only where it reads the literal.
     @property
     def base_url(self) -> str:
         """The service's HTTP origin."""
-        # The service speaks plain HTTP on the loopback address and has no TLS.
-        return f"http://{HOST}:{self.port}"  # NOSONAR(S5332)
+        return f"http://127.0.0.1:{self.port}"
 
     def url(self, look: str) -> str:
         """The session upgrade of `look`."""
-        # The service speaks plain HTTP on the loopback address and has no TLS.
-        origin = f"ws://{HOST}:{self.port}"  # NOSONAR(S5332)
+        origin = f"ws://127.0.0.1:{self.port}"
         return f"{origin}{SESSIONS_PATH}?{LOOK_PARAM}={look}"
 
 

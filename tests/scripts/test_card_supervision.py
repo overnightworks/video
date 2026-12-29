@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import json
 import tempfile
@@ -9,7 +10,18 @@ from pathlib import Path
 
 import pytest
 
-from card_supervision import write_fragment, write_replacing
+import prove_card
+from card_memory import Stop
+from card_processes import KERNEL
+from card_record import StopReason
+from card_supervision import (
+    CHILD_MARKER,
+    Stops,
+    Supervision,
+    ending,
+    write_fragment,
+    write_replacing,
+)
 
 
 def test_a_fragment_is_whole_or_absent_when_its_rename_is_interrupted(
@@ -75,3 +87,36 @@ def test_a_fragment_outside_a_scratch_directory_ends_the_command_before_it_write
 
     assert "fragment" in str(ended.value)
     assert not list(tmp_path.iterdir())
+
+
+def test_an_argument_list_outside_a_scratch_directory_ends_the_group_before_it_is_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(CHILD_MARKER, "wire")
+    with pytest.raises(SystemExit) as ended:
+        prove_card.main(["/etc/fragment.arguments"])
+
+    assert "argument list" in str(ended.value)
+    assert "\n" not in str(ended.value)
+
+
+def test_a_stop_is_reported_before_the_kill_reads_the_kernel() -> None:
+    happened: list[str] = []
+
+    def listed() -> list[int]:
+        happened.append("the kill read the kernel")
+        return []
+
+    stop = Stop(
+        StopReason.BELOW_FLOOR, refused=False, memory=None, cap_mb=2, floor_mb=1
+    )
+    supervision = Supervision(
+        Stops(),
+        dataclasses.replace(KERNEL, list_processes=listed),
+        watch=None,
+        report=happened.append,
+    )
+
+    ending(supervision, spare=None)(stop)
+
+    assert happened == [stop.line(), "the kill read the kernel"]

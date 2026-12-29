@@ -114,7 +114,8 @@ VIDEO_IMAGE=<image> VIDEO_CARD_MEMORY_MB=7168 \
   probe-run uv run --locked pytest -q -m image_card tests/e2e/test_image_card.py
 ```
 
-`scripts/pull_image.py` logs in to ghcr as your gh login inside a temporary `DOCKER_CONFIG`
+`scripts/pull_image.py` takes a ghcr.io image with its tag or digest. It logs in to ghcr as
+your gh login inside a temporary `DOCKER_CONFIG`
 that it removes when it ends, so the login lives only for that run and your
 `~/.docker` stays untouched.
 

@@ -5,8 +5,6 @@ version the check only requires that they agree, which the default test run
 does on every pull request.
 """
 
-# ruff: noqa: T201 - the release workflow reads this command's output
-
 from __future__ import annotations
 
 import json

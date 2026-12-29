@@ -68,7 +68,7 @@ def test_only_the_looks_asked_for_are_in_the_looks_file(tmp_path: Path) -> None:
 
 
 def test_every_group_is_given_the_look_image_and_the_run_ends_well(run: Run) -> None:
-    face = run.directory / "face.webp"
+    face = run.directory / "a face.webp"
     face.write_bytes(picture(32, 24, fmt="WEBP").data)
 
     status, error = run.finish(
@@ -76,9 +76,12 @@ def test_every_group_is_given_the_look_image_and_the_run_ends_well(run: Run) -> 
     )
 
     assert status == 0, error
-    calls = run.probe_run_log.read_text().splitlines()
-    assert len(calls) > 1
-    assert all(f"--look-image {face}" in call for call in calls)
+    groups = run.group_options()
+    assert len(groups) > 1
+    assert all(
+        options[options.index("--look-image") + 1] == str(face) for options in groups
+    )
+    assert "--look-image" not in run.probe_run_log.read_text()
 
 
 def _no_such_image(run: Run) -> Path:

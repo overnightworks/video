@@ -24,11 +24,12 @@ from video_provider_flashhead_lite.upstream import PINNED_FILES
 from support.image_support import (
     HEALTH,
     PORT,
-    RUN_AS_THE_DEPLOYMENT,
     container,
     docker,
     events,
+    image_environment,
     logs_of,
+    run_as_the_deployment,
     wait_for_event,
 )
 from video_client.wire import (
@@ -159,7 +160,6 @@ class _ImageConfiguration(_Model):
     model_config = ConfigDict(extra="ignore", frozen=True, populate_by_name=True)
 
     user: str = Field(alias="User")
-    environment: list[str] = Field(alias="Env")
     healthcheck: object | None = Field(default=None, alias="Healthcheck")
 
 
@@ -209,18 +209,17 @@ class _Answer(_Model):
 
 @pytest.fixture(scope="module")
 def configuration(image: str) -> _ImageConfiguration:
-    """What the image declares: its user, its environment, its health check."""
+    """What the image declares: its user and its health check."""
     inspected = docker("image", "inspect", image)
     assert inspected.returncode == 0, inspected.stderr
     return _ImageConfiguration.model_validate(json.loads(inspected.stdout)[0]["Config"])
 
 
 @pytest.fixture(scope="module")
-def provider_python(configuration: _ImageConfiguration) -> str:
+def provider_python(image: str) -> str:
     """The provider's own interpreter, beside the worker the service looks for."""
-    environment = dict(entry.split("=", 1) for entry in configuration.environment)
     worker = worker_executable(
-        ProviderName.FLASHHEAD_LITE, Path(environment[_PROVIDER_ROOT_ENV])
+        ProviderName.FLASHHEAD_LITE, Path(image_environment(image)[_PROVIDER_ROOT_ENV])
     )
     return str(worker.parent / "python")
 
@@ -238,7 +237,7 @@ def _run(
     return docker(
         "run",
         "--rm",
-        *RUN_AS_THE_DEPLOYMENT,
+        *run_as_the_deployment(image),
         *environment,
         image,
         *command,
@@ -278,9 +277,9 @@ def _answer(service: str, method: str, path: str) -> _Answer:
 
 
 def test_the_image_declares_a_numeric_non_root_user_and_no_deployment_setting(
-    configuration: _ImageConfiguration,
+    image: str, configuration: _ImageConfiguration
 ) -> None:
-    names = {entry.split("=", 1)[0] for entry in configuration.environment}
+    names = set(image_environment(image))
 
     assert configuration.user.isdecimal()
     assert int(configuration.user) != 0

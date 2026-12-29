@@ -228,12 +228,14 @@ def test_each_group_runs_under_probe_run_with_its_kill_grace_and_cap(
     calls = dry_run[0].probe_run_log.read_text().splitlines()
 
     assert len(calls) == len(CELLS_BY_GROUP)
-    for call, cells in zip(calls, CELLS_BY_GROUP.values(), strict=True):
+    for call, options, cells in zip(
+        calls, dry_run[0].group_options(), CELLS_BY_GROUP.values(), strict=True
+    ):
         arguments = call.split()
         assert arguments[0] == "-k"
         assert arguments[1].isdigit()
         assert arguments[2].isdigit()
-        assert arguments[arguments.index("--cells") + 1 :][: len(cells)] == cells
+        assert options[options.index("--cells") + 1 :][: len(cells)] == cells
 
 
 def test_without_probe_run_on_the_path_the_command_refuses_and_names_it(

@@ -25,6 +25,7 @@ pytestmark = pytest.mark.integration
 
 PULL_IMAGE: Final = COMMAND.with_name("pull_image.py")
 IMAGE: Final = "ghcr.io/example/video:1.2.3"
+DIGEST_IMAGE: Final = f"ghcr.io/example/video@sha256:{'0' * 64}"
 CREDENTIAL: Final = "ghp_secret-token-value"
 LOGIN: Final = "octocat"
 
@@ -115,10 +116,10 @@ class Pull:
         self.environment["STAND_IN_HELD"] = str(self.held)
         self.environment["STAND_IN_HOLD"] = str(self.hold)
 
-    def start(self) -> subprocess.Popen[str]:
-        """Start the command for the image, with its output piped."""
+    def start(self, *arguments: str) -> subprocess.Popen[str]:
+        """Start the command for `arguments`, the image by default, its output piped."""
         return subprocess.Popen(  # noqa: S603 - this checkout's interpreter and script
-            [sys.executable, str(PULL_IMAGE), IMAGE],
+            [sys.executable, str(PULL_IMAGE), *(arguments or (IMAGE,))],
             env=self.environment,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -162,17 +163,18 @@ def pull(tmp_path: Path) -> Iterator[Pull]:
     prepared.release_the_pull()
 
 
+@pytest.mark.parametrize("image", [IMAGE, DIGEST_IMAGE], ids=["a tag", "a digest"])
 def test_a_pull_logs_in_and_pulls_inside_one_directory_that_is_gone_afterwards(
-    pull: Pull,
+    pull: Pull, image: str
 ) -> None:
-    command = pull.start()
+    command = pull.start(image)
     output, error = command.communicate(timeout=ENDS_WITHIN_SECONDS)
 
     login, pulled = pull.docker_calls()
     assert command.returncode == 0
     assert login.argv == ["login", "ghcr.io", "-u", LOGIN, "--password-stdin"]
     assert login.stdin == CREDENTIAL
-    assert pulled.argv == ["pull", IMAGE]
+    assert pulled.argv == ["pull", image]
     assert login.config == pulled.config
     assert login.config not in {str(pull.home / ".docker"), str(pull.operator_config)}
     assert login.mode == stat.S_IRWXU
@@ -205,6 +207,45 @@ def test_a_failed_step_ends_with_one_line_naming_it_and_leaves_nothing(
     assert step in error
     assert CREDENTIAL not in output + error
     assert len(pull.docker_calls()) == calls
+    pull.assert_untouched()
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        "example/video:1.2.3",
+        "docker.io/example/video:1.2.3",
+        "ghcr.io.example.com/video:1.2.3",
+        "ghcr.io/example/video",
+        "--all-tags",
+        "ghcr.io/example/video:1.2.3\n--all-tags",
+        "ghcr.io/-a:1",
+        "ghcr.io/a/../b:1",
+        "ghcr.io/a/b:-x",
+    ],
+    ids=[
+        "no registry",
+        "another registry",
+        "a look-alike registry",
+        "neither tag nor digest",
+        "an option",
+        "a second line",
+        "a part that begins with a separator",
+        "a part of dots alone",
+        "a tag that begins with a hyphen",
+    ],
+)
+def test_anything_but_a_ghcr_image_ends_with_one_line_before_the_login(
+    pull: Pull, image: str
+) -> None:
+    command = pull.start("--", image)
+    output, error = command.communicate(timeout=ENDS_WITHIN_SECONDS)
+
+    assert command.returncode != 0
+    assert len(error.splitlines()) == 1
+    assert repr(image) in error
+    assert CREDENTIAL not in output + error
+    assert pull.docker_calls() == []
     pull.assert_untouched()
 
 

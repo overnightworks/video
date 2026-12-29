@@ -5,8 +5,6 @@ top records every stop and sends it on to the group, and in card mode it samples
 card and ends the group when the card's memory calls for it.
 """
 
-# ruff: noqa: T201 - the stop's line goes to standard error where it happens
-
 from __future__ import annotations
 
 import json
@@ -26,7 +24,7 @@ from card_stop import KILL_GRACE_SECONDS, STOP, STOP_SIGNALS
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from card_memory import Ender, GroupWatch, Stop
     from card_processes import Kill, ProcessControl
@@ -57,6 +55,11 @@ def voice_file(fragment: Path) -> Path:
     return fragment.with_suffix(".voice")
 
 
+def child_arguments_file(fragment: Path) -> Path:
+    """Where the group's starter leaves the options the group's process takes."""
+    return fragment.with_suffix(".arguments")
+
+
 def compiler_home(run_directory: Path) -> Path:
     """The run's one compiler home, in the temporary directory every group shares."""
     return run_directory / "compiler-home"
@@ -71,27 +74,32 @@ class Fragment(TypedDict, total=False):
     files: list[str]
 
 
-def checked_fragment(arguments: argparse.Namespace) -> None:
-    """Keep the parsed `--fragment` as a file in the parent's own scratch directory.
+def scratch_file(named: str | Path, role: str) -> Path:
+    """`named` as a file in the parent's own scratch directory, or one line.
 
     The parent makes that directory with `tempfile.TemporaryDirectory`, so a path
     elsewhere, the temporary root itself, or one that climbs out of it is not the
-    parent's and ends the process with one line before anything is written. No
-    `--fragment` named, none kept.
+    parent's and ends the process before anything is read or written.
     """
-    if arguments.fragment is None:
-        return
-    path = Path(arguments.fragment).resolve()
+    path = Path(named).resolve()
     directory = path.parent
     temporary_root = Path(tempfile.gettempdir()).resolve()
     if directory != temporary_root and directory.is_relative_to(temporary_root):
-        arguments.fragment = path
-        return
-    message = (
-        f"the fragment {arguments.fragment} is not a file in a temporary scratch "
-        "directory"
-    )
+        return path
+    message = f"the {role} {named} is not a file in a temporary scratch directory"
     raise SystemExit(message)
+
+
+def checked_fragment(arguments: argparse.Namespace) -> None:
+    """Keep the parsed `--fragment` as a scratch file; none named, none kept."""
+    if arguments.fragment is not None:
+        arguments.fragment = scratch_file(arguments.fragment, "fragment")
+
+
+def child_arguments(argv: Sequence[str]) -> list[str]:
+    """The options the group's starter left in the one file `argv` names."""
+    (named,) = argv
+    return json.loads(scratch_file(named, "argument list").read_text())
 
 
 def write_replacing(path: Path, text: str) -> None:
@@ -171,24 +179,25 @@ class Stops:
 
 @dataclass(frozen=True)
 class Supervision:
-    """How the top supervises one group: its stops, the kernel and the card watch."""
+    """How the top supervises one group: its stops, kernel, card watch and report."""
 
     stops: Stops
     control: ProcessControl
     watch: GroupWatch | None
+    report: Callable[[str], None]
 
 
-def ending(stops: Stops, control: ProcessControl, spare: int | None) -> Ender:
-    """The stop's end of the group: the mark, one line on standard error, the kill.
+def ending(supervision: Supervision, spare: int | None) -> Ender:
+    """The stop's end of the group: the mark, the report of one line, the kill.
 
     `spare` is `probe-run`'s id while it is unreaped: the kill leaves its status to the
     `Popen` that holds it.
     """
 
     def end(stop: Stop) -> Kill:
-        stops.begin_ending()
-        print(stop.line(), file=sys.stderr)
-        return end_processes_below(control, spare=spare)
+        supervision.stops.begin_ending()
+        supervision.report(stop.line())
+        return end_processes_below(supervision.control, spare=spare)
 
     return end
 
@@ -214,13 +223,12 @@ def _waited_for(
     child: subprocess.Popen[bytes], fragment: Path, supervision: Supervision
 ) -> int | None:
     """The status of `child`, which the card watch samples while it waits."""
-    stops, control = supervision.stops, supervision.control
     if supervision.watch is None:
         return child.wait()
     return supervision.watch.until_ended(
         child,
         service_exists=lambda: service_exists(fragment),
-        end=ending(stops, control, child.pid),
+        end=ending(supervision, child.pid),
     )
 
 
@@ -228,8 +236,7 @@ def _started(command: list[str], group: str) -> subprocess.Popen[bytes]:
     """`command` started as the group's process, marked with the group."""
     # No `with`: its exit waits for `probe-run` without a bound, and a kill that failed
     # leaves it alive. The command's own exit then takes the parent-death chain to it.
-    # The operator names the audio path that the command passes on.
-    return subprocess.Popen(  # NOSONAR(S8705)  # noqa: S603 - probe-run and this python
+    return subprocess.Popen(  # noqa: S603 - probe-run and this python
         command, env={**os.environ, CHILD_MARKER: group}
     )
 
@@ -293,17 +300,25 @@ class Probed(NamedTuple):
     status: int | None
 
 
+class GroupScript(NamedTuple):
+    """What a group's process runs: a script and the options it takes."""
+
+    script: Path
+    options: Sequence[str]
+
+
 def started_under_probe_run(
-    tail: list[str],
+    process: GroupScript,
     group: str,
     fragment: Path,
     supervision: Supervision,
     forwarded_ports: Sequence[int] = (),
 ) -> Probed:
-    """Run `tail` as the group's process under `probe-run`: its start and status.
+    """Run `process` as the group's process under `probe-run`: its start and status.
 
-    `forwarded_ports` are the loopback ports that `probe-run` forwards from the host to
-    the group's process, which binds them.
+    Its command line names only the file that holds its options, which it reads with
+    `child_arguments`. `forwarded_ports` are the loopback ports that `probe-run`
+    forwards from the host to the group's process, which binds them.
 
     A card-mode group the card has no room for is refused before `probe-run` starts, and
     so is a group after a stop that arrived before it: nothing would forward that stop,
@@ -315,20 +330,22 @@ def started_under_probe_run(
             message = f"{tool} is not on PATH; the command does not run without it"
             raise SystemExit(message)
     watch = supervision.watch
-    if watch is not None and watch.refuse_first(
-        ending(supervision.stops, supervision.control, None)
-    ):
+    if watch is not None and watch.refuse_first(ending(supervision, None)):
         return Probed(started=False, status=None)
     if supervision.stops.recorded:
         return Probed(started=False, status=None)
     forwarding = [part for port in forwarded_ports for part in ("-p", str(port))]
+    arguments_file = child_arguments_file(fragment)
+    write_replacing(arguments_file, json.dumps(list(process.options)))
     command = [
         PROBE_RUN,
         "-k",
         str(KILL_GRACE_SECONDS),
         str(CAP_SECONDS),
         *forwarding,
-        *tail,
+        sys.executable,
+        str(process.script),
+        str(arguments_file),
     ]
     return Probed(started=True, status=run_child(command, group, fragment, supervision))
 

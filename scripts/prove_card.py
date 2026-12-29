@@ -11,8 +11,6 @@ and a reason for the rest; the recording and its contact sheets are written besi
 and each service's log is written there from the service's start.
 """
 
-# ruff: noqa: T201 - the command reports its result on the command line
-
 from __future__ import annotations
 
 import argparse
@@ -70,12 +68,14 @@ from card_record import (
 from card_stop import STOP, STOP_SIGNALS
 from card_supervision import (
     CHILD_MARKER,
+    GroupScript,
     Probed,
     Stops,
     Supervision,
     become_subreaper,
     begun_child,
     checked_fragment,
+    child_arguments,
     compiler_home,
     ended_below,
     read_fragment,
@@ -442,9 +442,7 @@ def _under_probe_run(
     supervision: Supervision,
 ) -> Probed:
     """Run `group` as its own process under `probe-run`; its start and status."""
-    tail = [
-        sys.executable,
-        str(Path(__file__).resolve()),
+    options = [
         "--record",
         str(arguments.record),
         "--fragment",
@@ -469,10 +467,16 @@ def _under_probe_run(
         *voice_options(group.kind, arguments),
     ]
     try:
-        return started_under_probe_run(tail, group.name, fragment, supervision)
+        process = GroupScript(Path(__file__).resolve(), options)
+        return started_under_probe_run(process, group.name, fragment, supervision)
     finally:
         if (log := _group_log(arguments.record, group.name)).exists():
             print(f"beside it: {log}")
+
+
+def _report_stop(line: str) -> None:
+    """Write the line of a stop that ends a group to standard error."""
+    print(line, file=sys.stderr)
 
 
 def _run_group_process(
@@ -494,7 +498,7 @@ def _run_group_process(
     for stopping in STOP_SIGNALS:
         signal.signal(stopping, stops.record)
     probed = _under_probe_run(
-        group, arguments, fragment, Supervision(stops, control, watch)
+        group, arguments, fragment, Supervision(stops, control, watch, _report_stop)
     )
     kill = ended_below(control, watch)
     # A stop after the handlers are back reaches the top's own handler; one before is
@@ -651,8 +655,10 @@ def main(argv: Sequence[str] | None = None, control: ProcessControl = KERNEL) ->
     card is held to the floor. `control` is what the end-of-group kill asks of the
     kernel.
     """
-    arguments = parse_arguments(sys.argv[1:] if argv is None else argv)
-    if group := os.environ.get(CHILD_MARKER):
+    given = sys.argv[1:] if argv is None else argv
+    group = os.environ.get(CHILD_MARKER)
+    arguments = parse_arguments(child_arguments(given) if group else given)
+    if group:
         _give_look_image(arguments)
         return _child(group, arguments)
     arguments.record = record_below_start_folder(arguments.record)
