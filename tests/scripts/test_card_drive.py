@@ -222,8 +222,8 @@ def test_a_session_that_does_not_start_with_session_created_is_a_drive_error(
             async with card_drive.opened_session(stand_in, identity, "alpha"):
                 pytest.fail("the session opened")
 
-    with (
-        card_identity.throwaway_identity(tmp_path, card_drive.HOST) as identity,
-        pytest.raises(card_drive.DriveError, match=r"session\.created"),
-    ):
-        asyncio.run(scenario(identity))
+    with card_identity.throwaway_identity(tmp_path, card_drive.HOST) as identity:
+        opening = scenario(identity)
+
+        with pytest.raises(card_drive.DriveError, match=r"session\.created"):
+            asyncio.run(opening)
