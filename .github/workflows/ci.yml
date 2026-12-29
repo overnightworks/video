@@ -43,6 +43,9 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --locked --all-groups --no-build
 
+      - name: Check types
+        run: uv run --locked --no-build pyright
+
       - name: Check source
         run: uv run --locked --no-build ruff check
 
@@ -126,6 +129,9 @@ jobs:
         run: |
           uv sync --locked --all-groups --no-build
           uv sync --locked --all-groups --no-build --project providers/flashhead-lite
+
+      - name: Check types
+        run: uv run --locked --no-build --directory providers/flashhead-lite pyright
 
       - name: Test
         env:
