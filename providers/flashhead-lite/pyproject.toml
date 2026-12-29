@@ -75,13 +75,7 @@ exclude = [".DS_Store"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
-include = [
-    "src",
-    "typings",
-    "tests/conftest.py",
-    "tests/support/deterministic_renderer.py",
-    "tests/test_driver.py",
-]
+include = ["src", "typings", "tests"]
 extraPaths = ["src", "../provider-contract/src", "tests/support"]
 venvPath = "."
 venv = ".venv"
