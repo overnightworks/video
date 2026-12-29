@@ -36,6 +36,6 @@ Run from the root.
 - `README.md`: to start the service.
 - `docs/VISION.md`: to judge whether a change still serves the service's purpose.
 - `docs/ARCHITECTURE.md`: to change a building block, the trust model or delivery.
-- `docs/wire.md`: to change or call it.
+- `docs/wire.md`: to change or call the wire.
 - `docs/configuration.md`: to change a setting, the look file or the caller file.
-- `docs/runbooks/`: to run the card proof or the live page.
+- `docs/runbooks/`: to run the card proof or live page.

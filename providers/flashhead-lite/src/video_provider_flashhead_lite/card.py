@@ -6,7 +6,7 @@ handed these calls and imports neither this module nor torch's card API.
 
 from __future__ import annotations
 
-from typing import Protocol, cast
+from typing import Protocol
 
 import torch
 
@@ -20,6 +20,10 @@ class _Allocator(Protocol):
     def set_per_process_memory_fraction(self, fraction: float) -> None: ...
 
 
+def _allocator() -> _Allocator:
+    return torch.cuda
+
+
 def memory() -> CardMemory | None:
     """The visible card's free and total memory, or `None` without a card."""
     if not torch.cuda.is_available():
@@ -30,8 +34,7 @@ def memory() -> CardMemory | None:
 
 def limit_allocator(fraction: float) -> None:
     """Cap torch's allocator on the visible card at `fraction` of its total memory."""
-    allocator: _Allocator = cast("_Allocator", torch.cuda)
-    allocator.set_per_process_memory_fraction(fraction)
+    _allocator().set_per_process_memory_fraction(fraction)
 
 
 def sleep_while_waiting() -> None:
