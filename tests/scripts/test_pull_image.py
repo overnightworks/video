@@ -221,6 +221,7 @@ def test_a_failed_step_ends_with_one_line_naming_it_and_leaves_nothing(
         "ghcr.io/example/video:1.2.3\n--all-tags",
         "ghcr.io/-a:1",
         "ghcr.io/a/../b:1",
+        "ghcr.io/a/b:-x",
     ],
     ids=[
         "no registry",
@@ -231,6 +232,7 @@ def test_a_failed_step_ends_with_one_line_naming_it_and_leaves_nothing(
         "a second line",
         "a part that begins with a separator",
         "a part of dots alone",
+        "a tag that begins with a hyphen",
     ],
 )
 def test_anything_but_a_ghcr_image_ends_with_one_line_before_the_login(

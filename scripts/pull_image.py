@@ -30,9 +30,10 @@ REGISTRY: Final = "ghcr.io"
 _DIGEST: Final = r"@sha256:[0-9a-f]{64}"
 # A part of a name, as the image reference grammar separates its letters and digits.
 _PART: Final = r"[a-z0-9]+(?:(?:\.|__|_|-+)[a-z0-9]+)*"
+_TAG: Final = r"[A-Za-z0-9_][A-Za-z0-9._-]{0,127}"
 _IMAGE: Final = re.compile(
     rf"{re.escape(REGISTRY)}(?:/{_PART})+"
-    rf"(?::[A-Za-z0-9._-]+(?:{_DIGEST})?|{_DIGEST})"
+    rf"(?::{_TAG}(?:{_DIGEST})?|{_DIGEST})"
 )
 
 
