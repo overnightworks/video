@@ -28,6 +28,7 @@ from video_provider_flashhead_lite.upstream_renderer import (
     CardCalls,
     CardMemory,
     LoadedUpstream,
+    UpstreamPipeline,
 )
 
 if TYPE_CHECKING:
@@ -173,7 +174,7 @@ class _UntrainedFeatureExtractor:
         return Wav2Vec2FeatureExtractor()
 
 
-class StandInPipeline(flash_head_pipeline.FlashHeadPipeline):
+class StandInPipeline(flash_head_pipeline.FlashHeadPipeline, UpstreamPipeline):
     """Upstream's pipeline with tiny CPU networks.
 
     `directories_read` names, by network, the directory each loader was handed.
