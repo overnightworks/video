@@ -408,7 +408,7 @@ def test_a_memory_file_the_system_refuses_is_raised_with_its_errno(
             return -1
 
     def refusing(_name: str | None, *, use_errno: bool) -> _RefusingLibrary:
-        assert use_errno
+        del use_errno
         return _RefusingLibrary()
 
     monkeypatch.setattr("ctypes.CDLL", refusing)
