@@ -7,13 +7,13 @@ import threading
 from contextlib import contextmanager
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from support.images import picture
 from video_service.looks import LookSource
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
 
 POLL_SECONDS = 0.01
 
@@ -44,8 +44,9 @@ def _handler(source: LookServer) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
-        def log_message(self, *args: object) -> None:
-            del args
+        @override
+        def log_message(self, format: str, *args: object) -> None:
+            del format, args
 
         def do_GET(self) -> None:
             name = self.path.removeprefix("/looks/")
@@ -67,7 +68,7 @@ def _handler(source: LookServer) -> type[BaseHTTPRequestHandler]:
 
 
 @contextmanager
-def look_server() -> Iterator[LookServer]:
+def look_server() -> Generator[LookServer]:
     """Serve look files under `/looks/` on a free loopback port."""
     source = LookServer()
     server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(source))

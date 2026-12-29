@@ -144,11 +144,11 @@ def test_a_provider_failure_carries_its_name_in_the_bytes_after_the_session(
     assert decode_failed(frame.payload) == Failure(FailureCode.PROVIDER, _SESSION, name)
 
 
-def test_a_failure_is_immutable() -> None:
+def test_a_failure_is_immutable(monkeypatch: pytest.MonkeyPatch) -> None:
     failure = Failure(FailureCode.REQUEST, _SESSION)
 
     with pytest.raises(dataclasses.FrozenInstanceError):
-        failure.session = 1
+        monkeypatch.setattr(failure, "session", 1)
 
 
 def _chained(*names: str) -> BaseException:

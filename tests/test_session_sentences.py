@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -317,17 +318,17 @@ def test_an_event_above_the_size_bound_ends_the_session_too_large(
 
 @pytest.mark.parametrize(
     "fails",
-    [{"render_seconds": 0.2}, {"fails_to_draw": True}],
+    [FakeBehaviour(render_seconds=0.2), FakeBehaviour(fails_to_draw=True)],
     ids=["behind-real-time", "draw-fails"],
 )
 def test_a_provider_that_falls_behind_or_fails_ends_the_session_unavailable(
     started: Callable[..., Runtime],
     wire: Callable[[Runtime], TestClient],
-    fails: dict[str, object],
+    fails: FakeBehaviour,
 ) -> None:
     """WIRE-7."""
     clock = FakeClock()
-    provider = FakeProvider(FakeBehaviour(**fails, sleep=clock.advance))
+    provider = FakeProvider(replace(fails, sleep=clock.advance))
     client = wire(
         started(
             provider,

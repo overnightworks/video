@@ -423,7 +423,7 @@ def test_an_offer_the_peer_cannot_take_is_invalid_at_the_viewer_limit_and_admits
             HTTPStatus.UNPROCESSABLE_ENTITY,
             RefusalCode.INVALID_REQUEST,
         )
-        assert service.runtime.session(session.session_id).media.admitted == 1
+        assert service.media_of(session).admitted == 1
 
     live(scenario, terms=session_terms(max_viewers=1))
 
