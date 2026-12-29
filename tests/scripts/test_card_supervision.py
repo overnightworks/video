@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from card_supervision import write_fragment, write_replacing
+import prove_card
+from card_supervision import CHILD_MARKER, write_fragment, write_replacing
 
 
 def test_a_fragment_is_whole_or_absent_when_its_rename_is_interrupted(
@@ -75,3 +76,14 @@ def test_a_fragment_outside_a_scratch_directory_ends_the_command_before_it_write
 
     assert "fragment" in str(ended.value)
     assert not list(tmp_path.iterdir())
+
+
+def test_an_argument_list_outside_a_scratch_directory_ends_the_group_before_it_is_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(CHILD_MARKER, "wire")
+    with pytest.raises(SystemExit) as ended:
+        prove_card.main(["/etc/fragment.arguments"])
+
+    assert "argument list" in str(ended.value)
+    assert "\n" not in str(ended.value)
