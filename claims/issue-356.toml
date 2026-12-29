@@ -1,8 +1,0 @@
-claim_id = "600c188e4fbc4dde93f13b2122f34ec3"
-agent = "Claude 28fd814a-8fb8-4c84-b78e-7e5d5a147219"
-role = "builder"
-base = "5af10eae6bb9b10b0b51ab75dff25a1820bf271c"
-branch = "claude/issue-356-pyright-strict-tables"
-scope = [".github/workflows/ci.yml", "AGENTS.md", "providers/flashhead-lite/pyproject.toml", "providers/flashhead-lite/uv.lock", "pyproject.toml", "uv.lock"]
-opened_commit = "638ba0485a5cd0012660ac45cf554123ebf8f0ad"
-whole_reason = "One checker enters both locks with its two tables and its two calls; a table without its call proves nothing."
