@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from video_provider_fake import FakeProvider
 
+from support.clock_support import ClockedLoop
 from support.identity_support import KeySet, callers_over, write_caller_config
 from support.look_server import LookServer, hosted_picture, look_server
 from support.runtime_support import (
@@ -165,7 +166,10 @@ def wire(key_set: KeySet) -> Iterator[Callable[[Runtime], TestClient]]:
     """The HTTP and WebSocket boundary of a runtime, on one event loop per client."""
     with ExitStack() as clients:
         yield lambda runtime: clients.enter_context(
-            TestClient(create_app(runtime, callers_over(key_set)))
+            TestClient(
+                create_app(runtime, callers_over(key_set)),
+                backend_options={"loop_factory": ClockedLoop},
+            )
         )
 
 

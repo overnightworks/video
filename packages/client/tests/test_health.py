@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 
     from video_client.health import HealthOutcome
 
+    from .support.caller_defect_support import Bounds
     from .support.listener_support import Answer, RawListener
 
 pytestmark = pytest.mark.integration
@@ -46,14 +47,15 @@ DOCUMENTATION_HOST = "192.0.2.1"
 GENEROUS_DEADLINE_SECONDS = 30.0
 CAP_BYTES = 64 * 1024
 
+_PROVIDER = {
+    "name": "a-provider-this-client-does-not-know",
+    "ready": True,
+    "plays": ["speak", "clear"],
+    "video": {"width": 512, "height": 512, "frame_rate": 25},
+}
 _HEALTH = {
     "ready": True,
-    "provider": {
-        "name": "a-provider-this-client-does-not-know",
-        "ready": True,
-        "plays": ["speak", "clear"],
-        "video": {"width": 512, "height": 512, "frame_rate": 25},
-    },
+    "provider": _PROVIDER,
     "looks": {"mozart": {"ready": True}, "bach": {"ready": False}},
     "sessions": {"open": 0, "limit": 1},
     "card_memory_mb": 4096,
@@ -108,7 +110,7 @@ def test_unknown_keys_of_a_200_are_ignored(raw_listener: RawListener) -> None:
     extended = {
         **_HEALTH,
         "uptime": 7,
-        "provider": {**_HEALTH["provider"], "gpu": "none"},
+        "provider": {**_PROVIDER, "gpu": "none"},
     }
 
     with raw_listener(_ok(extended)) as (base_url, _):
@@ -121,7 +123,7 @@ def test_a_provider_that_is_not_ready_has_no_plays_and_no_video(
     raw_listener: RawListener,
 ) -> None:
     """WIRE-12."""
-    provider = {"name": "p", "ready": False, "plays": [], "video": None}
+    provider = {"name": "p", "ready": False, "plays": (), "video": None}
 
     with raw_listener(_ok({**_HEALTH, "provider": provider})) as (base_url, _):
         outcome = _fetch(base_url)
@@ -302,7 +304,7 @@ def test_an_origin_that_is_not_plain_http_without_a_path_raises_before_connectin
         *(pytest.param(options, id=name) for name, options in REFUSED_BOUNDS.items()),
     ],
 )
-def test_a_deadline_or_cap_out_of_bounds_raises(options: dict[str, float]) -> None:
+def test_a_deadline_or_cap_out_of_bounds_raises(options: Bounds) -> None:
     """WIRE-12."""
     with pytest.raises(ValueError, match=r"^deadline_seconds\b.*\bcap_bytes\b"):
         _fetch("http://127.0.0.1:1", **options)

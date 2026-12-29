@@ -160,7 +160,9 @@ def test_an_offer_listing_h264_first_is_answered_with_opus_and_vp8_in_one_stream
             for section in answer.media
         }
         assert codecs == {"audio": {"audio/opus"}, "video": {"video/vp8"}}
-        assert len({section.msid.split()[0] for section in answer.media}) == 1
+        msids = [section.msid for section in answer.media if section.msid is not None]
+        assert len(msids) == len(answer.media)
+        assert len({msid.split()[0] for msid in msids}) == 1
         assert (
             len({ssrc.cname for section in answer.media for ssrc in section.ssrc}) == 1
         )

@@ -6,6 +6,7 @@ import asyncio
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
+from support.clock_support import ClockedLoop
 from support.runtime_support import session_terms
 from support.scripted_socket import ScriptedSocket
 from support.session_support import EVENT_WITHIN_SECONDS, update_event
@@ -15,7 +16,7 @@ from video_service.runtime import Place, PlaceHooks, ProviderThread
 from video_service.session import Session, SessionIdentity
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping, Sequence
 
     from starlette.websockets import WebSocket
     from video_provider_contract import Provider
@@ -28,7 +29,7 @@ FRAME_RATE = 25
 
 
 def scripted(
-    script: list[dict[str, object] | bytes | Step], sentences: int
+    script: Sequence[Mapping[str, object] | bytes | Step], sentences: int
 ) -> ScriptedSocket:
     """A client that opens with a valid update, then plays `script`."""
     return ScriptedSocket([update_event(), *script], sentences)
@@ -73,12 +74,12 @@ def play(socket: ScriptedSocket, scenario: SessionScenario) -> list[ServerEvent]
                 opener=Opener("client", "subject"),
             ).run()
 
-    asyncio.run(run())
+    asyncio.run(run(), loop_factory=ClockedLoop)
     return socket.sent
 
 
 def played(
-    script: list[dict[str, object] | bytes | Step],
+    script: Sequence[Mapping[str, object] | bytes | Step],
     sentences: int,
     scenario: SessionScenario,
 ) -> list[ServerEvent]:

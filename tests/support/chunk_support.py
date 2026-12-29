@@ -11,6 +11,8 @@ from support.scripted_session import FRAME_RATE, SessionScenario, played
 from video_service.media import Media
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
     import pytest
     from video_provider_contract import Frame
 
@@ -67,7 +69,7 @@ def record_leaves(monkeypatch: pytest.MonkeyPatch, clock: FakeClock) -> list[Lea
 
 def play_chunked(
     clock: FakeClock,
-    script: list[dict[str, object] | bytes | Step],
+    script: Sequence[Mapping[str, object] | bytes | Step],
     sentences: int,
     *,
     max_lag_ms: int = ENOUGH_LAG_MS,

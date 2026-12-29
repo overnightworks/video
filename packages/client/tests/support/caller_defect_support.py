@@ -2,6 +2,16 @@
 
 from __future__ import annotations
 
+from typing import TypedDict, cast
+
+
+class Bounds(TypedDict, total=False):
+    """The bounds of a call that a case sets."""
+
+    deadline_seconds: float
+    cap_bytes: int
+
+
 # In every base URL below that holds text of its own, so that a quoted part is found.
 LEAK_MARK = "leakmark"
 
@@ -34,9 +44,10 @@ REFUSED_BASE_URLS = {
 }
 
 # Bounds that are not above 0, or that no socket timeout can hold.
-REFUSED_BOUNDS = {
+REFUSED_BOUNDS: dict[str, Bounds] = {
     "a-deadline-that-is-nan": {"deadline_seconds": float("nan")},
     "an-infinite-deadline": {"deadline_seconds": float("inf")},
     "a-deadline-past-the-interpreters-longest": {"deadline_seconds": 1e12},
-    "a-cap-that-is-nan": {"cap_bytes": float("nan")},
+    # A caller that checks no types can hand a float where a count of bytes belongs.
+    "a-cap-that-is-nan": {"cap_bytes": cast("int", float("nan"))},
 }

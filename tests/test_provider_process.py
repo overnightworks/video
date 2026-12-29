@@ -361,7 +361,9 @@ def test_a_worker_that_cannot_run_fails_the_start(
         provider.start()
 
     assert provider.failed
-    assert [r.reason for r in caplog.records] == [ProcessFailure.UNAVAILABLE.value]
+    assert [logged_field(r, "reason") for r in caplog.records] == [
+        ProcessFailure.UNAVAILABLE.value
+    ]
 
 
 def test_a_stop_during_the_load_ends_the_child_without_waiting_for_it(
@@ -533,7 +535,11 @@ def test_a_second_close_kills_no_process_group(
     provider.start()
     provider.close()
     killed: list[int] = []
-    monkeypatch.setattr(os, "killpg", lambda pid, _signal: killed.append(pid))
+
+    def note_kill(pid: int, _signal: int) -> None:
+        killed.append(pid)
+
+    monkeypatch.setattr(os, "killpg", note_kill)
 
     provider.close()
 
