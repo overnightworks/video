@@ -114,7 +114,7 @@ def test_an_offer_the_service_refuses_ends_in_its_code_and_makes_no_viewer(
         outcome = await asyncio.to_thread(add_viewer, _bounds(service), tokens(), sent)
 
         assert outcome == Refused(code)
-        assert service.runtime.session(session.session_id).media.admitted == 0
+        assert service.media_of(session).admitted == 0
 
     live(scenario)
 
@@ -143,7 +143,7 @@ def test_an_offer_the_session_cannot_take_now_ends_in_its_code_and_makes_no_view
         outcome = await asyncio.to_thread(add_viewer, *adding)
 
         assert outcome == Refused(code)
-        media = service.runtime.session(session.session_id).media
+        media = service.media_of(session)
         assert media.admitted == viewers_before
 
     live(scenario, terms=session_terms(max_viewers=1))

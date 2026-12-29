@@ -23,7 +23,7 @@ from video_service.config import Settings
 from video_service.providers import ProviderName
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
     from pathlib import Path
 
 RUN_AS_THE_DEPLOYMENT: Final = (
@@ -106,7 +106,7 @@ def container(
     cap_mb: int,
     name_prefix: str,
     with_card: bool = False,
-) -> Iterator[str]:
+) -> Generator[str]:
     """A detached container of the service with `flashhead-lite`, removed at the end."""
     name = f"{name_prefix}-{uuid.uuid4().hex[:12]}"
     variables = [

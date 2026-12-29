@@ -47,7 +47,13 @@ def resolves_to(monkeypatch: pytest.MonkeyPatch, *addresses: Address) -> None:
         (socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", address)
         for address in addresses
     ]
-    monkeypatch.setattr(socket, "getaddrinfo", lambda *_, **__: entries)
+
+    def resolve(
+        *_: str | int | None, **__: str | int | None
+    ) -> list[tuple[socket.AddressFamily, socket.SocketKind, int, str, Address]]:
+        return entries
+
+    monkeypatch.setattr(socket, "getaddrinfo", resolve)
 
 
 def connect_times_out(monkeypatch: pytest.MonkeyPatch, *addresses: Address) -> None:

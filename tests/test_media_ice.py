@@ -61,26 +61,38 @@ class _StunEgress:
     it leaves its socket, and the address each socket is bound to.
     """
 
-    def __init__(self, loop: asyncio.AbstractEventLoop) -> None:
+    def __init__(
+        self, loop: asyncio.AbstractEventLoop, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         self.destinations: list[str] = []
         self.own_addresses: set[str] = set()
-        self._open_endpoint = loop.create_datagram_endpoint
-        loop.create_datagram_endpoint = self._recording_endpoint
+        open_endpoint = loop.create_datagram_endpoint
 
-    async def _recording_endpoint(
-        self, *args: object, **options: object
-    ) -> tuple[asyncio.DatagramTransport, asyncio.DatagramProtocol]:
-        transport, protocol = await self._open_endpoint(*args, **options)
-        self.own_addresses.add(transport.get_extra_info("sockname")[0])
-        send = transport.sendto
+        async def recording_endpoint[Endpoint: asyncio.BaseProtocol](
+            protocol_factory: Callable[[], Endpoint],
+            local_addr: tuple[str, int] | None = None,
+            remote_addr: tuple[str, int] | None = None,
+            *,
+            sock: socket.socket | None = None,
+        ) -> tuple[asyncio.DatagramTransport, Endpoint]:
+            transport, protocol = await open_endpoint(
+                protocol_factory,
+                local_addr=local_addr,
+                remote_addr=remote_addr,
+                sock=sock,
+            )
+            self.own_addresses.add(transport.get_extra_info("sockname")[0])
+            send = transport.sendto
 
-        def sendto(data: bytes, address: tuple[str, int] | None = None) -> None:
-            if _is_stun(data) and address is not None:
-                self.destinations.append(address[0])
-            send(data, address)
+            def sendto(data: bytes, address: tuple[str, int] | None = None) -> None:
+                if _is_stun(data) and address is not None:
+                    self.destinations.append(address[0])
+                send(data, address)
 
-        transport.sendto = sendto
-        return transport, protocol
+            monkeypatch.setattr(transport, "sendto", sendto)
+            return transport, protocol
+
+        monkeypatch.setattr(loop, "create_datagram_endpoint", recording_endpoint)
 
 
 def _is_stun(data: bytes) -> bool:
@@ -92,12 +104,22 @@ def _is_stun(data: bytes) -> bool:
 
 
 def test_an_empty_ice_server_list_stays_empty_and_no_stun_packet_leaves_the_host(
-    live: Callable[..., None],
+    live: Callable[..., None], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     peers = RecordingPeers()
+    # aioice looks up the host of every STUN server it was handed before it asks it,
+    # so no lookup means no peer was handed one. The answer is a documentation
+    # address, which a STUN packet would be seen to leave for.
+    looked_up: list[str] = []
+
+    def look_up(host: str) -> str:
+        looked_up.append(host)
+        return "192.0.2.1"
+
+    monkeypatch.setattr(socket, "gethostbyname", look_up)
 
     async def scenario(service: Service) -> None:
-        egress = _StunEgress(asyncio.get_running_loop())
+        egress = _StunEgress(asyncio.get_running_loop(), monkeypatch)
         session = await service.open_session()
 
         watcher = await service.watch(session)
@@ -105,8 +127,7 @@ def test_an_empty_ice_server_list_stays_empty_and_no_stun_packet_leaves_the_host
 
         (configuration,) = peers.configurations
         assert configuration.iceServers == []
-        assert peers.stun_servers()
-        assert set(peers.stun_servers()) == {None}
+        assert looked_up == []
         assert egress.destinations
         assert set(egress.destinations) <= egress.own_addresses
 
@@ -126,6 +147,7 @@ def test_the_session_s_ice_servers_and_policy_are_the_peer_s(
         await service.post(session, "not an offer")
 
         (configuration,) = peers.configurations
+        assert configuration.iceServers is not None
         assert [
             (server.urls, server.username, server.credential)
             for server in configuration.iceServers
@@ -210,7 +232,7 @@ def _without(attribute: str) -> Callable[[str], str]:
     return drop
 
 
-def _line(log: Path, event: str) -> dict:
+def _line(log: Path, event: str) -> dict[str, object]:
     """The first line of `event` the service writes."""
     assert wait_until(lambda: bool(lines_in(log, event)), _ANSWERS_WITHIN_SECONDS), (
         f"the service wrote no {event}"

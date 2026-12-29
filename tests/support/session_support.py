@@ -23,8 +23,9 @@ from video_client.session_wire import (
 from video_client.wire import LOOK_PARAM, SESSIONS_PATH, Refusal, RefusalCode
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Generator, Iterator, Mapping
 
+    from anyio.from_thread import BlockingPortal
     from starlette.testclient import TestClient, WebSocketTestSession
     from video_provider_contract import (
         DecodedImage,
@@ -45,6 +46,12 @@ _reader = ThreadPoolExecutor(max_workers=4, thread_name_prefix="event-reader")
 def session_url(look: str = "mozart") -> str:
     """The upgrade path of a session on `look`."""
     return f"{SESSIONS_PATH}?{LOOK_PARAM}={look}"
+
+
+def portal_of(client: TestClient) -> BlockingPortal:
+    """The portal to the event loop of an entered `client`."""
+    assert client.portal is not None
+    return client.portal
 
 
 def connect(client: TestClient, look: str = "mozart") -> WebSocketTestSession:
@@ -96,7 +103,7 @@ def receive(session: WebSocketTestSession) -> ServerEvent:
 
 
 @contextmanager
-def opened(client: TestClient, look: str = "mozart") -> Iterator[WebSocketTestSession]:
+def opened(client: TestClient, look: str = "mozart") -> Generator[WebSocketTestSession]:
     """A session past its start: `session.created` and `session.updated` read."""
     with connect(client, look) as session:
         assert isinstance(receive(session), SessionCreated)
@@ -105,7 +112,9 @@ def opened(client: TestClient, look: str = "mozart") -> Iterator[WebSocketTestSe
         yield session
 
 
-def sentence_events(sentence: str, rate: int = RATE) -> tuple[dict, dict]:
+def sentence_events(
+    sentence: str, rate: int = RATE
+) -> tuple[dict[str, object], dict[str, object]]:
     """The `sentence.start` and `sentence.end` of `sentence`."""
     return (
         {
@@ -131,7 +140,7 @@ def next_error(session: WebSocketTestSession) -> ErrorEvent:
             return event
 
 
-def written(output: str, event: str) -> list[dict]:
+def written(output: str, event: str) -> list[dict[str, object]]:
     """The JSON lines of `event` in `output`, the service's standard output."""
     records = (json.loads(line) for line in output.splitlines() if line.startswith("{"))
     return [record for record in records if record["event"] == event]

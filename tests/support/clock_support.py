@@ -3,7 +3,8 @@
 A wait is a pacer's `sleep` or the render time of a provider call. Time advances
 to the earliest wait only once every other task of the loop has run as far as it
 can, so renders and waits that overlap resolve in the order of their deadlines,
-without a real sleep and without a thread's timing.
+without a real sleep and without a thread's timing. A test runs on a `ClockedLoop`,
+which tells when that is.
 """
 
 from __future__ import annotations
@@ -11,14 +12,54 @@ from __future__ import annotations
 import asyncio
 import heapq
 import itertools
+import selectors
 from concurrent.futures import Future
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from video_service.runtime import Pacing, ProviderThread, settle
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from selectors import SelectorKey
+
+
+class _IdleSelector(selectors.DefaultSelector):
+    """A selector that sees its loop idle.
+
+    An event loop asks its selector to wait only when no callback is ready to run,
+    and then with a timeout other than 0.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.waiter: asyncio.Future[None] | None = None
+
+    @override
+    def select(self, timeout: float | None = None) -> list[tuple[SelectorKey, int]]:
+        if self.waiter is None or timeout == 0:
+            return super().select(timeout)
+        # Input that has arrived is work still to be run.
+        arrived = super().select(0)
+        if not arrived:
+            _resolve(self.waiter)
+            self.waiter = None
+        return arrived
+
+
+class ClockedLoop(asyncio.SelectorEventLoop):
+    """The event loop a `FakeClock` needs: it can be waited on until it is idle."""
+
+    def __init__(self) -> None:
+        """Select through a selector that sees the loop idle."""
+        self._idle_selector = _IdleSelector()
+        super().__init__(self._idle_selector)
+
+    async def idle(self) -> None:
+        """Wait until nothing but this wait is left to run."""
+        waiter = self.create_future()
+        self._idle_selector.waiter = waiter
+        await waiter
 
 
 class FakeClock:
@@ -75,10 +116,9 @@ class FakeClock:
 
     async def _drive(self) -> None:
         loop = asyncio.get_running_loop()
+        assert isinstance(loop, ClockedLoop), "a FakeClock runs on a ClockedLoop"
         while self._waits:
-            # The loop's ready queue is the only sign that another task can still run.
-            while loop._ready:  # noqa: ASYNC110, SLF001 - yielding is the wait; no public way to see a loop idle
-                await asyncio.sleep(0)
+            await loop.idle()
             at, _, release = heapq.heappop(self._waits)
             self._now = max(self._now, at)
             release()

@@ -28,7 +28,7 @@ from video_client.wire import Health
 from video_service.__main__ import serve
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator
     from pathlib import Path
 
     from websockets.asyncio.client import ClientConnection
@@ -81,7 +81,7 @@ async def speak(session: ClientConnection, sentence: str, milliseconds: int) -> 
     await session.send(json.dumps(end))
 
 
-def lines_in(log: Path, event: str) -> list[dict]:
+def lines_in(log: Path, event: str) -> list[dict[str, object]]:
     """The lines of `event` a service process has written to `log` so far."""
     complete, _newline, _being_written = log.read_text(encoding="utf-8").rpartition(
         "\n"
@@ -90,7 +90,7 @@ def lines_in(log: Path, event: str) -> list[dict]:
 
 
 @contextmanager
-def running_service(log: Path) -> Iterator[subprocess.Popen[bytes]]:
+def running_service(log: Path) -> Generator[subprocess.Popen[bytes]]:
     """A ready service in a process of its own, its lines in `log`.
 
     The environment configures it, as in a deployment; at the end it is stopped,

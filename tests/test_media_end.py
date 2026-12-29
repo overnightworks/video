@@ -200,7 +200,7 @@ def test_the_time_to_connect_starts_only_once_the_service_has_gathered(
     class Gathering(RTCPeerConnection):
         @override
         async def setLocalDescription(
-            self, sessionDescription: RTCSessionDescription
+            self, sessionDescription: RTCSessionDescription | None = None
         ) -> None:
             gathering.set()
             await gathered.wait()

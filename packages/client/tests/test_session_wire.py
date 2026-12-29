@@ -21,7 +21,7 @@ from video_client.wire import RefusalCode, caller_headers
 
 
 def _update(**session: object) -> str:
-    base = {"ice_servers": [], "ice_transport_policy": "relay"}
+    base = {"ice_servers": (), "ice_transport_policy": "relay"}
     return json.dumps({"type": "session.update", "session": base | session})
 
 

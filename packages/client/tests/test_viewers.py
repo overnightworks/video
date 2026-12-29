@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
@@ -46,6 +46,7 @@ if TYPE_CHECKING:
 
     from video_client.viewers import AddViewerOutcome, EndViewerOutcome
 
+    from .support.caller_defect_support import Bounds
     from .support.listener_support import Answer, RawListener
 
 pytestmark = pytest.mark.integration
@@ -78,7 +79,7 @@ def _add(
     *,
     tokens: CallerTokens = TOKENS,
     session_id: str = SESSION_ID,
-    sdp: bytes | str = OFFER,
+    sdp: bytes = OFFER,
 ) -> AddViewerOutcome:
     return add_viewer(bounds, tokens, ViewerOffer(session_id, sdp))
 
@@ -412,7 +413,10 @@ def test_an_id_that_cannot_be_one_raises_without_its_value(
 def test_an_offer_that_is_no_bytes_raises_without_its_value(
     sdp: str, refused_url: str
 ) -> None:
-    _assert_refused_unconnected("sdp", lambda: _add(_bounds(refused_url), sdp=sdp))
+    # A caller that checks no types can hand text.
+    offered = cast("bytes", sdp)
+
+    _assert_refused_unconnected("sdp", lambda: _add(_bounds(refused_url), sdp=offered))
 
 
 @both_calls
@@ -449,7 +453,7 @@ def test_an_offer_that_is_no_bytes_raises_without_its_value(
 def test_wrong_bounds_raise_without_their_value(
     parameter: str,
     base_url: str,
-    bounds: dict[str, float],
+    bounds: Bounds,
     call: Callable[..., object],
 ) -> None:
     _assert_refused_unconnected(parameter, lambda: call(_bounds(base_url, **bounds)))

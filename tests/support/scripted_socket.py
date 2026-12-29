@@ -19,7 +19,7 @@ from video_client.session_wire import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Mapping, Sequence
 
     from starlette.types import Message
 
@@ -32,7 +32,7 @@ class ScriptedSocket:
     """Hands the session its `script`, then stays until the sentences have stopped."""
 
     def __init__(
-        self, script: list[dict[str, object] | bytes | Step], sentences: int
+        self, script: Sequence[Mapping[str, object] | bytes | Step], sentences: int
     ) -> None:
         """Take the client events, audio and steps to play, in order, of `sentences`."""
         self.sent: list[ServerEvent] = []
@@ -70,6 +70,7 @@ class ScriptedSocket:
         event = self._script.popleft()
         if isinstance(event, bytes):
             return {"type": "websocket.receive", "bytes": event}
+        assert not callable(event), "the steps before it have run"
         if (gate := self._handed_out.get(str(event.get("type")))) is not None:
             gate.set()
         return {"type": "websocket.receive", "text": json.dumps(event)}

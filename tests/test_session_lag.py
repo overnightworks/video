@@ -30,6 +30,8 @@ from video_client.wire import RefusalCode
 from video_service.runtime import REAL_TIME
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from support.scripted_socket import ScriptedSocket
 
 pytestmark = pytest.mark.integration
@@ -163,6 +165,15 @@ def test_a_clear_that_waits_for_two_renders_ends_the_session_only_below_the_wors
     assert failed is ends_unavailable
 
 
+def _blocking_until(released: threading.Event) -> Callable[[float], None]:
+    """A provider's sleep that blocks until `released` is set."""
+
+    def block(_seconds: float) -> None:
+        released.wait()
+
+    return block
+
+
 def test_a_session_ended_unavailable_by_a_late_frame_names_it(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -186,6 +197,7 @@ def test_a_session_ended_unavailable_by_a_late_frame_names_it(
 
     (line,) = written(capsys.readouterr().out, "session.ended")
     assert line["ended_by"] == "late_frame"
+    assert isinstance(line["max_behind_ms"], int)
     assert line["max_behind_ms"] > _MAX_LAG_MS
 
 
@@ -207,7 +219,7 @@ def test_a_session_ended_unavailable_by_its_provider_names_the_path(
         FakeBehaviour(
             render_seconds=1.0,
             fails_to_draw=fails_to_draw,
-            sleep=lambda _seconds: released.wait(),
+            sleep=_blocking_until(released),
         )
     )
 
@@ -234,7 +246,7 @@ def test_an_idle_call_that_times_out_is_not_counted_in_the_longest_idle_call(
     released = threading.Event()
     # An idle render that blocks until released is a call that never comes back in time.
     provider = FakeProvider(
-        FakeBehaviour(idle_render_seconds=1.0, sleep=lambda _seconds: released.wait())
+        FakeBehaviour(idle_render_seconds=1.0, sleep=_blocking_until(released))
     )
 
     try:
@@ -277,4 +289,5 @@ def test_a_late_frame_within_the_limit_is_logged_as_the_most_a_frame_fell_behind
 
     (line,) = written(capsys.readouterr().out, "session.ended")
     assert "ended_by" not in line
+    assert isinstance(line["max_behind_ms"], int)
     assert 0 < line["max_behind_ms"] <= _SLOW_CLIENT_MAX_LAG_MS

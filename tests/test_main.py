@@ -34,6 +34,7 @@ from support.service_support import (
     connect_and_update,
     free_port,
     health_of,
+    logged_field,
     open_session,
     running_service,
     speak,
@@ -443,5 +444,5 @@ def test_a_client_that_leaves_ends_its_session_ok_and_frees_its_place(
 
     assert result == 0
     (line,) = lines.records
-    assert line.outcome == "ok"
+    assert logged_field(line, "outcome") == "ok"
     assert not hasattr(line, "close_code")

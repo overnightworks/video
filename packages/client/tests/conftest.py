@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Generator, Iterator
 
     from .support.listener_support import Answer, RawListener
 
@@ -30,19 +30,21 @@ def _read_request(connection: socket.socket) -> bytes:
     return received
 
 
+def _sends(raw: bytes) -> Answer:
+    def answer(connection: socket.socket, stopped: threading.Event) -> None:
+        del stopped
+        connection.sendall(raw)
+
+    return answer
+
+
 @contextmanager
-def _raw_listener(answer: Answer | bytes) -> Iterator[tuple[str, list[bytes]]]:
+def _raw_listener(answer: Answer | bytes) -> Generator[tuple[str, list[bytes]]]:
     """Answer one connection with `answer`, or send the bytes as given.
 
     Yield the base URL and the requests.
     """
-    if isinstance(answer, bytes):
-        raw = answer
-
-        def answer(connection: socket.socket, stopped: threading.Event) -> None:
-            del stopped
-            connection.sendall(raw)
-
+    answers = _sends(answer) if isinstance(answer, bytes) else answer
     requests: list[bytes] = []
     stopped = threading.Event()
     listener = socket.socket()
@@ -54,7 +56,7 @@ def _raw_listener(answer: Answer | bytes) -> Iterator[tuple[str, list[bytes]]]:
             connection, _ = listener.accept()
             with connection:
                 requests.append(_read_request(connection))
-                answer(connection, stopped)
+                answers(connection, stopped)
         except OSError:
             return
 

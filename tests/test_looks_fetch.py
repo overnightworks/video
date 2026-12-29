@@ -11,6 +11,7 @@ from PIL import Image
 from support.images import noisy_picture, picture, webp_claiming_a_canvas
 from support.look_server import hosted_picture
 from support.runtime_support import MAX_BYTES, MAX_PIXELS, ready_looks
+from support.service_support import logged_field
 from video_service.looks import LookFailure, LookSource
 
 if TYPE_CHECKING:
@@ -146,7 +147,10 @@ def test_a_look_that_fails_a_check_is_not_ready_logs_why_and_the_others_serve(
     (failed,) = [
         line for line in caplog.records if vars(line).get("outcome") == "failed"
     ]
-    assert (failed.look, failed.reason) == ("refused", failure.value)
+    assert (logged_field(failed, "look"), logged_field(failed, "reason")) == (
+        "refused",
+        failure.value,
+    )
 
 
 @pytest.mark.parametrize(

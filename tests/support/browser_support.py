@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from http import HTTPStatus
 from pathlib import Path
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol
 from uuid import uuid4
 
 import uvicorn
@@ -32,10 +32,10 @@ from support.identity_support import valid_headers
 from video_client.wire import LOCATION_HEADER, SDP_CONTENT_TYPE, viewer_path
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Callable
+    from collections.abc import AsyncGenerator, Callable
 
     import httpx2
-    from playwright.async_api import CDPSession, Page
+    from playwright.async_api import Page
     from playwright.async_api import Request as PlaywrightRequest
     from starlette.requests import Request
 
@@ -64,7 +64,7 @@ class StandInApp:
     answer_gate: asyncio.Event = field(default_factory=asyncio.Event)
     posted: asyncio.Event = field(default_factory=asyncio.Event)
     deleted: asyncio.Event = field(default_factory=asyncio.Event)
-    delete_statuses: list[int] = field(default_factory=list)
+    delete_statuses: list[int] = field(default_factory=list[int])
     credentials: dict[str, str] = field(default_factory=valid_headers)
 
     def __post_init__(self) -> None:
@@ -118,6 +118,21 @@ class StandInApp:
         return f"{VIEWERS_PATH}/{relayed.headers[LOCATION_HEADER].rpartition('/')[2]}"
 
 
+class _Profiler(Protocol):
+    """The send of a CDP session, which Playwright leaves partly untyped."""
+
+    async def send(
+        self, method: str, params: dict[str, bool] | None = None
+    ) -> object: ...
+
+
+async def _start_precise_coverage(profiler: _Profiler) -> None:
+    await profiler.send("Profiler.enable")
+    await profiler.send(
+        "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
+    )
+
+
 class PageCoverage:
     """Chromium's precise V8 coverage of the page, written for the CI report."""
 
@@ -125,7 +140,7 @@ class PageCoverage:
         """Write into `directory`; collect nothing when it is None."""
         self._directory = directory
         self._page: Page | None = None
-        self._session: CDPSession | None = None
+        self._session: _Profiler | None = None
 
     async def start(self, page: Page) -> None:
         """Start the profiler on `page`."""
@@ -133,10 +148,7 @@ class PageCoverage:
             return
         self._page = page
         self._session = await page.context.new_cdp_session(page)
-        await self._session.send("Profiler.enable")
-        await self._session.send(
-            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
-        )
+        await _start_precise_coverage(self._session)
 
     async def write(self) -> None:
         """Write what the page covered; a page that has closed has none left to take."""
@@ -188,7 +200,7 @@ class Stage:
     profile: Path
     address: str
     killed: bool = False
-    requests: list[PageRequest] = field(default_factory=list)
+    requests: list[PageRequest] = field(default_factory=list[PageRequest])
 
     async def begin(
         self,
@@ -231,7 +243,7 @@ class Stage:
 
 def _processes() -> dict[int, tuple[int, str]]:
     """Each process id with its parent's and its command line."""
-    found = {}
+    found: dict[int, tuple[int, str]] = {}
     for entry in Path("/proc").glob("[0-9]*"):
         with suppress(OSError, ValueError):
             fields = (entry / "stat").read_text().rpartition(") ")[2].split()
@@ -254,7 +266,7 @@ def _tree_of(profile: Path) -> list[int]:
 
 
 @asynccontextmanager
-async def serving(app: StandInApp) -> AsyncIterator[str]:
+async def serving(app: StandInApp) -> AsyncGenerator[str]:
     """Serve the stand-in app on a free port; yield its address."""
     server = uvicorn.Server(
         uvicorn.Config(Starlette(routes=app.routes()), log_level="warning")
@@ -272,7 +284,7 @@ async def serving(app: StandInApp) -> AsyncIterator[str]:
 @asynccontextmanager
 async def _chromium(
     profile: Path, autoplay_flag: str
-) -> AsyncIterator[tuple[Page, PageCoverage]]:
+) -> AsyncGenerator[tuple[Page, PageCoverage]]:
     """A page of a Chromium on `profile`, with the coverage collected for it."""
     coverage_directory = os.environ.get(COVERAGE_DIRECTORY_VARIABLE)
     coverage = PageCoverage(Path(coverage_directory) if coverage_directory else None)
@@ -296,7 +308,7 @@ async def stage(
     profile: Path,
     *,
     autoplay_flag: str = ALLOWS_AUTOPLAY,
-) -> AsyncIterator[Stage]:
+) -> AsyncGenerator[Stage]:
     """A page of Chromium on the stand-in app of `session`."""
     app = StandInApp(service, session)
     async with (
@@ -322,7 +334,7 @@ async def stage(
 
 
 @asynccontextmanager
-async def opened(address: str, profile: Path) -> AsyncIterator[Page]:
+async def opened(address: str, profile: Path) -> AsyncGenerator[Page]:
     """A page of Chromium on `address`, which plays only after a user activation."""
     async with _chromium(profile, REFUSES_AUTOPLAY) as (page, coverage):
         await page.goto(address)
