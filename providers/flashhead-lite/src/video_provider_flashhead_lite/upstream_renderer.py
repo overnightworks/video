@@ -33,7 +33,7 @@ from video_provider_flashhead_lite.renderer import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Mapping
+    from collections.abc import Callable, Generator, Mapping
 
     import torch
     from numpy.typing import NDArray
@@ -84,6 +84,13 @@ class UpstreamInference(Protocol):
 
     run_pipeline: Callable[[UpstreamPipeline, torch.Tensor], torch.Tensor]
     """Render one slice: frames by height, width and RGB, values from 0 to 255."""
+
+
+class UpstreamModule(UpstreamInference, Protocol):
+    """Upstream's `flash_head.inference`, which also builds the pipeline."""
+
+    get_pipeline: Callable[[int, str, str, str], UpstreamPipeline]
+    """Build the pipeline: world size, checkpoint, model type, audio encoder."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -289,7 +296,7 @@ def _binary_ppm(image: DecodedImage) -> bytes:
 
 
 @contextlib.contextmanager
-def _memory_file(content: bytes) -> Iterator[Path]:
+def _memory_file(content: bytes) -> Generator[Path]:
     """An anonymous, close-on-exec memory file holding `content`, as a path.
 
     Python's `os.memfd_create` is missing on some builds, so glibc's is called.

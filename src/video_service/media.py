@@ -287,12 +287,12 @@ class Media:
             return RefusalCode.UNAVAILABLE
         viewer_id = uuid4().hex
         peer = self._peers(_configuration(self._ice))
+
+        def peer_closed() -> None:
+            self._end(viewer_id, ViewerEnd.PEER_CLOSED)
+
         try:
-            viewer = _Viewer(
-                peer,
-                self._video.frame_rate,
-                lambda: self._end(viewer_id, ViewerEnd.PEER_CLOSED),
-            )
+            viewer = _Viewer(peer, self._video.frame_rate, peer_closed)
         except ValueError:
             # aiortc rejects an ICE server it cannot parse when it adds the tracks.
             await peer.close()

@@ -9,7 +9,7 @@ refused naming a field, never echoing its content, which can carry credentials.
 from __future__ import annotations
 
 import json
-from typing import Annotated, Final, Literal
+from typing import Annotated, ClassVar, Final, Literal, cast
 from uuid import uuid4
 
 from pydantic import (
@@ -38,7 +38,7 @@ _Text = Annotated[str, Field(max_length=_MAX_TEXT_CHARACTERS)]
 
 
 class _ClientModel(BaseModel):
-    model_config = ConfigDict(
+    model_config: ClassVar[ConfigDict] = ConfigDict(
         extra="forbid", frozen=True, strict=True, hide_input_in_errors=True
     )
 
@@ -155,10 +155,11 @@ def client_event_id(text: str) -> str | None:
 
 def _members(text: str) -> dict[str, object]:
     try:
-        event = json.loads(text)
+        event: object = json.loads(text)
     except ValueError:
         return {}
-    return event if isinstance(event, dict) else {}
+    # A JSON object's names are strings.
+    return cast("dict[str, object]", event) if isinstance(event, dict) else {}
 
 
 def new_event_id() -> str:
@@ -167,7 +168,7 @@ def new_event_id() -> str:
 
 
 class _ServerEvent(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     event_id: str = Field(default_factory=new_event_id)
 

@@ -27,7 +27,7 @@ import re
 import struct
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import TYPE_CHECKING, BinaryIO
+from typing import IO, TYPE_CHECKING
 
 from video_provider_contract import (
     DecodedImage,
@@ -162,7 +162,7 @@ class FrameLimits:
         return MAX_CONTROL_BYTES
 
 
-def write_frame(stream: BinaryIO, frame: ProtocolFrame) -> None:
+def write_frame(stream: IO[bytes], frame: ProtocolFrame) -> None:
     """Write `frame` and flush it."""
     stream.write(_HEADER.pack(frame.kind, len(frame.payload)))
     stream.write(frame.payload)
@@ -170,7 +170,7 @@ def write_frame(stream: BinaryIO, frame: ProtocolFrame) -> None:
 
 
 def read_frame(
-    stream: BinaryIO, limits: FrameLimits, accepted: Collection[FrameKind]
+    stream: IO[bytes], limits: FrameLimits, accepted: Collection[FrameKind]
 ) -> ProtocolFrame:
     """Read one frame whose kind is in `accepted`; EOFError when the stream ends.
 

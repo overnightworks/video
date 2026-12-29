@@ -90,8 +90,8 @@ class FakeSession:
         self._taken = 0
         self._rate = 1
         self._drawn = 0
-        self.finishing = threading.Event()
-        self.closed = False
+        self.finishing: threading.Event = threading.Event()
+        self.closed: bool = False
 
     def idle_frame(self) -> Frame:
         """Draw the face at rest."""
@@ -170,7 +170,7 @@ class FakeProvider:
         self._refuses = frozenset(behaviour.refuses)
         self.prepared: dict[str, DecodedImage] = {}
         self.sessions: list[FakeSession] = []
-        self.closed = False
+        self.closed: bool = False
 
     def start(self) -> ProviderInfo:
         """Report the fixed picture, or fail as told."""

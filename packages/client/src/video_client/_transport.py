@@ -23,6 +23,8 @@ from video_client.wire import LOCATION_HEADER
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from _typeshed import ReadableBuffer, WriteableBuffer
+
 _READ_BYTES: Final = 64 * 1024
 
 
@@ -83,11 +85,13 @@ class _DeadlineSocket(socket.socket):
             raise TimeoutError(message)
         self.settimeout(remaining)
 
-    def sendall(self, data: bytes, flags: int = 0) -> None:
+    def sendall(self, data: ReadableBuffer, flags: int = 0, /) -> None:
         self.arm()
         super().sendall(data, flags)
 
-    def recv_into(self, buffer: bytearray, nbytes: int = 0, flags: int = 0) -> int:
+    def recv_into(
+        self, buffer: WriteableBuffer, nbytes: int = 0, flags: int = 0
+    ) -> int:
         self.arm()
         return super().recv_into(buffer, nbytes, flags)
 
