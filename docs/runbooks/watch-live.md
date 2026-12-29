@@ -37,8 +37,10 @@ directory (`$TMPDIR`, else `/tmp`). With a card run its largest entry is the com
 which the service and the provider use as `HOME` and `TMPDIR`; a `--dry-run` leaves that
 home empty. Beside it lie small state files:
 `turn.log`, the relay's log, which names the per-run user; the identity directory with the
-server key; the relay's port file; `watch.serving`, the marker the service start touches; and, if
-the command was killed before the relay listened, the relay's credential file (mode 0600).
+server key; the relay's port file; `watch.serving`, the marker the service start touches;
+`watch.arguments`, the options the group's process was started with, which name the log, the
+audio, the package and any look image by path; and, if the command was killed before the relay
+listened, the relay's credential file (mode 0600).
 Nothing sweeps it: another run may own a directory of that name. Check that no
 `watch_live` is running, then remove the directories of the dead run:
 
