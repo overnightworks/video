@@ -28,7 +28,7 @@ video-service = "video_service.__main__:main"
 [dependency-groups]
 dev = [
     "coverage==7.18.0",
-    "httpx2==2.18.1",
+    "httpx2==2.18.2",
     "overnightworks-video-provider-fake",
     "playwright==1.66.1",
     "pyright==1.1.414",
